@@ -8,7 +8,6 @@ import { createGoogleGeocodingAdapter } from '../../../../apps/geo/src/shared/go
 
 const realFetch = global.fetch;
 
-// A recorded Google Geocoding API result for a Makati address, trimmed to the fields the adapter reads.
 const googleResult = {
   formatted_address: 'Ayala Center, Makati, Metro Manila, Philippines',
   place_id: 'ChIJb_2y',

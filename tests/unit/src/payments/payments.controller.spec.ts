@@ -8,7 +8,6 @@ const applications = { authorizeAction: jest.fn(), recordOutcome: jest.fn().mock
 const returnLinks = new PaymentReturnLinks({});
 const createController = () => new PaymentsController(new PaymentIdempotencyService(), paymentLimits, applications, returnLinks);
 const KEY = 'ak_test_aaaaaaaaaaaaaaaa_' + 'b'.repeat(43);
-// What authorizeAction returns for the test application: its organization and project own the records.
 const authorized = (action = 'payments:checkout:write') => ({
   identity: {
     organizationId: 'tribe-alpha',
@@ -192,7 +191,6 @@ describe('PaymentsController', () => {
 
     await controller.proxy({ ...request(path, 'GET'), query: { limit: '50', cursor: 'eyJpZCI6InJlY18wIn0', tribeId: 'other' } }, res);
 
-    // Only the page reaches the runtime; the body stays a plain array and the cursor travels in a header.
     expect(mockedAxios.request.mock.calls[0][0].params).toEqual({ limit: '50', cursor: 'eyJpZCI6InJlY18wIn0' });
     expect(state.status).toBe(200);
     expect(state.headers['X-Next-Cursor']).toBe('eyJpZCI6InJlY18xIn0');
@@ -487,7 +485,6 @@ describe('PaymentsController', () => {
     expect(state.status).toBe(502);
     expect(state.body).toEqual({
       success: false,
-      // The cause stays in the log; the caller never sees internal detail.
       error: { code: 'PAYMENT_UPSTREAM_UNREACHABLE', message: 'Payment upstream authentication unavailable' },
     });
     expect(mockedAxios.request).not.toHaveBeenCalled();
@@ -514,7 +511,6 @@ describe('PaymentsController', () => {
     expect(first.state.status).toBe(200);
     expect(paymentLimits.enforce).toHaveBeenCalledTimes(1);
 
-    // The project's per-minute budget is now spent: a new payment is refused, but the retry replays.
     paymentLimits.enforce.mockRejectedValue({ status: 429, response: { code: 'PAYMENT_RATE_LIMIT_EXCEEDED' } });
     try {
       const retry = response();

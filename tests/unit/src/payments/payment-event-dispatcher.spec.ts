@@ -1,7 +1,6 @@
 import type { Pool } from 'pg';
 import { drainPaymentEventOutbox, publishPaymentEventByKey } from '../../../../apps/payments/src/events/paymentEventDispatcher';
 
-/** A pool that records each statement and answers claims with the given rows. */
 function fakePool(claimed: Array<Record<string, unknown>>) {
   const statements: Array<{ sql: string; values: unknown[] }> = [];
   const pool = {
@@ -23,7 +22,6 @@ const publish = jest.fn(async () => ({ published: true, messageId: 'msg-1' }));
 describe('payment event dispatcher (audit findings)', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  // A paid webhook waited on a count over the whole outbox before PayMongo got its answer.
   it('publishes only the event a webhook queued, without claiming others or reading queue statistics', async () => {
     const { pool, statements } = fakePool([event]);
     await expect(publishPaymentEventByKey({ pool, publish, logger,

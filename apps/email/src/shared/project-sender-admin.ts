@@ -2,13 +2,11 @@ import type { Request, Response } from 'express';
 import { requireAdminToken } from '@apicenter/runtime';
 import type { EmailRepositoryInterface } from './email-repository.interface';
 
-/** What a project without its own sender configuration sends with. */
 export interface EmailSenderDefaults {
   fromAddress: string | null;
   dailyLimit: number;
 }
 
-/** GET reads and PUT saves one project environment's sender. */
 export function createProjectSenderAdminHandler(deps: {
   store: EmailRepositoryInterface;
   expectedToken: string | undefined;

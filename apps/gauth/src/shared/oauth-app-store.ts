@@ -34,7 +34,6 @@ function copyRecord(record: OAuthAppRecord): OAuthAppRecord {
   return { ...record, redirectUris: [...record.redirectUris] };
 }
 
-/** Keeps registrations in process memory. Used by tests and by local runs without a database. */
 export class MemoryOAuthAppStore implements OAuthAppStore {
   private readonly records = new Map<string, OAuthAppRecord>();
 
@@ -56,7 +55,6 @@ export class MemoryOAuthAppStore implements OAuthAppStore {
   }
 }
 
-/** Postgres when GAUTH_DATABASE_URL or DATABASE_URL is set. Production refuses to start without one. */
 export function createOAuthAppStore(env: Record<string, string | undefined> = process.env): OAuthAppStore {
   const connectionString = env.GAUTH_DATABASE_URL || env.DATABASE_URL;
   if (connectionString) {

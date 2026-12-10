@@ -1,11 +1,6 @@
-// The console's request log: redacted per-request diagnostics (apic_runtime.request_diagnostics)
-// for one project environment. Rows hold no bodies, query strings, headers or credentials; the
-// route is Express's route template, never the requested URL.
-
 import { z } from "zod";
 import { ValidationError } from "@shared/errors";
 
-/** request_diagnostics keeps 30 days. */
 export const REQUEST_LOG_RETENTION_DAYS = 30;
 const DAY_MS = 86_400_000;
 
@@ -32,7 +27,6 @@ export function statusRange(status: StatusClass | undefined): [number, number] {
   return [base, base + 99];
 }
 
-/** The time window to read: the last 24 hours by default, never older than retention. */
 export function requestLogWindow(query: Pick<RequestLogQuery, "from" | "to">, now: Date): { from: Date; to: Date } {
   const to = query.to ? new Date(query.to) : now;
   const from = query.from ? new Date(query.from) : new Date(to.getTime() - DAY_MS);
@@ -47,7 +41,6 @@ export interface RequestLogEntry {
   applicationId: string | null;
   method: string;
   route: string;
-  /** The action the request was authorized for; null when it was refused before that, or before it was recorded. */
   action: string | null;
   statusCode: number;
   durationMs: number;
@@ -62,7 +55,6 @@ export interface RequestLogRow {
   applicationId: string | null;
   method: string;
   route: string;
-  /** The action the request was authorized for; null when it was refused before that, or before it was recorded. */
   action: string | null;
   statusCode: number;
   durationMs: number;
@@ -71,7 +63,6 @@ export interface RequestLogRow {
   correlationId: string;
 }
 
-/** Copies only the reported fields, so a new column never leaks into the console by accident. */
 export function toRequestLogEntry(row: RequestLogRow): RequestLogEntry {
   return {
     requestId: row.requestId,

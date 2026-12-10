@@ -28,7 +28,6 @@ export type PaymentEventProvisioningResult = {
   monitoringAlertName: string;
 };
 
-/** The payment events topic of an environment; the payments dispatcher publishes to the same name. */
 export function paymentEventTopicName(environment: "test" | "live"): string {
   const configured =
     environment === "live" ? process.env.APICENTER_PAYMENT_EVENTS_TOPIC_LIVE : process.env.APICENTER_PAYMENT_EVENTS_TOPIC_TEST;
@@ -116,7 +115,6 @@ export class PaymentPubSubProvisioningService {
       await subscription.create(metadata as never);
     } catch (error) {
       if (!this.alreadyExists(error)) throw error;
-      // Pub/Sub refuses to change a filter. The name carries the consumer ID, so it is already right.
       const mutable = { ...metadata };
       delete mutable.filter;
       await subscription.setMetadata(mutable as never);

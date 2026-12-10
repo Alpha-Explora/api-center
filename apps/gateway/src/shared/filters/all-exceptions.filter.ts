@@ -1,18 +1,3 @@
-// =============================================================================
-// src/shared/filters/all-exceptions.filter.ts — Global exception filter
-// =============================================================================
-// NestJS exception filter that catches all unhandled errors.
-//
-// REPLACES: Express's errorHandler middleware (must have 4 params).
-// NestJS ADVANTAGE: Filters are type-safe, support DI, and can be scoped
-// to controllers, methods, or the entire app.
-//
-// Handles:
-//  - AppError subclasses (operational errors we threw intentionally)
-//  - NestJS HttpException (from ValidationPipe, ThrottlerGuard, etc.)
-//  - Unexpected errors (bugs, unhandled exceptions)
-// =============================================================================
-
 import {
   ExceptionFilter,
   Catch,
@@ -42,12 +27,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const correlationId = (request as AuthenticatedRequest).correlationId;
 
-    // --- NestJS HttpException (includes ValidationPipe errors, throttle, etc.) ---
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
 
-      // Handle class-validator errors from ValidationPipe
       if (
         typeof exceptionResponse === "object" &&
         "message" in (exceptionResponse as Record<string, unknown>)
@@ -57,8 +40,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? resp.message
           : [resp.message];
 
-        // AppError subclasses have a `code` property. Nest's own exceptions carry only a reason
-        // phrase ("Not Found"), so they get the code their status stands for.
         const code =
           exception instanceof AppError
             ? exception.code
@@ -99,7 +80,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    // --- Database failures with a meaningful status (busy pool, duplicates) ---
     const database = mapDatabaseError(exception);
     if (database) {
       const err = exception as Error;
@@ -118,7 +98,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    // --- Unexpected errors (bugs) ---
     const err = exception as Error;
     this.logger.error(
       `Unexpected error: ${err?.message || "Unknown error"}`,
@@ -141,7 +120,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
   }
 }
 
-/** Codes for failures without a domain code. Every code is UPPER_SNAKE_CASE, like the domain codes. */
 const STATUS_CODES: Record<number, string> = {
   400: "VALIDATION_ERROR",
   401: "UNAUTHORIZED",

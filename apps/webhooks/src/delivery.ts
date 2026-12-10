@@ -1,7 +1,3 @@
-// Turns one Pub/Sub push into one signed POST to the destination's URL. Pub/Sub retries anything
-// not acknowledged (with backoff, then dead-letter), so this answers "ack" only when the consumer
-// returned 2xx, or when the destination was disabled or filters the event type out and the event should
-// be dropped.
 import { activeSecrets, DESTINATION_ID, type DestinationStore } from "./destination-store";
 import { deliversEventType } from "./event-filter";
 import type { Sender } from "./send";
@@ -35,15 +31,7 @@ export async function deliver(
 
   const encoded = push.message?.data;
   const body = encoded ? Buffer.from(encoded, "base64").toString("utf8") : "";
-  let eventId: string | undefined;
-  let eventType: string | undefined;
-  try {
-    const parsed = JSON.parse(body) as { eventId?: unknown; eventType?: unknown };
-    eventId = parsed.eventId as string | undefined;
-    if (typeof parsed.eventType === "string") eventType = parsed.eventType;
-  } catch {
-    // Left undefined; reported below.
-  }
+  const { eventId, eventType } = parseEventHeader(body);
   if (typeof eventId !== "string" || !eventId) return { ack: false, reason: "malformed_message" };
   const event = { eventId, ...(eventType ? { eventType } : {}) };
   if (config.disabled) return { ack: true, reason: "disabled", ...event };
@@ -69,5 +57,14 @@ export async function deliver(
       : { ack: false, reason: "rejected", ...event, status };
   } catch (error) {
     return { ack: false, reason: "unreachable", ...event, error: (error as Error).message.slice(0, 300) };
+  }
+}
+
+function parseEventHeader(body: string): { eventId?: unknown; eventType?: string } {
+  try {
+    const parsed = JSON.parse(body) as { eventId?: unknown; eventType?: unknown };
+    return { eventId: parsed.eventId, eventType: typeof parsed.eventType === "string" ? parsed.eventType : undefined };
+  } catch {
+    return {};
   }
 }

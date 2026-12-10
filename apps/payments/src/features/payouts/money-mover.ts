@@ -1,10 +1,6 @@
-// The port through which payouts move money. The executor only sees outcomes: accepted, rejected
-// (nothing was sent) or unknown (it may have been sent). Adapters: PayMongo batch transfers, and a mock.
-
 import type { Centavos } from './payout-ledger';
 import type { MerchantAccount } from './merchant-accounts';
 
-/** PayMongo's own institution code, used for a wallet as the source or a wallet-to-wallet destination. */
 export const PAYMONGO_BIC = 'PAEYPHM2XXX';
 
 export type PayoutDestination =

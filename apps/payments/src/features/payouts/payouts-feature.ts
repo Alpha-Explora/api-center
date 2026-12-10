@@ -1,6 +1,3 @@
-// Wires the payouts feature once per runtime: the store shares the payment database pool, the money
-// mover follows the provider mode, and webhook effects run inside the payment webhook transaction.
-
 import type { OwnerRecord, PaymentOwnerStore } from '../../shared/payment-owner-store';
 import type { LinkedAccountsSwitch } from '../linked-accounts/linked-accounts-switch';
 import { payoutWebhookEffects } from './allocations';

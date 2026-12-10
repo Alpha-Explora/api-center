@@ -1,7 +1,3 @@
-// Verifies the shared payment schema keeps APICenter ownership/event data without
-// mirroring PayMongo's provider-owned resource tables.
-//
-//   DATABASE_URL=postgres://... npm run db:test:payment-schema
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');

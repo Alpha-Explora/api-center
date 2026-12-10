@@ -1,6 +1,3 @@
-// Reads a webhook destination's delivery attempts from the webhooks runtime, which owns them
-// (shared_webhooks.webhook_deliveries). The runtime is reached at WEBHOOK_DELIVERY_URL with a Cloud
-// Run identity token and its admin token; the caller has already checked the destination's owner.
 import { z } from "zod";
 import { BadGatewayError, ServiceUnavailableError } from "@shared/errors";
 import { getCloudRunAuthorizationHeader } from "@shared/proxy/cloud-run-auth";

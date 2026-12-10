@@ -1,7 +1,5 @@
 const { paymentEventTopicName, publishPaymentEvent, toCanonicalPaymentEvent } = require('../../../apps/payments/src/events/pubsubPublisher');
 
-// An outbox row as the dispatcher claims it: the owner is stored as owner_tribe_id (the
-// organization), project_id and consumer_service_id (the application).
 const row = {
   environment: 'test',
   providerEventId: 'evt_123',

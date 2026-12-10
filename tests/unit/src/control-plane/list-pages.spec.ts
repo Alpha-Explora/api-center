@@ -26,7 +26,6 @@ function setup() {
   return { prisma, admin, controller };
 }
 
-/** Follows `meta.nextCursor` until the end and returns every page's items. */
 async function walk<T>(fetchPage: (query: Record<string, string>) => Promise<{ data: T[]; meta: { nextCursor: string | null } }>, limit: number) {
   const pages: T[][] = [];
   let cursor: string | null = null;
@@ -103,7 +102,6 @@ describe("lists that are not paged", () => {
     expect([teams.length, applications.length, grants.length]).toEqual([500, 500, 500]);
     expect(teams[0]).toMatchObject({ slug: "team-000", members: ["a@example.test"] });
     expect(teams.some((team) => team.slug === "team-500")).toBe(false);
-    // The first application holds every grant; its count is not cut, only the grants list is.
     expect(applications[0]).toMatchObject({ id: first.id, activeGrants: total, capabilities: ["email"] });
     expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
       expect.stringContaining(`Teams of organization ${ORG} has more than 500 rows`),

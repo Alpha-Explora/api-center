@@ -1,6 +1,3 @@
-// Idempotency and per-recipient send limits shared by every instance of a runtime, kept in that
-// runtime's own Postgres schema. Runtime roles may select, insert and update but never delete,
-// so a released claim is marked 'released' and an expired one is overwritten by the next claim.
 const { createMemoryIdempotencyStore } = require('./idempotencyStore');
 const { createMemoryRateLimitStore } = require('./rateLimitStore');
 const { fingerprint } = require('./fingerprint');
@@ -11,7 +8,6 @@ const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SCHEMA = /^shared_[a-z]+$/;
 const pools = new Map();
 
-/** One pool per database URL, shared by both stores of a process, unless the runtime injects its own. */
 function poolFor(databaseUrl) {
   let pool = pools.get(databaseUrl);
   if (!pool) {
@@ -21,7 +17,6 @@ function poolFor(databaseUrl) {
   return pool;
 }
 
-/** The Postgres pool for these options, or null for the memory fallback outside production. */
 function resolvePool({ databaseUrl, schema, pool }) {
   if (!SCHEMA.test(schema ?? '')) throw new Error(`Invalid shared runtime schema: ${schema}`);
   if (pool) return pool;
@@ -45,7 +40,6 @@ async function inTransaction(pool, work) {
   }
 }
 
-/** Create an idempotency store in `<schema>.idempotency_keys`; memory outside production without a database. */
 function createSharedIdempotencyStore(options) {
   const pool = resolvePool(options);
   if (!pool) return createMemoryIdempotencyStore();
@@ -89,7 +83,6 @@ function createSharedIdempotencyStore(options) {
     async complete(key, body, response, { ttlMs = DEFAULT_TTL_MS } = {}) {
       const now = new Date();
       const expiresAt = new Date(now.getTime() + Math.max(1000, Number(ttlMs) || DEFAULT_TTL_MS));
-      // A response already stored for this claim is kept, as the Redis store did.
       const { rows } = await pool.query(
         `UPDATE ${table}
             SET state = 'completed',
@@ -134,7 +127,6 @@ function createSharedIdempotencyStore(options) {
   };
 }
 
-/** Create a fixed-window limiter in `<schema>.rate_limit_windows`; memory outside production without a database. */
 function createSharedRateLimitStore(options) {
   const pool = resolvePool(options);
   if (!pool) return createMemoryRateLimitStore();

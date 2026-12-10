@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * Replays every supabase/migrations/*.sql file, in order, against an EMPTY database.
- *
- * Use it to prove the migration chain builds the control-plane schema from scratch. It refuses to run
- * when APIC schemas already exist, so it cannot be pointed at a live database by mistake.
- *
- *   DATABASE_URL=postgres://postgres:postgres@localhost:5432/replay node scripts/replay-supabase-migrations.cjs
- */
 const fs = require('node:fs');
 const path = require('node:path');
 const { Client } = require('pg');
@@ -28,7 +20,6 @@ const guardedSchemas = [
   'shared_gauth',
   'shared_webhooks',
 ];
-// Roles that managed Supabase provides and that migrations grant to or revoke from.
 const requiredRoles = ['anon', 'authenticated', 'service_role', 'api_center_app'];
 
 async function main() {

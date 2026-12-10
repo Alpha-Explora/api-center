@@ -1,7 +1,3 @@
-// GET admin/control-plane/organizations/:organizationId/payments/merchant-binding: whether the
-// organization is bound to the APICenter payments merchant (PAYMENTS_MERCHANT_ORGANIZATION_IDS), so
-// the console can explain why enabling payments is refused instead of surfacing a bare 403.
-
 import { Controller, Get, Param, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ValidationError } from "@shared/errors";

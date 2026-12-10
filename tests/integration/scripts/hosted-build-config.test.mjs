@@ -68,7 +68,6 @@ for (const environment of ['live', 'test']) {
     assert.equal(task.restartPolicy, undefined);
     assert.equal(task.serviceAccountName, 'apicenter-payments-runtime@apicenter-alpha-20260623.iam.gserviceaccount.com');
     const env = Object.fromEntries(task.containers[0].env.map(item => [item.name, item]));
-    // PUBSUB_DISPATCHER_ENABLED was retired in d08531be; the job always dispatches.
     assert.equal(env.PUBSUB_DISPATCHER_ENABLED, undefined);
     assert.equal(env.SHARED_SERVICES_DATABASE_URL.valueFrom.secretKeyRef.name, `apicenter-payments-${environment}-database-url`);
   });
@@ -83,8 +82,6 @@ test('test payment database secret does not reference a destroyed historical ver
 const cloudBuildYamls = fs.readdirSync(path.join(root, 'infra/gcp/cloud-build')).filter(name => name.endsWith('.yaml'));
 
 test('every Cloud Build shell script stops at the first failing command', () => {
-  // Without set -e, "sh -c" reports only the last command's status, so a failing typecheck or test run
-  // earlier in the script would still deploy.
   for (const file of cloudBuildYamls) {
     const build = YAML.parse(fs.readFileSync(path.join(root, 'infra/gcp/cloud-build', file), 'utf8'));
     for (const step of build.steps) {
@@ -115,7 +112,6 @@ test('deployed shared runtime manifests exist and keep the invoker IAM check', (
     const data = JSON.parse(fs.readFileSync(path.join(root, manifest), 'utf8'));
     assert.equal(data.metadata.annotations['run.googleapis.com/invoker-iam-disabled'], undefined, `${manifest}: keep the invoker IAM check`);
   }
-  // The older per-service YAML files name services no pipeline deploys; each must say so until it is reconciled.
   for (const legacy of ['email', 'sms', 'otp', 'geo', 'gauth']) {
     const file = path.join(root, `infra/gcp/cloud-run/${legacy}.yaml`);
     if (fs.existsSync(file)) assert.match(fs.readFileSync(file, 'utf8'), /^# NOT DEPLOYED\./, `infra/gcp/cloud-run/${legacy}.yaml`);
@@ -130,7 +126,6 @@ function containerEnv(relPath) {
 }
 
 test('runtimes that open Postgres pools trust the database CA from Secret Manager', () => {
-  // postgresSsl (packages/runtime/src/postgres.js) verifies the server certificate in production.
   const manifests = [
     'infra/gcp/cloud-run/workspace/apicenter-email-live.json',
     'infra/gcp/cloud-run/workspace/apicenter-sms-live.json',

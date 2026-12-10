@@ -15,7 +15,6 @@ import { useProjectEnvironment } from "../../view-models/project-environment";
 import { useEnvironmentUsage } from "../../view-models/environment";
 import { useEnvironmentApplications } from "../../view-models/applications";
 
-/** From an empty environment to a first request: five steps, each linking to where it is done, then the SDK snippet. */
 export function GettingStartedPanel() {
   const { organizationId, project, kind, environment } = useProjectEnvironment();
   const target = { organizationId, projectId: project.id, kind };
@@ -23,7 +22,6 @@ export function GettingStartedPanel() {
   const usage = useEnvironmentUsage();
   const grants = useEnvironmentGrants(target);
   const credentials = useEnvironmentCredentials(target);
-  // Whether the person folded the guide away, remembered per project and environment.
   const storageKey = `apicenter.gettingStarted.${project.id}.${kind}`;
   const [folded, setFolded] = useState<boolean | null>(() => readFolded(storageKey));
 
@@ -55,7 +53,6 @@ export function GettingStartedPanel() {
   );
   const doneCount = steps.filter((step) => step.done).length;
   const complete = doneCount === steps.length;
-  // Open while there is work left, folded once everything is done, unless the person chose otherwise.
   const open = folded === null ? !complete : !folded;
   const toggle = () => {
     const next = open;
@@ -63,7 +60,6 @@ export function GettingStartedPanel() {
     writeFolded(storageKey, next);
   };
   const nextStep = steps.find((step) => !step.done);
-  // The SDK code only helps once there is a key to use: from "Issue a key" on, or when everything is done.
   const showCode = !nextStep || nextStep.id === "key" || nextStep.id === "request";
   const snippet = sdkSnippet(
     kind,
@@ -193,6 +189,5 @@ function writeFolded(key: string, folded: boolean) {
   try {
     window.localStorage.setItem(key, folded ? "folded" : "open");
   } catch {
-    // Remembering it is a convenience; without storage the guide simply opens again.
   }
 }

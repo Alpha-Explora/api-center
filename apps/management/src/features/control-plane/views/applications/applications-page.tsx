@@ -196,7 +196,6 @@ function CreateApplicationSheet({ open, onOpenChange }: { open: boolean; onOpenC
   );
 }
 
-/** What an application may call: its granted capabilities by name, or a nudge when it has no grants yet. */
 function ApplicationAccess({ application, capabilityName }: { application: Application; capabilityName: (id: string) => string }) {
   if (application.activeGrants === undefined) return <span className="text-muted-foreground">—</span>;
   if (application.activeGrants === 0) return <span className="text-xs text-warning">No actions granted yet</span>;

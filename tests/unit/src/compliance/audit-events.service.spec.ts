@@ -55,7 +55,6 @@ describe("AuditEventsService.recordRequired", () => {
     const audit = new AuditEventsService(logger as never, own as never);
 
     await expect(audit.recordRequired(event, transaction as never)).rejects.toThrow("connection reset");
-    // The read falls back to the in-memory cache, which must not hold the lost event.
     expect(await audit.list()).toEqual([]);
   });
 });
@@ -77,7 +76,6 @@ describe("control-plane audit events", () => {
     await recordControlPlaneAudit({ recordRequired } as never, db, change);
 
     expect(recordRequired.mock.calls[0]).toEqual([expect.objectContaining({ correlationId: "req-123", environment: "none" }), db]);
-    // Outside a request (a script), the event still gets its own correlation ID.
     expect(recordRequired.mock.calls[1][0].correlationId).toMatch(/^cp-/);
   });
 });

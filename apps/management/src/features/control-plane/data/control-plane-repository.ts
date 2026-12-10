@@ -24,13 +24,11 @@ export const controlPlane = {
   capabilities: () => call(z.array(capabilitySchema), "capabilities"),
   plans: () => call(z.array(planSchema), "plans"),
 
-  /** Every project the person can see, for pickers and navigation, read page by page. */
   listProjects: (organizationId: string) => callAll(projectSummarySchema, `${org(organizationId)}/projects?limit=200`),
   projectsPage: (organizationId: string, cursor?: string) => callPage(projectSummarySchema, `${org(organizationId)}/projects?limit=100`, cursor),
   createProject: (organizationId: string, input: { slug: string; name: string }) =>
     call(projectSchema, `${org(organizationId)}/projects`, send("POST", input)),
   project: (organizationId: string, projectId: string) => call(projectSchema, `${org(organizationId)}/projects/${encodeURIComponent(projectId)}`),
-  /** Renames a project; its slug stays. Project admins only. */
   renameProject: (organizationId: string, projectId: string, name: string) =>
     call(z.unknown(), `${org(organizationId)}/projects/${encodeURIComponent(projectId)}`, send("PUT", { name })),
 
@@ -51,7 +49,6 @@ export const controlPlane = {
 
   credentials: (organizationId: string, projectId: string, kind: EnvironmentKind, applicationId: string, cursor?: string) =>
     callPage(credentialSchema, `${app(organizationId, projectId, kind, applicationId)}/credentials?limit=100`, cursor),
-  /** The operation ID makes a retried click safe: the gateway never issues twice for it. */
   issueCredential: (
     organizationId: string,
     projectId: string,
@@ -85,7 +82,6 @@ export const controlPlane = {
   activateLive: (organizationId: string, projectId: string, approvalRequestId: string) =>
     call(z.unknown(), `${org(organizationId)}/projects/${encodeURIComponent(projectId)}/environments/live/activate`, send("POST", { approvalRequestId })),
 
-  /** Every member, for pickers, read page by page. The People page shows them a page at a time. */
   members: (organizationId: string) => callAll(memberSchema, `${org(organizationId)}/members?limit=200`),
   membersPage: (organizationId: string, cursor?: string) => callPage(memberSchema, `${org(organizationId)}/members?limit=100`, cursor),
   setMember: (organizationId: string, email: string, role: string) =>

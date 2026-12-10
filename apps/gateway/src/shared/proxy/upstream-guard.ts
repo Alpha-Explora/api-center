@@ -1,8 +1,3 @@
-// Guards upstream URLs that tenants control (published APIs) against server-side request forgery:
-// HTTPS only, no credentials in the URL, and every resolved address must be publicly routable.
-// The check runs at registration and again before each forward, because DNS can change; the
-// forward itself connects through createPinnedFetch, which connects only to the addresses it checked.
-
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { AppError } from "../errors";
@@ -30,7 +25,6 @@ export function isPrivateAddress(address: string): boolean {
     );
   }
   if (isIP(address) !== 6) return true;
-  // WHATWG URL and DNS give the compressed form; normalise anything else to it first.
   const value = new URL(`http://[${address}]/`).hostname.slice(1, -1);
   if (value === "::" || value === "::1") return true;
   const embedded = embeddedIPv4(value);
@@ -38,10 +32,6 @@ export function isPrivateAddress(address: string): boolean {
   return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(value) || value.startsWith("64:ff9b:") || value.startsWith("2001:db8:");
 }
 
-/**
- * The IPv4 address an IPv6 address reaches when it embeds one: mapped (::ffff:a.b.c.d, which URL and DNS
- * write as ::ffff:a00:1), translated (::ffff:0:…) and the deprecated compatible form (::a.b.c.d).
- */
 function embeddedIPv4(value: string): string | undefined {
   const match = /^::(?:ffff:(?:0:)?)?(.+)$/.exec(value);
   if (!match) return undefined;
@@ -57,7 +47,6 @@ function reject(message: string): never {
   throw new AppError(message, 400, "UPSTREAM_NOT_ALLOWED");
 }
 
-/** Validates the URL shape: https (http only when explicitly allowed), no userinfo, no blocked host. */
 export function assertUpstreamUrlShape(raw: string, options: { allowHttp?: boolean; allowPrivateForTesting?: boolean } = {}): URL {
   let url: URL;
   try {
@@ -76,7 +65,6 @@ export function assertUpstreamUrlShape(raw: string, options: { allowHttp?: boole
   return url;
 }
 
-/** Resolves the host and rejects private, loopback, link-local and metadata addresses. */
 export async function assertPublicUpstream(
   raw: string,
   options: { allowHttp?: boolean; resolve?: AddressResolver; allowPrivateForTesting?: boolean } = {},
@@ -94,7 +82,6 @@ export async function assertPublicUpstream(
   return url;
 }
 
-/** Local development may opt into http and private upstreams; never in production. */
 export function upstreamGuardOptions(env: NodeJS.ProcessEnv = process.env) {
   const local = env.NODE_ENV !== "production" && env.CONTROL_PLANE_ALLOW_PRIVATE_UPSTREAMS === "true";
   return { allowHttp: local, allowPrivateForTesting: local };

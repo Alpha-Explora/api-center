@@ -94,7 +94,6 @@ describe('PaymentOwnerStore', () => {
     await expect(store.listOwned(owner, 'plan')).resolves.toEqual({ records: [{ planId: 'plan_a' }] });
   });
 
-  // /plans and /payment-links returned every row a project ever created in one response.
   it('pages owned records newest first and hands back a cursor only while more remain', async () => {
     const store = new PaymentOwnerStore('');
     for (const [id, createdAt] of [['plan_1', '2026-12-01T00:00:00.000Z'], ['plan_2', '2026-12-02T00:00:00.000Z'], ['plan_3', '2026-12-03T00:00:00.000Z']]) {

@@ -11,12 +11,10 @@ const FILL = {
   neutral: "bg-muted-foreground",
 } as const;
 
-/** "resets in 2 hours"; a window ending within a minute reads "resets in under a minute". */
 function resetsIn(windowEnd: string) {
   return Date.parse(windowEnd) - Date.now() < 60_000 ? "resets in under a minute" : `resets ${formatRelative(windowEnd)}`;
 }
 
-/** A thin progress bar for a request budget's current window, with the count and when it resets. */
 export function QuotaMeterBar({ meter, compact = false, className }: { meter: QuotaMeter | undefined; compact?: boolean; className?: string }) {
   if (!meter) return <span className={cn("text-xs text-muted-foreground", className)}>No usage reported</span>;
   if (meter.used === null) {

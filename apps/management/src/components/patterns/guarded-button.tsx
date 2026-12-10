@@ -3,7 +3,6 @@ import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-/** A button that, when the person's role does not allow the action, stays visible, disabled, and says why. */
 export function GuardedButton({ allowed, reason, ...props }: ComponentProps<typeof Button> & { allowed: boolean; reason: string }) {
   if (allowed) return <Button {...props} />;
   return (

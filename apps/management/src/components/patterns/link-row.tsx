@@ -5,10 +5,6 @@ import { ChevronRightIcon } from "lucide-react";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-/**
- * A table row that opens `href` when clicked anywhere. Put a real link on the row's name for keyboard and
- * screen-reader users; clicks on links, buttons and inputs inside the row keep their own behaviour.
- */
 export function LinkRow({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
   const router = useRouter();
   return (

@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** Bounds the OTP runtime enforces; see apps/otp/src/shared/project-settings.ts. */
 export const OTP_BOUNDS = {
   codeLength: { min: 4, max: 10 },
   expirySeconds: { min: 60, max: 3600 },
@@ -8,7 +7,6 @@ export const OTP_BOUNDS = {
   messageTemplateMaxLength: 300,
 } as const;
 
-/** GET, PUT and DELETE all return the environment's settings as they now stand; null means the default. */
 export const otpSettingsSchema = z.object({
   configured: z.boolean(),
   codeLength: z.number().nullable(),
@@ -35,7 +33,6 @@ const PLACEHOLDER = /\{\{[ ]*([A-Za-z]+)[ ]*\}\}/g;
 const LINK = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/i;
 const PHONE = /\+?\d(?:[\s().-]?\d){6,}/;
 
-/** Why the runtime would refuse this template, or null when it is acceptable. Mirrors apps/otp/src/shared/project-settings.ts. */
 export function otpTemplateProblem(template: string): string | null {
   if (template.length > OTP_BOUNDS.messageTemplateMaxLength) return `Use at most ${OTP_BOUNDS.messageTemplateMaxLength} characters.`;
   if (/[\u0000-\u001f\u007f]/.test(template)) return "Keep the message to one line, without tabs or other control characters.";
@@ -71,7 +68,6 @@ export const otpSettingsFormSchema = z.object({
 
 const numberOrNull = (value: string) => (value.trim() === "" ? null : Number(value.trim()));
 
-/** The PUT body for a valid form. The PUT replaces every setting, so empty fields are sent as null. */
 export function otpSettingsBody(form: OtpSettingsForm): OtpSettingsBody {
   const parsed = otpSettingsFormSchema.parse(form);
   return {
@@ -92,16 +88,13 @@ export function otpSettingsFormFrom(current: OtpSettings | undefined): OtpSettin
   };
 }
 
-/** The message a recipient would get with this template, using a sample code of the effective length. */
 export function otpMessagePreview(template: string, codeLength: number, expirySeconds: number, projectName = "APICenter"): string {
   const code = "123456789012".slice(0, codeLength);
   const minutes = String(Math.max(1, Math.round(expirySeconds / 60)));
   const values: Record<string, string> = { code, minutes, project: projectName };
-  // Unknown placeholders stay as typed, so the preview shows what the validation complains about.
   return template.replace(PLACEHOLDER, (match, name: string) => values[name] ?? match);
 }
 
-/** The values the preview uses: each valid field as typed, otherwise the platform default. */
 export function effectiveOtpSettings(form: OtpSettingsForm, defaults: OtpSettings["defaults"]) {
   const shape = otpSettingsFormSchema.shape;
   const value = (field: "codeLength" | "expirySeconds", fallback: number) => {

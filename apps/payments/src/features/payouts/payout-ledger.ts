@@ -1,7 +1,3 @@
-// The payout ledger's rules: which state changes are legal for an allocation (a payee's share of one
-// payment) and for a payout (one pooled transfer), what a refund does to a share, and how a payee's
-// pool becomes one payout. Pure: no I/O, so the store and the executor share one definition.
-
 export type Centavos = number;
 
 export type AllocationStatus = 'awaiting_payment' | 'held' | 'released' | 'pooled' | 'paid' | 'cancelled';
@@ -10,9 +6,7 @@ export type AllocationEvent = 'payment_confirmed' | 'release' | 'cancel' | 'pool
 export type PayoutStatus = 'draft' | 'submitting' | 'pending' | 'unknown' | 'paid' | 'failed' | 'needs_review';
 export type PayoutEvent = 'submit' | 'accepted' | 'rejected' | 'lost' | 'provider_succeeded' | 'provider_failed'
   | 'not_found_after_deadline' | 'operator_paid' | 'operator_failed'
-  /** A draft that was never submitted: nothing was sent, so its shares can be paid again. */
   | 'abandoned'
-  /** A transfer PayMongo has reported pending for too long. */
   | 'stalled';
 
 export class PayoutStateError extends Error {
@@ -31,8 +25,6 @@ const ALLOCATION_TRANSITIONS: Record<AllocationStatus, Partial<Record<Allocation
   cancelled: {},
 };
 
-// An unknown payout may have reached PayMongo, so it is never submitted again: only the provider's
-// answer (via lookup) or an operator who checked the PayMongo dashboard can settle it.
 const PAYOUT_TRANSITIONS: Record<PayoutStatus, Partial<Record<PayoutEvent, PayoutStatus>>> = {
   draft: { submit: 'submitting', abandoned: 'failed' },
   submitting: { accepted: 'pending', rejected: 'failed', lost: 'unknown' },
@@ -55,14 +47,12 @@ export function transitionPayout(from: PayoutStatus, event: PayoutEvent): Payout
   return to;
 }
 
-/** A refund cancels a share that has not left; a share already pooled or paid is recovered from later earnings. */
 export function refundEffect(status: AllocationStatus): 'cancel' | 'clawback' | 'none' {
   if (status === 'awaiting_payment' || status === 'held' || status === 'released') return 'cancel';
   if (status === 'pooled' || status === 'paid') return 'clawback';
   return 'none';
 }
 
-/** The payee's part of a refund: the allocation's proportion of the refunded amount, rounded down. */
 export function refundShare(allocation: Centavos, gross: Centavos, refunded: Centavos): Centavos {
   assertCentavos(allocation, gross, refunded);
   if (gross <= 0) throw new RangeError('gross must be positive');
@@ -77,16 +67,11 @@ export type ComposeInput = {
   fee: Centavos;
   feeBearer: 'platform' | 'payee';
   minimumPayout: Centavos;
-  /** Most the allocations may add up to; whole allocations only, oldest first, skipping any that do not fit. */
   cap?: Centavos;
 };
 
 export type ComposedPayout = { gross: Centavos; fee: Centavos; net: Centavos; allocationIds: string[]; adjustmentIds: string[] };
 
-/**
- * Turns a payee's pool into one payout. `gross` is the allocations taken; every adjustment is always
- * included so clawbacks are never deferred; the fee comes out of `net` only when the payee bears it.
- */
 export function composePayout(input: ComposeInput): ComposedPayout | { skip: 'below_minimum' | 'not_positive' } {
   assertCentavos(input.fee, input.minimumPayout, ...input.allocations.map((entry) => entry.amount),
     ...input.adjustments.map((entry) => entry.amount), ...(input.cap === undefined ? [] : [input.cap]));

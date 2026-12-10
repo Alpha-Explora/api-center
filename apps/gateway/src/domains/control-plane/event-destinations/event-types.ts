@@ -1,6 +1,3 @@
-// The payment event types a destination can subscribe to. Kept in step with the messages of
-// packages/contracts/apicenter-asyncapi.json (a unit test compares them).
-
 import { ValidationError } from "@shared/errors";
 
 export interface EventTypeDefinition {
@@ -35,10 +32,6 @@ export const PAYMENT_EVENT_TYPES: readonly EventTypeDefinition[] = [
   },
 ];
 
-/**
- * Validates a destination's event types and returns them de-duplicated in catalogue order. An empty
- * list means every type, including types added to the catalogue later.
- */
 export function normalizeEventTypes(eventTypes: readonly string[]): string[] {
   const known = new Set(PAYMENT_EVENT_TYPES.map((definition) => definition.type));
   const unknown = eventTypes.filter((type) => !known.has(type));

@@ -1,9 +1,5 @@
-// The invite a new organization member receives. Pure, so the console's copyable fallback and the
-// email carry the same words.
-
 export const DEFAULT_CONSOLE_URL = "https://apicenter.itsandbox.site";
 
-/** The name invites are sent under, in front of the email runtime's own address. */
 export const INVITE_SENDER_NAME = "APICenter";
 
 export type InviteOutcome =
@@ -11,23 +7,15 @@ export type InviteOutcome =
   | { status: "not_sent"; reason: InviteFailure; detail: string; consoleUrl: string; text: string };
 
 export type InviteFailure =
-  /** EMAIL_ADMIN_TOKEN or the email runtime's live route is not set on the gateway. */
   | "EMAIL_NOT_CONFIGURED"
-  /** The email runtime has no provider (Resend) configured, so nothing would be delivered. */
   | "EMAIL_PROVIDER_NOT_CONFIGURED"
-  /** The email runtime could not be reached or timed out. */
   | "EMAIL_UNAVAILABLE"
-  /** The email runtime refused the message (rate or daily limit, an older runtime without the route). */
   | "EMAIL_REJECTED"
-  /** An invite to this email for this organization went out in the last 24 hours. */
   | "RECENTLY_INVITED"
-  /** Something else went wrong while preparing the invite. */
   | "INVITE_FAILED";
 
-/** How long after an invite to the same organization and email another one is skipped. */
 export const INVITE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
-/** MANAGEMENT_CONSOLE_URL when it is an absolute http(s) URL, else the hosted console. */
 export function consoleUrlFrom(raw: string | undefined): string {
   const value = raw?.trim();
   if (!value) return DEFAULT_CONSOLE_URL;
@@ -40,17 +28,12 @@ export function consoleUrlFrom(raw: string | undefined): string {
   }
 }
 
-/**
- * Where the invite's button goes: the console's sign-in page, with the invited email as Google's
- * login hint, so the right account is offered first.
- */
 export function inviteLink(consoleUrl: string, email: string): string {
   return `${consoleUrl}/signup?login_hint=${encodeURIComponent(email)}`;
 }
 
 const ARTICLE: Record<string, string> = { owner: "an owner", admin: "an admin", developer: "a developer", viewer: "a viewer" };
 
-/** What each organization role lets the new member do, in their words. */
 function roleSummary(role: string, organizationName: string): string {
   switch (role) {
     case "owner":
@@ -71,19 +54,14 @@ export interface InviteMessageInput {
   email: string;
   role: string;
   consoleUrl: string;
-  /** The audit label of whoever invited: a person's email, or "platform" / "platform:<person>". */
   invitedBy?: string;
-  /** The inviter's name from their Google account, when a person invited. */
   invitedByName?: string;
-  /** When the invite stops working. */
   expiresAt?: Date;
-  /** Projects the member already has a role on, to say what they get. */
   projects?: { name: string; role: string }[];
 }
 
 export function inviteMessage(input: InviteMessageInput) {
   const role = ARTICLE[input.role] ?? `a ${input.role}`;
-  // Platform callers are labelled "platform" or "platform:<person>"; only a person's email names the inviter.
   const inviterEmail = input.invitedBy && /^[^\s@:]+@[^\s@]+$/.test(input.invitedBy) ? input.invitedBy : undefined;
   const inviterName = inviterEmail ? personName(input.invitedByName) : undefined;
   const inviter = inviterEmail ? (inviterName ? `${inviterName} (${inviterEmail})` : inviterEmail) : undefined;
@@ -131,7 +109,6 @@ ${projects ? `<p style="margin:0 0 10px;font-size:14px;line-height:1.55;">${e(pr
   return { subject: subject.slice(0, 200), text, html };
 }
 
-/** "You'll also have admin access to Serbizio and developer access to AlphaCI." */
 function projectSentence(projects: { name: string; role: string }[]): string {
   if (projects.length === 0) return "";
   const parts = projects.map((project) => `${project.role} access to ${project.name}`);
@@ -139,7 +116,6 @@ function projectSentence(projects: { name: string; role: string }[]): string {
   return `You'll have ${list}.`;
 }
 
-/** A Google account name, reduced to one line of at most 80 characters; undefined when empty. */
 export function personName(value: string | undefined): string | undefined {
   // eslint-disable-next-line no-control-regex
   const cleaned = value?.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).trim();

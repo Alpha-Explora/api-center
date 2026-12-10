@@ -1,6 +1,3 @@
-// Console routes for a capability runtime's configuration in one project environment. The feature
-// gates and the SMS/OTP shared delivery policy live in CapabilityConfigurationUseCase.
-
 import { Body, Controller, Delete, Get, Param, Put, Req, UseGuards } from "@nestjs/common";
 import { CapabilityConfigurationUseCase } from "./capability-configuration.use-case";
 import { ConsoleAccessService } from "./console-access.service";

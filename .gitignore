@@ -48,7 +48,7 @@ docker-data/
 
 .agents
 .augment
-.claude
+.claude/*
 skills-lock.json
 
 agents
@@ -75,3 +75,7 @@ apps/docs/.source/
 
 # Supabase CLI branch state
 supabase/.branches/
+
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/delete-comment/

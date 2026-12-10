@@ -26,7 +26,6 @@ import { useProjectEnvironment } from "../../view-models/project-environment";
 import { useSendTestEvent, useWebhookDeliveries } from "../../view-models/webhook-deliveries";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
-/** A signed webhook's recent delivery attempts, and a button that sends it a test event and follows it. Key it by destination ID. */
 export function WebhookDeliveriesPanel({
   destination,
   title = "Deliveries",

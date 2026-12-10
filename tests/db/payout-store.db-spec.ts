@@ -1,7 +1,3 @@
-// The Postgres payout store against a real database: concurrent runs pool a payee's earnings once, an
-// unknown payout is never submitted again, and settled payouts queue exactly one outbox event.
-//
-//   DATABASE_URL=postgres://... npx jest --testMatch "<rootDir>/tests/db/**/*.db-spec.ts" tests/db/payout-store.db-spec.ts
 import { Pool } from 'pg';
 import { MockMoneyMover } from '../../apps/payments/src/features/payouts/mock-money-mover';
 import type { MerchantAccount } from '../../apps/payments/src/features/payouts/merchant-accounts';
@@ -21,7 +17,6 @@ describeWithDatabase('Postgres payout store', () => {
 
   beforeAll(() => { pool = new Pool({ connectionString: databaseUrl, max: 4 }); });
 
-  // Earnings older than the settlement hold, so every run may pay them out.
   const settledAt = (index: number) =>
     new Date(now.getTime() - (DEFAULT_PAYOUT_POLICY.settlementHoldDays + 1) * 24 * 60 * 60 * 1000 + index * 60_000).toISOString();
   afterAll(async () => { await pool.end(); });
@@ -121,7 +116,6 @@ describeWithDatabase('Postgres payout store', () => {
     expect(attempts.rows.map((row) => row.provider_status)).toEqual(['failed', 'pending']);
   });
 
-  // Review finding: a retried create used to store every share a second time, and both were paid.
   it('stores each share once when a create is retried', async () => {
     const store = new PostgresPayoutStore(pool, () => now);
     const { payee } = await store.upsertPayee(context, { externalRef: `retry-${Date.now()}`, legalName: 'Juan Dela Cruz' });
@@ -135,10 +129,8 @@ describeWithDatabase('Postgres payout store', () => {
     expect(stored.rows[0].n).toBe(1);
   });
 
-  // Review finding: two cash-outs at once both read the daily total before either was saved.
   it('keeps two concurrent cash-outs within the daily cap', async () => {
     const { mover, payee, deps } = await seed(`cap-${Date.now()}`);
-    // Make the balance read slow so both runs are past isDue before either pools.
     const balance = mover.availableBalance.bind(mover);
     mover.availableBalance = async (account) => { await new Promise((resolve) => setTimeout(resolve, 200)); return balance(account); };
     await pool.query(
@@ -157,7 +149,6 @@ describeWithDatabase('Postgres payout store', () => {
     }
   });
 
-  // Review finding: the hold was only checked against the pool snapshot taken at the start of the run.
   it('does not pay a destination that changed after the run read its pools', async () => {
     const { store, mover, payee, deps } = await seed(`hold-${Date.now()}`);
     const summaries = await store.poolSummaries('test', 'parent', payee.id);

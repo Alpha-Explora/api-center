@@ -1,5 +1,3 @@
-// Event-type filters on webhook destinations: the gateway validates and stores them in the
-// destination's config, and the delivery service drops events of other types.
 import type { PrismaService } from "../../../../apps/gateway/src/database/prisma.service";
 import type { AuditEventsService } from "../../../../apps/gateway/src/domains/compliance/audit/audit-events.service";
 import type { PaymentPubSubProvisioningService } from "../../../../apps/gateway/src/domains/payments/features/pubsub-provisioning/payment-pubsub-provisioning.service";
@@ -115,8 +113,6 @@ describe("webhook event-type filters in the gateway", () => {
   it("serializes concurrent config changes so a rotated secret is never overwritten", async () => {
     const { scope, app } = await setup();
     const created = await destinations.createWebhook(scope, { recipientApplicationId: app.id, url: URL }, actor);
-    // Secret Manager round trips take time: without the lock both changes read the same config
-    // and the later write drops the earlier one's change.
     const read = configs.read.bind(configs);
     configs.read = async (id) => {
       const config = await read(id);
@@ -158,7 +154,6 @@ describe("webhook event-type filters in the gateway", () => {
     await expect(controller.eventTypes(ORG, req(platform))).resolves.toEqual({ success: true, data: PAYMENT_EVENT_TYPES });
     await expect(controller.setEventTypes(params, { eventTypes: "payment.intent.paid" }, req(platform))).rejects.toMatchObject({ status: 400 });
     await expect(controller.setEventTypes(params, { eventTypes: ["payment.intent.paid"], extra: 1 }, req(platform))).rejects.toMatchObject({ status: 400 });
-    // A developer without a role on the project cannot see it.
     const dev: ConsoleActor = { kind: "member", email: "dev@example.test", subject: "s", platformAdmin: false };
     await expect(controller.setEventTypes(params, { eventTypes: [] }, req(dev))).rejects.toMatchObject({ status: 404 });
     await expect(controller.setEventTypes(params, { eventTypes: ["payment.intent.paid"] }, req(platform))).resolves.toMatchObject({

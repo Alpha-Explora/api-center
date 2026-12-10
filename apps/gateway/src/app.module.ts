@@ -1,14 +1,3 @@
-// =============================================================================
-// Root module of the APICenter gateway.
-//
-// Callers are applications with keys (ak_test_/ak_live_) or Google workload identities. The
-// control plane authenticates them, checks their grants, quotas and budgets, and forwards calls to
-// the capability runtimes (/api/v1/shared/:capability/*), the payments facade (/api/v1/payments/*)
-// or published APIs (/api/v1/apis/:apiId/*) with a signed runtime context. The management console
-// and operator scripts use the admin routes with the platform credential, acting as the signed-in
-// person where the console forwards one.
-// =============================================================================
-
 import { Module, NestModule, MiddlewareConsumer } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerModule } from "@nestjs/throttler";
@@ -35,8 +24,6 @@ import { CallerThrottlerGuard } from "./shared/guards/caller-throttler.guard";
 @Module({
   imports: [
     ConfigModule,
-    // Per-instance request rate limits in front of everything else. Budgets and quotas per
-    // environment are enforced by the control plane in Postgres.
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule, SharedModule],
       inject: [ConfigService, MemoryThrottlerStorage],
@@ -60,7 +47,6 @@ import { CallerThrottlerGuard } from "./shared/guards/caller-throttler.guard";
   providers: [{ provide: APP_GUARD, useClass: CallerThrottlerGuard }],
 })
 export class AppModule implements NestModule {
-  // Express middleware runs before Nest guards, interceptors and pipes.
   configure(consumer: MiddlewareConsumer) {
     consumer
       .apply(ResponseListenerBudgetMiddleware, RequestDiagnosticsMiddleware, SecurityMiddleware, MorganMiddleware)

@@ -1,17 +1,6 @@
 #!/usr/bin/env node
-/**
- * Deletes history rows older than the retention window declared in each table comment
- * ("retention=400d; ..."). Run it as a scheduled job under the api_center_retention role:
- *
- *   DATABASE_URL=postgres://apicenter_purge:...@host/db node scripts/purge-expired-history.cjs [--dry-run] [--batch-size 5000]
- *
- * A table without a retention comment is never purged and the job exits 1, so a missing policy is noticed.
- * A managed table that no longer exists is reported as absent and does not fail the run.
- * Rows are deleted in batches, each in its own transaction, so a purge never holds a long lock.
- */
 const { Client } = require('pg');
 
-// The only tables this job may touch, and the column that dates a row. Identifiers are constants.
 const MANAGED_TABLES = [
   { schema: 'apic_runtime', table: 'verification_runs', column: 'created_at' },
   { schema: 'apic_runtime', table: 'request_diagnostics', column: 'created_at' },
@@ -23,7 +12,6 @@ const MANAGED_TABLES = [
   { schema: 'shared_email', table: 'email_delivery_events', column: 'received_at' },
   { schema: 'shared_sms', table: 'sms_delivery_events', column: 'received_at' },
   { schema: 'shared_webhooks', table: 'webhook_deliveries', column: 'attempted_at' },
-  // State that replaced Redis. A NULL expiry (an unresolved claim) is never purged.
   ...['shared_email', 'shared_sms', 'shared_otp'].flatMap((schema) => [
     { schema, table: 'idempotency_keys', column: 'expires_at' },
     { schema, table: 'rate_limit_windows', column: 'reset_at' },
@@ -32,16 +20,12 @@ const MANAGED_TABLES = [
   { schema: 'apic_governance', table: 'payment_idempotency_keys', column: 'expires_at' },
   { schema: 'shared_payment', table: 'collection_account_routes', column: 'created_at' },
   { schema: 'shared_payment', table: 'payment_id_replacements', column: 'replaced_at' },
-  // Published payment events (migration 20261210001000). Pending, processing and quarantined events have no
-  // published_at and are never purged; their replay attempts go with them (ON DELETE CASCADE).
   { schema: 'shared_payment', table: 'payment_event_outbox', column: 'published_at' },
-  // Control plane: one usage record per request, quota counters per window, key-issue receipts.
   { schema: 'apic_catalog', table: 'cp_usage_records', column: 'created_at' },
   { schema: 'apic_catalog', table: 'cp_quota_counters', column: 'window_start' },
   { schema: 'apic_catalog', table: 'cp_credential_operations', column: 'created_at' },
 ];
 
-/** Reads the number of days from a comment such as "retention=400d; partition=monthly". */
 function parseRetentionDays(comment) {
   const match = /(?:^|[;\s])retention=(\d+)d(?=$|[;\s])/.exec(comment || '');
   const days = match ? Number(match[1]) : 0;
@@ -52,7 +36,6 @@ async function purgeExpiredHistory(client, { batchSize = 5000, maxBatches = 1000
   const results = [];
   for (const { schema, table, column } of MANAGED_TABLES) {
     const qualified = schema + '.' + table;
-    // A table retired with its feature is not an error: there is nothing left to purge.
     const exists = await client.query('select to_regclass($1) is not null as present', [qualified]);
     if (!exists.rows[0].present) {
       results.push({ table: qualified, absent: true });

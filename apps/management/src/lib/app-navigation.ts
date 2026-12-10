@@ -6,13 +6,10 @@ export type NavItem = {
   label: string;
   description: string;
   keywords?: string[];
-  /** Only platform operators see it. */
   platformOnly?: boolean;
-  /** Only organization owners and admins (and platform operators) see it. */
   organizationAdminOnly?: boolean;
 };
 
-/** Pages that act on the whole organization. */
 export const organizationNav: NavItem[] = [
   {
     id: "projects",
@@ -82,7 +79,6 @@ export const organizationNav: NavItem[] = [
   },
 ];
 
-/** Sections of one project environment. `path` is relative to /projects/:projectId/:env. */
 export const projectSections: { id: string; path: string; label: string; description: string; keywords?: string[] }[] = [
   { id: "overview", path: "", label: "Overview", description: "Status, plan, usage and going live.", keywords: ["plan", "usage", "go live", "readiness"] },
   {
@@ -136,7 +132,6 @@ export const projectSections: { id: string; path: string; label: string; descrip
   },
 ];
 
-/** Project pages that cover both environments, at /projects/:projectId/<path>. */
 export const projectPages: { id: string; path: string; label: string; description: string; keywords?: string[] }[] = [
   {
     id: "settings",
@@ -163,10 +158,6 @@ export type ConsoleLocation =
   | { kind: "organization"; sectionId: string | undefined }
   | { kind: "project"; projectId: string; environment: EnvironmentKind | undefined; sectionId: string | undefined; rest: string };
 
-/**
- * Where a pathname sits in the console: an organization page, a project environment and its section, or a
- * project page that covers both environments (no environment).
- */
 export function parseConsolePath(pathname: string): ConsoleLocation {
   const segments = pathname.split("/").filter(Boolean);
   if (segments[0] === "projects" && segments[1]) {
@@ -190,11 +181,6 @@ export function parseConsolePath(pathname: string): ConsoleLocation {
   return { kind: "organization", sectionId: item?.id };
 }
 
-/**
- * The same section in the other environment. Object pages (an application, an API) are environment-specific,
- * so switching lands on their section's list instead. Project pages cover both environments, so there is
- * nothing to switch to.
- */
 export function switchEnvironmentPath(pathname: string, environment: EnvironmentKind): string | undefined {
   const location = parseConsolePath(pathname);
   if (location.kind !== "project" || !location.environment) return undefined;
@@ -202,7 +188,6 @@ export function switchEnvironmentPath(pathname: string, environment: Environment
   return projectHref(location.projectId, environment, section?.path ?? "");
 }
 
-/** Case-insensitive search over labels, descriptions and keywords; every word must match. */
 export function matchesQuery(query: string, ...parts: (string | undefined)[]) {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;

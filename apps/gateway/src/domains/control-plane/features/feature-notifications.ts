@@ -57,11 +57,7 @@ export class FeatureNotifications {
   }
 
   private async attempt(send: () => Promise<"sent" | "not_sent">, resourceId: string) {
-    try {
-      if (await send() === "sent") return "sent";
-    } catch {
-      // The feature action can succeed independently of notification delivery.
-    }
+    if (await send().catch(() => "not_sent") === "sent") return "sent";
     this.logger.warn(`Feature notification was not sent for ${resourceId}`);
     return "not_sent";
   }

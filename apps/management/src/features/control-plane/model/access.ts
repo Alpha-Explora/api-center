@@ -3,20 +3,16 @@ import type { EnvironmentKind, Me } from "./control-plane";
 export type ProjectRole = "admin" | "developer" | "viewer";
 export type OrganizationRole = "owner" | "admin" | "developer" | "viewer";
 
-/** What the signed-in person may do in one organization, mirroring the gateway's console access policy. */
 export type Access = {
   organizationRole: OrganizationRole | null;
   platform: boolean;
-  /** The effective role on a project; organization owners and admins are admins of every project. */
   projectRole: (projectId: string) => ProjectRole | null;
   canCreateProject: boolean;
   canManageMembers: boolean;
   canManageOwners: boolean;
   canManageTeams: boolean;
   canManageQuotas: boolean;
-  /** Reads the audit log: every event for owners and admins, their projects' events for project admins. */
   canReadAuditLog: boolean;
-  /** Reads every event in the organization, including members and teams. */
   canReadOrganizationAudit: boolean;
   canManageProject: (projectId: string) => boolean;
   canWriteEnvironment: (projectId: string, kind: EnvironmentKind) => boolean;
@@ -55,7 +51,6 @@ export function accessFrom(me: Me | undefined): Access {
   };
 }
 
-/** Why an environment write is unavailable, for the disabled control's tooltip. */
 export function environmentWriteReason(kind: EnvironmentKind) {
   return kind === "live" ? "Changing live needs the project admin role." : "Changing test needs the developer role or higher on this project.";
 }

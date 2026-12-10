@@ -80,7 +80,6 @@ for (const [route, pathItem] of Object.entries<RecordValue>(openApi.paths ?? {})
     assert(operation.responses?.['409']?.$ref === '#/components/responses/IdempotencyConflict', `${method.toUpperCase()} ${route} must document idempotency conflicts`);
   }
 }
-// Provider-neutral boundary (ADR-0010): no vendor terms or undeclared raw provider fields.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const providerTerms = require('./provider-terms.cjs');
 const terms = providerTerms.loadProviderTerms(root);

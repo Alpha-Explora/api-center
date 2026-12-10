@@ -1,10 +1,3 @@
-// Pays due pools and settles transfers whose outcome is not yet known.
-//
-// Exactly once: a payout's allocations are pooled before any provider call, the attempt (with its
-// reference number) is recorded before the call, and an outcome that does not prove the transfer was
-// refused leaves the payout `unknown`. Unknown payouts are never submitted again; the reconciler looks
-// them up by reference, and after a day without an answer hands them to an operator.
-
 import { PayMongoError } from '../../shared/payment-errors';
 import type { MerchantAccount, MerchantAccountResolver } from './merchant-accounts';
 import type { MoneyMover } from './money-mover';
@@ -14,13 +7,9 @@ import type { Environment, OpenAttempt, PayoutRecord, PayoutStore } from './payo
 import { sendingEnabled, type ProjectFeatureSwitches } from './project-features';
 import { FeaturePausedError, type FeaturePauses } from './feature-pauses';
 
-/** How long a transfer PayMongo has no record of stays unknown before an operator must look. */
 export const UNKNOWN_DEADLINE_MS = 24 * 60 * 60 * 1000;
-/** How far before submission a reference lookup searches. */
 const LOOKUP_WINDOW_MS = 60 * 60 * 1000;
-/** A transfer PayMongo still reports pending after this long goes to an operator (PESONet takes up to a banking day). */
 export const PENDING_DEADLINE_MS = 72 * 60 * 60 * 1000;
-/** A draft payout never submitted after this long was left by a crash; nothing was sent, so its shares are freed. */
 export const DRAFT_GRACE_MS = 10 * 60 * 1000;
 
 export type PayoutDeps = {
@@ -35,10 +24,8 @@ export type PayoutDeps = {
 
 export type RunFailure = { merchantAccountId: string; payeeId?: string; code?: string; message: string };
 export type RunReport = { paid: string[]; skipped: Array<{ payeeId: string; reason: string }>; floatLow: string[];
-  /** Pools or accounts that failed in a whole run. The run carries on with the others. */
   failed: RunFailure[] };
 
-/** The parent wallet's balance could not be read, so none of its pools can be paid in this run. */
 class WalletUnavailableError extends Error {
   constructor(readonly cause: unknown) {
     super((cause as Error)?.message ?? 'The payout wallet balance is unavailable');
@@ -46,11 +33,6 @@ class WalletUnavailableError extends Error {
   }
 }
 
-/**
- * Pays each due pool from the account holding its released allocations. A run for one payee (`scope`:
- * a cash-out or a release) fails as a whole, so its caller sees the error. A whole run isolates each
- * account and each pool: one failure is logged and reported in `failed`, never stopping the others.
- */
 export async function runPayouts(deps: PayoutDeps, environment: Environment, trigger: PayoutTrigger,
   scope?: { payeeId: string; projectId: string }): Promise<RunReport> {
   const paused = await deps.pauses?.isPaused(environment, 'payouts_sending') ?? false;
@@ -112,7 +94,6 @@ async function payAccountPools(run: AccountRun, account: MerchantAccount): Promi
   }
 }
 
-/** Pays one pool if it is due. 'stop' means no further pool of this account can be paid in this run. */
 async function payPool(run: AccountRun, account: MerchantAccount, pool: PoolSummaryRow, wallet: { budget?: Centavos }):
   Promise<'stop' | void> {
   const { deps, environment, trigger, now, settings, access, report, paused } = run;
@@ -168,13 +149,11 @@ async function payPool(run: AccountRun, account: MerchantAccount, pool: PoolSumm
     payeeId: pool.payeeId,
     merchantAccountId: account.id,
     trigger: effectiveTrigger.kind,
-    // The cash-out cap is checked again under the payee lock, so two cash-outs at once cannot both use it.
     ...(trigger.kind === 'cash_out' && policy.onDemand ? { dailyCap: policy.onDemand.dailyCap } : {}),
     compose: (entries, limits) => {
       const cap = Math.min(due.cap, limits.remainingDailyCap ?? Number.POSITIVE_INFINITY);
       const composed = composePayout({ ...entries, fee, feeBearer: due.feeBearer, minimumPayout, cap });
       if ('skip' in composed) return composed;
-      // The wallet pays the net amount and PayMongo's fee, whoever bears the fee.
       spend = composed.net + composed.fee;
       if (spend > available) return { skip: 'float_low' };
       return composed;
@@ -194,8 +173,6 @@ async function payPool(run: AccountRun, account: MerchantAccount, pool: PoolSumm
     report.skipped.push({ payeeId: pool.payeeId, reason: 'paused' });
     return;
   }
-  // The spend is taken before the transfer, so a failure after this point never lets a later pool
-  // count the same float twice.
   wallet.budget -= spend;
   await submit(deps, environment, account, created);
   report.paid.push(created.id);
@@ -210,7 +187,6 @@ async function floatBudget(deps: PayoutDeps, account: MerchantAccount): Promise<
 }
 
 async function submit(deps: PayoutDeps, environment: Environment, account: MerchantAccount, payout: PayoutRecord): Promise<PayoutRecord> {
-  // Always the destination stored with the payout, which passed the hold check under the payee lock.
   const destination = await deps.store.payoutDestination(environment, payout.id);
   const attempt = await deps.store.beginAttempt(environment, payout.id);
   const result = await deps.mover.submit({
@@ -235,10 +211,6 @@ async function submit(deps: PayoutDeps, environment: Environment, account: Merch
   return deps.store.recordOutcome(environment, payout.id, result.status === 'succeeded' ? 'provider_succeeded' : 'provider_failed');
 }
 
-/**
- * Settles pending and unknown payouts by asking PayMongo, and frees drafts a crash left unsubmitted.
- * Never submits anything. One payout's failure is logged and counted; it never stops the others.
- */
 export async function reconcileOpenAttempts(deps: PayoutDeps, environment: Environment,
   only?: { payoutId: string }): Promise<{ resolved: number; needsReview: number; errors: number }> {
   const now = deps.now();
@@ -260,7 +232,6 @@ export async function reconcileOpenAttempts(deps: PayoutDeps, environment: Envir
       if (outcome === 'resolved') tally.resolved += 1;
       if (outcome === 'needs_review') tally.needsReview += 1;
     } catch (error) {
-      // Typically a callback and this job settled the same payout at once; the next run sees the result.
       tally.errors += 1;
       logReconcileError(environment, attempt.payoutId, error);
     }

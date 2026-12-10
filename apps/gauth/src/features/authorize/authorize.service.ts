@@ -13,12 +13,10 @@ function normalizeScopes(scopes: unknown): string[] {
 
 export class AuthorizeService {
   execute(payload: Record<string, unknown>, credential: GoogleOAuthCredential) {
-    // PKCE uses S256 only: a `plain` challenge is the verifier itself, so anyone who sees the URL can redeem the code.
     if (payload.codeChallengeMethod !== undefined && payload.codeChallengeMethod !== 'S256') {
       throw { status: 400, code: 'UNSUPPORTED_PKCE_METHOD', message: 'codeChallengeMethod must be S256.' };
     }
 
-    // The state always names the project, environment and redirect URI, so token exchange can check them.
     const state = createSignedOAuthState({
       projectId: credential.projectId,
       environment: credential.environment,
@@ -53,7 +51,6 @@ export class AuthorizeService {
       authorizationUrl,
       state,
       credentialSource: credential.source,
-      // The state stops verifying at this time, so the token exchange must happen before it.
       expiresAt: new Date(Date.now() + OAUTH_STATE_TTL_MS).toISOString(),
     };
   }

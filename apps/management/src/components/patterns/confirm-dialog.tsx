@@ -4,10 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 
-/**
- * Asks before a destructive or hard-to-reverse action. With `reasonLabel`, a reason is required and passed
- * to `onConfirm`.
- */
 export function ConfirmDialog({
   open,
   onOpenChange,

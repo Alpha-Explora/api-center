@@ -10,7 +10,6 @@ import { useAnchoredNow, useAuditLog } from "../../view-models/observability";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 import { AuditSheet, AuditTable } from "../audit/audit-parts";
 
-/** The project's last ten audit events, both environments. Project admins only. */
 export function ActivityPanel() {
   const { organizationId, project, canManage } = useProjectEnvironment();
   const { now } = useAnchoredNow();

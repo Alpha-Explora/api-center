@@ -27,7 +27,6 @@ describe("ending the session on a 401", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
-        // Sign-in completes while this request, sent signed out, is in flight.
         setSignedIn(true);
         return unauthorized();
       }),
@@ -45,7 +44,6 @@ describe("ending the session on a 401", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
-        // Signed out and back in while the request was in flight.
         setSignedIn(false);
         setSignedIn(true);
         return unauthorized();

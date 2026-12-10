@@ -6,7 +6,6 @@ import type { Unchecked } from '../../shared/unchecked';
 
 const refundStatuses: ReadonlySet<string> = new Set(['pending', 'processing', 'succeeded', 'failed']);
 
-/** Narrows provider input to a status recognized by the public refund contract. */
 export function isRefundStatus(status: unknown): status is RefundStatus {
   return typeof status === 'string' && refundStatuses.has(status);
 }

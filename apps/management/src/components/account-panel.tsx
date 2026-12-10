@@ -17,11 +17,9 @@ const THEMES = [
   { value: "dark", label: "Dark" },
 ] as const;
 
-/** Who is signed in, the console's theme, and signing out of this browser. */
 export function AccountPanel() {
   const { session, loading, organizations } = useOrganization();
   const { theme, setTheme } = useTheme();
-  // The theme is only known in the browser; render the choice there to avoid a mismatched first paint.
   const mounted = useSyncExternalStore(
     () => () => undefined,
     () => true,

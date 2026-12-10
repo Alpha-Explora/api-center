@@ -10,16 +10,9 @@ function base64UrlDecode(value: string): string {
 
 let developmentStateSecret: string | undefined;
 
-/** How long a signed state stays valid: the time a user has to finish signing in with Google. */
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
-/** Tolerance for clocks that differ between gauth instances. */
 const CLOCK_SKEW_MS = 60 * 1000;
 
-/**
- * Returns the key that signs OAuth state. Production must set GOOGLE_OAUTH_STATE_SECRET, and gauth refuses
- * to start without it. Other environments get a random key per process, so state issued by one local process
- * cannot be verified by another.
- */
 export function getStateSecret(env: Record<string, string | undefined> = process.env): string {
   if (env.GOOGLE_OAUTH_STATE_SECRET) {
     return env.GOOGLE_OAUTH_STATE_SECRET;
@@ -46,10 +39,6 @@ export function createSignedOAuthState(payload: Record<string, unknown>, env: Re
   return `${body}.${signature}`;
 }
 
-/**
- * The state's payload when its signature verifies and it was issued within OAUTH_STATE_TTL_MS, otherwise null.
- * An expired state cannot be replayed into a later token exchange.
- */
 export function verifySignedOAuthState(
   state?: string,
   env: Record<string, string | undefined> = process.env,

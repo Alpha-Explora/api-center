@@ -9,7 +9,7 @@ const wallet: MerchantAccount = { id: 'parent', kind: 'parent', wallet: { number
 const accounts: MerchantAccountResolver = { resolve: async () => wallet, get: async () => wallet };
 
 async function setup(amounts = [42_500, 30_000]) {
-  let now = new Date('2026-11-27T12:05:00Z'); // Friday 20:05 Manila
+  let now = new Date('2026-11-27T12:05:00Z');
   let sequence = 0;
   const clock = () => now;
   const store = new MemoryPayoutStore(clock);
@@ -161,7 +161,6 @@ describe('runPayouts', () => {
     await store.beginAttempt('test', created.id);
     setNow('2026-11-27T12:08:00Z');
     await reconcileOpenAttempts(deps, 'test');
-    // The mock has no record of a transfer that was never sent, so it stays unknown rather than being resent.
     expect(store.payouts.get(created.id)!.status).toBe('unknown');
   });
 
@@ -211,7 +210,6 @@ describe('runPayouts', () => {
     expect(store.payouts.get(payoutId)).toMatchObject({ trigger: 'cash_out', gross: 72_500, fee: 1_000, net: 71_500 });
   });
 
-  // Review finding: a payout created but never submitted (a crash in between) stayed draft forever.
   it('frees a draft that a crash left unsubmitted', async () => {
     const { store, deps, setNow } = await setup();
     const created = await store.createPayout('test', { payeeId: [...store.payees.keys()][0], merchantAccountId: 'parent', trigger: 'schedule',
@@ -226,7 +224,6 @@ describe('runPayouts', () => {
     expect([...store.allocations.values()].every((entry) => entry.status === 'released' && entry.payoutId === null)).toBe(true);
   });
 
-  // Review finding: one lookup error used to stop the whole reconcile, and with it the weekly run.
   it('keeps reconciling other payouts when one lookup fails', async () => {
     const { store, mover, deps } = await setup([42_500]);
     const second = await store.upsertPayee(context, { externalRef: 'ext-2', legalName: 'Maria' });
@@ -265,7 +262,6 @@ describe('runPayouts', () => {
     const payeeId = [...store.payees.keys()][0];
     const realSubmit = mover.submit.bind(mover);
     jest.spyOn(mover, 'submit').mockImplementation(async (request) => {
-      // A destination change lands between pooling and submission.
       store.payees.get(payeeId)!.destination = { type: 'instapay', bic: 'GXCHPHM2XXX', accountNumber: '999999999999', accountName: 'Someone Else' };
       return realSubmit(request);
     });
@@ -282,7 +278,6 @@ describe('runPayouts', () => {
 });
 
 describe('payout run isolation (audit findings)', () => {
-  // One pool's failure used to abort the scheduled run for every later payee and account.
   it('pays the other pools and reports the failed one when a pool fails', async () => {
     const { deps, store, payee } = await setup([20_000]);
     const second = (await store.upsertPayee(context, { externalRef: 'ext-2', legalName: 'Maria Clara' })).payee;
@@ -336,7 +331,6 @@ describe('payout run isolation (audit findings)', () => {
       .rejects.toThrow('connection reset');
   });
 
-  // A transfer callback used to load every open attempt in the environment to settle one payout.
   it('reconciles one payout by its id without reading the other open attempts', async () => {
     const { deps, store } = await setup([20_000]);
     const [payoutId] = (await runPayouts(deps, 'test', schedule)).paid;

@@ -199,7 +199,6 @@ function CreateSharedCeilingSheet({
             const result = sharedQuotaFormToBody({ ...form, projectIds }, kind);
             setErrors(result.ok ? {} : result.errors);
             if (!result.ok) return;
-            // An enforcing live ceiling can refuse live traffic on the next request.
             if (result.body.environmentKind === "live" && result.body.mode !== "observe") setConfirming(result.body);
             else create.mutate(result.body);
           }}

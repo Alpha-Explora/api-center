@@ -1,6 +1,3 @@
-// Inbound delivery-status callbacks from email and SMS providers (ADR-0010). Each provider gets one
-// normalizer: it verifies the provider's signature and turns the provider's callback into APICenter's
-// delivery event. Adding a provider means adding a normalizer; the controller and runtimes stay the same.
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 import { ServiceUnavailableError, UnauthorizedError, ValidationError } from '@shared/errors';
@@ -10,9 +7,7 @@ import { verifyResendSignature, verifyTwilioSignature, twilioProviderEventId } f
 export type DeliveryEvent = { providerEventId: string; providerMessageId: string; status: string; payload: unknown };
 
 export interface DeliveryStatusNormalizer {
-  /** The runtime that owns the message. */
   readonly serviceId: 'email' | 'sms';
-  /** Verifies the callback and returns its event, or null for a verified callback APICenter does not track. */
   normalize(req: RawBodyRequest<Request>, config: ConfigService): DeliveryEvent | null;
 }
 
@@ -33,7 +28,6 @@ const resend: DeliveryStatusNormalizer = {
     if (!req.rawBody || !headers.id || !headers.timestamp || !headers.signature) {
       throw new UnauthorizedError('Invalid Resend webhook signature');
     }
-    // The Resend event fields read below; the whole verified event is kept as the payload.
     let event: { type?: unknown; data?: { email_id?: unknown } } | null;
     try {
       event = verifyResendSignature(secret, req.rawBody, headers) as typeof event;

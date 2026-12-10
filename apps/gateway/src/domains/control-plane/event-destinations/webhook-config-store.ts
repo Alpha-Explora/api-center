@@ -1,15 +1,10 @@
-// Where a webhook destination's URL and signing secrets live: one Secret Manager secret per
-// destination, `apicenter-webhook-<destinationId>`. The delivery service (apps/webhooks) reads it;
-// the gateway is the only writer. Signing secrets never touch the database.
 import { randomBytes } from "node:crypto";
 import { SecretManagerServiceClient } from "@google-cloud/secret-manager";
 
 export interface WebhookDestinationConfig {
   url: string;
-  /** Newest first. A rotated-out secret keeps signing until expiresAt so consumers can switch. */
   secrets: Array<{ value: string; expiresAt?: string }>;
   disabled?: boolean;
-  /** Event types the delivery service delivers; missing delivers every type. */
   eventTypes?: string[];
 }
 
@@ -33,10 +28,6 @@ type SecretClient = Pick<
   "accessSecretVersion" | "createSecret" | "addSecretVersion" | "listSecretVersions" | "destroySecretVersion"
 >;
 
-/**
- * Each write adds a version and destroys the older ones, so a destination holds exactly one billed
- * version and a replaced secret cannot be read back.
- */
 export function createSecretManagerWebhookConfigStore(projectId: string, client: SecretClient = new SecretManagerServiceClient()): WebhookConfigStore {
   const secretPath = (destinationId: string) => `projects/${projectId}/secrets/${webhookSecretName(destinationId)}`;
   return {
@@ -58,7 +49,7 @@ export function createSecretManagerWebhookConfigStore(projectId: string, client:
           secret: { replication: { automatic: {} }, labels: { apicenter: "webhook-destination" } },
         });
       } catch (error) {
-        if ((error as { code?: number }).code !== 6) throw error; // 6 = ALREADY_EXISTS
+        if ((error as { code?: number }).code !== 6) throw error;
       }
       const [added] = await client.addSecretVersion({
         parent: secretPath(destinationId),
@@ -72,7 +63,6 @@ export function createSecretManagerWebhookConfigStore(projectId: string, client:
   };
 }
 
-/** For local runs and tests: configs held in this process. */
 export function createMemoryWebhookConfigStore(): WebhookConfigStore & { configs: Map<string, WebhookDestinationConfig> } {
   const configs = new Map<string, WebhookDestinationConfig>();
   return {

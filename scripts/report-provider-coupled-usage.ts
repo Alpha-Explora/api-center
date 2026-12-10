@@ -1,9 +1,4 @@
 #!/usr/bin/env ts-node
-// Reports which projects use API features tied to a provider, so each deprecation or ID replacement in
-// the provider-neutral plan reaches the projects it affects. Read-only: every query runs inside a
-// READ ONLY transaction.
-//
-//   npx ts-node scripts/report-provider-coupled-usage.ts --database-url <url> [--days 90]
 
 const { Client } = require("pg");
 

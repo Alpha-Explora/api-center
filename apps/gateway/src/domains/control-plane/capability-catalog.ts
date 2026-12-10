@@ -1,7 +1,3 @@
-// The finite set of capability actions an application can be granted, and how gateway routes map
-// to them. A route that maps to no action is denied: new runtime routes are not reachable until
-// they are catalogued here.
-
 export interface CapabilityAction {
   action: string;
   description: string;
@@ -26,7 +22,6 @@ function route(method: string, path: string, action: string): CatalogRoute {
   return { method, pattern: new RegExp(`^${path}/?$`), action };
 }
 
-// Routes mirror the supported shared-service operations published in the consumer OpenAPI.
 const CAPABILITIES: readonly CapabilityDefinition[] = [
   {
     id: "email",
@@ -90,8 +85,6 @@ const CAPABILITIES: readonly CapabilityDefinition[] = [
     ],
   },
   {
-    // The payments facade (/api/v1/payments) maps its own routes to these actions, which are the
-    // same scope strings payment API keys use. Payments are never reachable through /shared.
     id: "payments",
     name: "Payments",
     actions: [
@@ -131,10 +124,6 @@ export function isCatalogedAction(capability: string, action: string): boolean {
   );
 }
 
-/**
- * Maps a request on a capability (path relative to the capability root, e.g. `/send`) to its
- * catalogued action. Returns undefined for anything not catalogued.
- */
 export function resolveCapabilityAction(
   capability: string,
   method: string,

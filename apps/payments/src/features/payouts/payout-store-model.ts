@@ -1,6 +1,3 @@
-// The payout store's contract: the records it keeps, the PayoutStore interface both implementations
-// satisfy, and the pure helpers they share (cursors, ids, the events a state change queues).
-
 import { randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { PayMongoError } from '../../shared/payment-errors';
@@ -22,7 +19,6 @@ import { type PayoutPolicy, type PayoutTrigger, type PoolSummary } from './payou
 
 export type Environment = 'test' | 'live';
 
-/** Who a payout request acts for. The signed context calls the organization `tribeId`; payouts do not. */
 export type PayoutContext = { organizationId: string; projectId: string; consumerServiceId: string; environment: Environment };
 
 export function payoutContext(context: PaymentContext): PayoutContext {
@@ -104,7 +100,6 @@ export type OpenAttempt = {
 export type OutcomeDetail = Partial<{ transferId: string; providerStatus: 'pending' | 'succeeded' | 'failed'; fee: Centavos;
   failureCode: string; note: string; actor: string }>;
 
-/** `remainingDailyCap` is set for a cash-out: what is left of the payee's daily cap, read under the payee lock. */
 export type ComposeFn = (pool: { allocations: PoolEntry[]; adjustments: PoolEntry[] }, limits: { remainingDailyCap?: Centavos })
   => ComposedPayout | { skip: string };
 
@@ -113,7 +108,6 @@ export type CreatePayoutInput = {
   merchantAccountId: string;
   trigger: PayoutTrigger['kind'];
   compose: ComposeFn;
-  /** For a cash-out: the payee's daily cap, checked against today's cash-outs inside the payee lock. */
   dailyCap?: Centavos;
 };
 
@@ -129,20 +123,24 @@ export function encodeCursor(record: { createdAt: string; id: string }): string 
 
 export function decodeCursor(cursor: string | undefined): { createdAt: string; id: string } | undefined {
   if (!cursor) return undefined;
-  try {
-    const [createdAt, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (typeof createdAt === 'string' && typeof id === 'string' && !Number.isNaN(Date.parse(createdAt))) return { createdAt, id };
-  } catch {
-    // Reported below.
-  }
+  const [createdAt, id] = parseCursor(cursor);
+  if (typeof createdAt === 'string' && typeof id === 'string' && !Number.isNaN(Date.parse(createdAt))) return { createdAt, id };
   throw new PayMongoError('cursor is invalid', 400, 'INVALID_CURSOR');
+}
+
+function parseCursor(cursor: string): unknown[] {
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 export function pageLimit(limit: number | undefined): number {
   return Math.min(Math.max(Math.trunc(limit ?? 25), 1), 100);
 }
 
-/** Newest first, after the cursor. */
 export function pageOf<T extends { createdAt: string; id: string }>(rows: T[], query: PageQuery): Page<T> {
   const after = decodeCursor(query.cursor);
   const limit = pageLimit(query.limit);
@@ -165,44 +163,29 @@ export function invalidAllocationState(error: unknown): never {
   throw error;
 }
 
-/** A succeeded refund of a payment, as the payout ledger sees it. */
 export type RefundFact = { paymentId: string; refundId: string; refunded: Centavos };
 
 export interface PayoutStore {
   upsertPayee(context: PayoutContext, input: { externalRef: string; legalName: string }): Promise<{ payee: Payee; created: boolean }>;
   getPayee(environment: Environment, projectId: string, payeeId: string, organizationId?: string): Promise<Payee | null>;
   findPayees(environment: Environment, projectId: string, payeeIds: string[]): Promise<Payee[]>;
-  /**
-   * Holds the allocations of a resource that was just paid (copying a payment link's templates per
-   * payment) and queues one allocation.held event each. Idempotent. `client` joins the webhook's transaction.
-   */
   holdForPayment(environment: Environment, resource: { type: AllocationRecord['resourceType']; id: string }, paymentId: string,
     client?: PoolClient): Promise<AllocationRecord[]>;
-  /** Cancels or claws back the shares of a refunded payment. Idempotent per refund. */
   applyRefund(environment: Environment, refund: RefundFact, client?: PoolClient): Promise<void>;
   setPayeeDestination(environment: Environment, projectId: string, payeeId: string, destination: PayoutDestination, now: Date): Promise<Payee | null>;
   recordPayeeVerification(environment: Environment, projectId: string, payeeId: string, verification: PayeeVerification): Promise<Payee | null>;
-  /**
-   * Stores each share once: a payee has at most one share per intent or checkout, and one template per
-   * payment link. Repeating the call (a retried create) stores nothing new and returns the stored shares.
-   */
   insertAllocations(context: PayoutContext, rows: NewAllocation[]): Promise<AllocationRecord[]>;
   getSettings(environment: Environment, projectId: string): Promise<PayoutPolicy>;
   poolSummaries(environment: Environment, merchantAccountId: string, payeeId?: string): Promise<Array<PoolSummary & { payeeId: string; projectId: string }>>;
   cashedOutToday(environment: Environment, payeeId: string, now: Date): Promise<Centavos>;
-  /** Pools a payee's released shares into a draft payout. Checks the destination hold and the daily cap under the payee lock. */
   createPayout(environment: Environment, input: CreatePayoutInput): Promise<PayoutRecord | { skipped: string }>;
-  /** The destination stored on the payout when it was created; a payout is always sent there. */
   payoutDestination(environment: Environment, payoutId: string): Promise<PayoutDestination>;
-  /** Draft payouts created before `before` that were never submitted. */
   staleDrafts(environment: Environment, before: Date): Promise<string[]>;
   beginAttempt(environment: Environment, payoutId: string): Promise<{ referenceNumber: string; callbackToken: string }>;
   recordOutcome(environment: Environment, payoutId: string, event: PayoutEvent, detail?: OutcomeDetail): Promise<PayoutRecord>;
-  /** Attempts whose outcome is still open. With `payoutId`, only that payout's. */
   openAttempts(environment: Environment, now: Date, payoutId?: string): Promise<OpenAttempt[]>;
   attemptByCallbackToken(token: string): Promise<{ environment: Environment; payoutId: string } | null>;
   listPayees(environment: Environment, projectId: string, query: PageQuery): Promise<Page<Payee>>;
-  /** Releases or cancels a project's allocation; 404 for another project's, 409 for an illegal change. */
   changeAllocation(environment: Environment, projectId: string, allocationId: string, event: 'release' | 'cancel'): Promise<AllocationRecord>;
   earnings(environment: Environment, payeeId: string, now: Date): Promise<Earnings>;
   listPayouts(environment: Environment, projectId: string, query: PageQuery & { payeeId?: string; status?: PayoutStatus }): Promise<Page<PayoutRecord>>;
@@ -217,14 +200,12 @@ export function emptyCounts(): Record<PayoutStatus, number> {
   return Object.fromEntries(PAYOUT_STATUSES.map((status) => [status, 0])) as Record<PayoutStatus, number>;
 }
 
-/** A submitting payout whose outcome was never recorded (the process died mid-call) is unknown after this long. */
 export const SUBMITTING_GRACE_MS = 2 * 60 * 1000;
 
 export function newId(prefix: 'pye' | 'pal' | 'padj' | 'po' | 'pta'): string {
   return `${prefix}_${randomBytes(12).toString('hex')}`;
 }
 
-/** PayMongo keeps only alphanumerics in a reference, so the payout id maps to its uppercase hex part. */
 export function referenceNumberFor(payoutId: string): string {
   return payoutId.replace(/^po_/, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
@@ -250,10 +231,6 @@ export function heldEvent(allocation: AllocationRecord, owner: { organizationId:
   };
 }
 
-/**
- * What a refund does to one share: a full refund cancels a share that has not left; anything else
- * (a partial refund, or a share already pooled or paid) becomes a clawback against later earnings.
- */
 export function refundAction(allocation: Pick<AllocationRecord, 'status' | 'amount' | 'grossAmount'>, refunded: Centavos):
   { kind: 'cancel' } | { kind: 'clawback'; amount: Centavos } | { kind: 'none' } {
   const effect = refundEffect(allocation.status);

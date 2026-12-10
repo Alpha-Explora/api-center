@@ -1,8 +1,3 @@
-// Authenticates an application credential and authorizes one request on a capability or a
-// published API. Identity comes from the stored credential row alone; nothing the client sends
-// selects the organization, project, environment or application. Reads authoritative state on
-// every request (no cache), so revocation and grant removal take effect immediately.
-
 import { Injectable, Optional } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
@@ -25,12 +20,9 @@ export interface CapabilityRequest {
   bearer: string;
   capability: string;
   method: string;
-  /** Path relative to the capability root, e.g. `/send`. */
   relativePath: string;
   requestId: string;
-  /** The caller's Idempotency-Key, when sent. See usageRequestKey for when retries count once. */
   idempotencyKey?: string;
-  /** The JSON request body. Email, SMS and OTP sends name their recipients in it (see TestRecipientsService). */
   body?: unknown;
 }
 
@@ -38,13 +30,11 @@ export interface ApiRequest {
   bearer: string;
   apiId: string;
   method: string;
-  /** Path relative to the API root, e.g. `/orders/42`. */
   relativePath: string;
   requestId: string;
   idempotencyKey?: string;
 }
 
-/** An authorized call on a published API, with the upstream it forwards to. */
 export interface AuthorizedApiCall extends AuthorizedCapabilityCall {
   upstreamUrl: string;
 }
@@ -55,16 +45,11 @@ export type AccessTarget =
 
 type Target = AccessTarget;
 
-/**
- * Who is calling. A credential identifies itself. A migrated legacy service, already
- * authenticated by its legacy token, is identified by the application it was mapped to.
- */
 type Principal =
   | { kind: "credential"; bearer: string }
   | { kind: "workload"; token: string }
   | { kind: "mapped"; organizationId: string; applicationId: string; label?: string };
 
-/** A request target expressed without resolver callbacks, for callers outside this module. */
 export type RequestTarget =
   | { kind: "capability"; capability: string; method: string; relativePath: string }
   | { kind: "api"; apiId: string; method: string; relativePath: string };
@@ -92,7 +77,6 @@ export class ApplicationAccessService {
     @Optional() private readonly testRecipients?: TestRecipientsService,
   ) {}
 
-  /** Authorizes a request on a capability route; the route maps to its catalogued action. */
   async authorize(request: CapabilityRequest, now = new Date()): Promise<AuthorizedCapabilityCall> {
     const action = resolveCapabilityAction(request.capability, request.method, request.relativePath);
     const { body, ...rest } = request;
@@ -104,14 +88,6 @@ export class ApplicationAccessService {
     );
   }
 
-  /**
-   * Authorizes a catalogued action directly, for facades that map their own routes to actions
-   * (payments). An action not catalogued for the capability is denied.
-   */
-  /**
-   * Who an application key belongs to and what it may do, for the SDK's startup check. Uses the
-   * same credential checks as a call, without a target, and counts toward no budget.
-   */
   async whoami(bearer: string, now = new Date()) {
     const parsed = parseApplicationCredential(bearer);
     const organizationId = parsed ? await credentialOrganization(this.prisma, parsed.lookupPrefix) : undefined;
@@ -138,7 +114,6 @@ export class ApplicationAccessService {
       project: { id: credential.projectId },
       organizationId,
       environment: credential.environmentKind as EnvironmentKind,
-      // Published-API grants are named after the API, so they cannot be mistaken for capability actions.
       grants: grants.map((grant) => (grant.targetKind === "api" ? `api:${grant.targetId}:${grant.action}` : grant.action)).sort(),
     };
   }
@@ -151,7 +126,6 @@ export class ApplicationAccessService {
     return this.authorizeTarget(request, { kind: "capability", capability: request.capability, action: () => action }, now);
   }
 
-  /** Authorizes a request on a published API of the caller's organization and environment kind. */
   async authorizeApi(request: ApiRequest, now = new Date()): Promise<AuthorizedApiCall> {
     const call = await this.authorizeTarget(
       request,
@@ -161,11 +135,6 @@ export class ApplicationAccessService {
     return call as AuthorizedApiCall;
   }
 
-  /**
-   * Authorizes a migrated legacy service whose project environment is now governed by the
-   * control plane. The legacy token already authenticated it; its mapped application's explicit
-   * grants decide, and its requests are counted and signed like any application's.
-   */
   async authorizeMapped(
     principal: { organizationId: string; applicationId: string },
     target: RequestTarget,
@@ -175,10 +144,6 @@ export class ApplicationAccessService {
     return this.authorizeTarget({ ...request, method: target.method, principal: { kind: "mapped", ...principal } }, toAccessTarget(target), now);
   }
 
-  /**
-   * What the control plane would decide for a mapped legacy service, with no side effects: no
-   * usage counted, nothing signed. Used to shadow legacy decisions before cutover.
-   */
   async evaluateMapped(principal: { organizationId: string; applicationId: string }, target: RequestTarget, now = new Date()) {
     const loaded = await this.load({ kind: "mapped", ...principal }, toAccessTarget(target));
     if (!loaded) return { allowed: false as const, action: undefined };
@@ -186,7 +151,6 @@ export class ApplicationAccessService {
     return { allowed: decision.allowed, action: loaded.resolved?.action };
   }
 
-  /** Records how an admitted request ended, for usage reporting. */
   async recordOutcome(call: AuthorizedCapabilityCall, statusCode: number): Promise<void> {
     await this.quota.complete(call.identity, call.requestKey, statusCode);
   }
@@ -231,17 +195,14 @@ export class ApplicationAccessService {
     });
     await this.quota.reserve(identity, usageTarget, decision.action, requestKey, now);
 
-    // A test send to someone the project has not registered is recorded but not delivered.
     const deliverySuppressed =
       identity.environmentKind === "test" && request.recipients !== undefined && this.testRecipients !== undefined
         ? await this.testRecipients.shouldSuppress(scope.organizationId, scope.projectId, request.recipients)
         : false;
 
-    // Records stay scoped to the legacy owner of a migrated project until they are reconciled.
     const resourceOwner = ownerMapping
       ? { groupId: ownerMapping.ownerGroupId, projectId: ownerMapping.ownerProjectId }
       : { groupId: scope.organizationId, projectId: scope.projectId };
-    // Runtimes verify audience apicenter-runtime:<capability>; API publishers verify apicenter-api:<apiId>.
     const audienceTarget = target.kind === "api" ? `api:${target.apiId}` : target.capability;
     return {
       identity,
@@ -264,13 +225,8 @@ export class ApplicationAccessService {
     };
   }
 
-  /**
-   * Loads everything one decision needs in one tenant transaction. Returns undefined when the
-   * principal does not resolve (unknown or mismatched credential, unmapped application).
-   */
   private async load(principal: Principal, target: Target): Promise<LoadedDecision | undefined> {
     if (principal.kind === "workload") {
-      // Verify first; only a verified (issuer, subject, audience) can name a binding.
       if (!this.workloads) return undefined;
       const workload = await this.workloads.verify(principal.token);
       const rows = await this.prisma.$queryRaw<{ organization_id: string; application_id: string; binding_id: string }[]>`
@@ -308,7 +264,6 @@ export class ApplicationAccessService {
         if (!app) return undefined;
         const appEnvironment = await db.cpEnvironment.findFirst({ where: { id: app.environmentId, organizationId } });
         if (!appEnvironment) return undefined;
-        // The legacy token authenticated this caller; there is no control-plane credential to check.
         credential = {
           status: "active",
           expiresAt: new Date(8.64e15),
@@ -342,7 +297,6 @@ export class ApplicationAccessService {
       const resolved = await this.resolveTarget(db, target, scope, credential.environmentKind as EnvironmentKind);
       return { credential, scope, organization, project, environment, application, grants, ownerMapping, resolved };
     });
-    // Composite foreign keys make gaps impossible; treat one as an unresolved principal.
     if (!loaded || !loaded.organization || !loaded.project || !loaded.environment || !loaded.application) return undefined;
     return {
       ...loaded,
@@ -387,7 +341,6 @@ export class ApplicationAccessService {
       const action = await target.action(db);
       return installation ? { id: installation.capability, status: installation.status, action } : { id: target.capability, status: "absent", action };
     }
-    // Same organization is guaranteed by the tenant transaction; the environment kind must match.
     const api = await db.cpPublishedApi.findFirst({ where: { id: target.apiId, organizationId: scope.organizationId } });
     if (!api) return undefined;
     const operations = await db.cpPublishedApiOperation.findMany({ where: { apiId: api.id, organizationId: scope.organizationId } });
@@ -402,13 +355,9 @@ export class ApplicationAccessService {
 
   private async touchLastUsed(organizationId: string, credentialId: string, lastUsedAt: Date | null, now: Date) {
     if (lastUsedAt && now.getTime() - lastUsedAt.getTime() < LAST_USED_RESOLUTION_MS) return;
-    try {
-      await withTenant(this.prisma, { organizationId }, (db) =>
-        db.cpCredential.update({ where: { id: credentialId }, data: { lastUsedAt: now } }),
-      );
-    } catch {
-      // Usage timestamps are advisory; a failed write must not fail an authorized request.
-    }
+    await withTenant(this.prisma, { organizationId }, (db) =>
+      db.cpCredential.update({ where: { id: credentialId }, data: { lastUsedAt: now } }),
+    ).catch(() => undefined);
   }
 }
 
@@ -447,17 +396,9 @@ function denialMessage(code: string): string {
   }
 }
 
-/** Runtimes that store each Idempotency-Key's response for at least a day and replay it on POST. */
 const REPLAYING_CAPABILITIES = new Set(["email", "sms", "otp", "payments"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * The usage record key that decides whether a request counts toward quota. Every request counts
- * under a key the gateway generates, so caller-chosen headers such as X-Correlation-ID cannot
- * make later requests free. Only a POST retry with the same Idempotency-Key to a runtime that
- * replays the stored response counts once, and only within one UTC day: the runtimes keep
- * responses for seven days, so a retry inside the day is never executed twice.
- */
 export function usageRequestKey(input: {
   applicationId: string;
   usageTarget: string;

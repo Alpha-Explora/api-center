@@ -41,7 +41,6 @@ const CURL = `curl https://api.apicenter.itsandbox.site/api/v1/shared/email/send
   -H "Content-Type: application/json" \
   -d '{"to":"person@example.com","subject":"Welcome","text":"Your account is ready."}'`;
 
-/** Code highlighted at build time, in the docs' light and dark themes, with a copy button. */
 async function Code({ code, lang, title }: { code: string; lang: "ts" | "bash"; title: string }) {
   const rendered = await highlight(code, {
     lang,
@@ -57,7 +56,6 @@ async function Code({ code, lang, title }: { code: string; lang: "ts" | "bash"; 
 export default async function HomePage() {
   return (
     <main className="flex flex-1 flex-col">
-      {/* Hero: framed by dashed grid lines, centered. */}
       <section className="relative mx-auto w-full max-w-6xl px-4 pt-10 sm:px-6">
         <div className="relative border-x border-dashed border-[var(--grid-line)]">
           <span aria-hidden className="absolute -top-px -left-8 hidden size-16 rounded-full border border-dashed border-[var(--grid-line)] sm:block" />
@@ -98,7 +96,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Quick start: three steps beside the first request. */}
       <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
         <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <div>
@@ -127,7 +124,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Capabilities: a dashed grid, each cell a guide. */}
       <section className="mx-auto w-full max-w-6xl px-4 sm:px-6">
         <h2 className="mb-6 text-2xl font-semibold tracking-tight">Capabilities</h2>
         <div className="grid border-t border-l border-dashed border-[var(--grid-line)] sm:grid-cols-2 lg:grid-cols-3">
@@ -147,7 +143,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Closing: where the work happens. */}
       <section className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
         <div className="border border-dashed border-[var(--grid-line)] px-6 py-14 text-center">
           <h2 className="text-xl font-semibold">Set it up in the console</h2>

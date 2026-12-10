@@ -1,18 +1,11 @@
-// When a payee's pool becomes a payout. A project's policy combines a weekly schedule, payouts on
-// release (immediate or above a threshold) and on-demand cash-out. Pure: the runner, the routes and
-// the console all ask isDue with the same inputs.
-
 import { z } from 'zod';
 import type { Centavos } from './payout-ledger';
 
-/** InstaPay's per-transfer limit. A larger pool is paid across runs. */
 export const INSTAPAY_CAP = 5_000_000;
 
-// Asia/Manila is UTC+8 and has no daylight saving time.
 const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** A weekly slot in Asia/Manila. weekday 0 is Sunday. */
 export type WeeklySchedule = { weekday: 0 | 1 | 2 | 3 | 4 | 5 | 6; hour: number };
 
 export type PayoutPolicy = {
@@ -67,7 +60,6 @@ export type PoolSummary = {
   destinationHoldUntil: string | null;
   hasDestination: boolean;
   verified?: boolean;
-  /** When this payee's latest scheduled payout that did not fail was created. */
   lastScheduledPayoutAt: string | null;
 };
 
@@ -75,7 +67,6 @@ export type Due = { due: true; cap: Centavos; feeBearer: 'platform' | 'payee' }
   | { due: false; reason: 'no_destination' | 'destination_hold' | 'not_scheduled' | 'below_threshold'
     | 'on_demand_disabled' | 'below_cash_out_minimum' | 'daily_cap_reached' };
 
-/** The most recent weekly slot at or before `now`. */
 export function latestScheduledSlot(schedule: WeeklySchedule, now: Date): Date {
   const manilaNow = now.getTime() + MANILA_OFFSET_MS;
   const manilaMidnight = manilaNow - (manilaNow % DAY_MS);
@@ -86,19 +77,16 @@ export function latestScheduledSlot(schedule: WeeklySchedule, now: Date): Date {
   return new Date(slot - MANILA_OFFSET_MS);
 }
 
-/** The first weekly slot after `now`. */
 export function nextScheduledSlot(schedule: WeeklySchedule, now: Date): Date {
   return new Date(latestScheduledSlot(schedule, now).getTime() + 7 * DAY_MS);
 }
 
-/** Monday 00:00 Asia/Manila of the week containing `now`. */
 export function manilaWeekStart(now: Date): Date {
   const { start } = manilaDay(now);
   const manilaWeekday = new Date(start.getTime() + MANILA_OFFSET_MS).getUTCDay();
   return new Date(start.getTime() - ((manilaWeekday + 6) % 7) * DAY_MS);
 }
 
-/** The Asia/Manila calendar day containing `now`, as a UTC range. */
 export function manilaDay(now: Date): { start: Date; end: Date } {
   const manilaNow = now.getTime() + MANILA_OFFSET_MS;
   const start = manilaNow - (manilaNow % DAY_MS) - MANILA_OFFSET_MS;

@@ -1,13 +1,3 @@
-// The console's own sign-in session: a short Ed25519-signed token in an HttpOnly cookie, so a person stays
-// signed in across tabs and for a working day instead of the hour a Google ID token lasts.
-//
-// Sign-in still starts with a verified Google ID token and a membership check. The console then issues this
-// token, and forwards it to the gateway as X-APICenter-User-Session; the gateway verifies it with the
-// matching public key (MANAGEMENT_SESSION_PUBLIC_KEYS) and still checks the member's roles and status on
-// every request, so removing or suspending someone takes effect at once.
-//
-// Key: MANAGEMENT_SESSION_SIGNING_KEY, a single-line Ed25519 private JWK with a kid.
-
 import "server-only";
 import { createPrivateKey, createPublicKey, randomUUID, sign, verify, type KeyObject } from "node:crypto";
 import { ManagementAuthError, ManagementConfigError } from "./management-errors";
@@ -25,7 +15,6 @@ export interface SessionKey {
 }
 
 export interface SessionIdentity {
-  /** The Google account's subject. */
   subject: string;
   email: string;
   name?: string;
@@ -36,7 +25,6 @@ export interface SessionClaims extends SessionIdentity {
   expiresAt: number;
 }
 
-/** A session token that is malformed, forged or expired: the person is signed out (401). */
 export class SessionTokenError extends ManagementAuthError {
   constructor(message: string) {
     super(message);
@@ -44,7 +32,6 @@ export class SessionTokenError extends ManagementAuthError {
   }
 }
 
-/** The signing key from MANAGEMENT_SESSION_SIGNING_KEY, or undefined when it is not set. */
 export function sessionKeyFrom(raw: string | undefined): SessionKey | undefined {
   if (!raw?.trim()) return undefined;
   let jwk: Record<string, unknown>;
@@ -78,7 +65,6 @@ export function issueSessionToken(key: SessionKey, identity: SessionIdentity, no
   return `${signingInput}.${sign(null, Buffer.from(signingInput), key.privateKey).toString("base64url")}`;
 }
 
-/** The claims of a token this console issued and that is still valid; throws otherwise. */
 export function verifySessionToken(key: SessionKey, token: string, now = Date.now()): SessionClaims {
   const parts = token.split(".");
   if (parts.length !== 3) throw new SessionTokenError("Malformed session");
@@ -106,10 +92,6 @@ export function verifySessionToken(key: SessionKey, token: string, now = Date.no
   };
 }
 
-/**
- * The cookie's name: `__Host-` on HTTPS, which browsers only accept as Secure, host-only and Path=/;
- * a plain name on http://localhost.
- */
 export function sessionCookieName(secure: boolean): string {
   return secure ? "__Host-apicenter_session" : "apicenter_session";
 }
@@ -122,7 +104,6 @@ export function clearedSessionCookie(secure: boolean): string {
   return [`${sessionCookieName(secure)}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0", ...(secure ? ["Secure"] : [])].join("; ");
 }
 
-/** The session token from a Cookie header, if there is one. */
 export function sessionTokenFromCookies(cookieHeader: string | null | undefined, secure: boolean): string | undefined {
   if (!cookieHeader) return undefined;
   const name = sessionCookieName(secure);
@@ -133,7 +114,6 @@ export function sessionTokenFromCookies(cookieHeader: string | null | undefined,
   return undefined;
 }
 
-/** Whether the console is served over HTTPS, so the cookie must be Secure. */
 export function isSecureConsole(requestUrl: string, env: Record<string, string | undefined> = process.env): boolean {
   const configured = env.MANAGEMENT_PUBLIC_BASE_URL?.trim();
   if (configured?.startsWith("https://")) return true;

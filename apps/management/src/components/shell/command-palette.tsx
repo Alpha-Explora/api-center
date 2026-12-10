@@ -13,7 +13,6 @@ export const OPEN_COMMAND_PALETTE_EVENT = "apicenter:open-command-palette";
 
 type Command = { id: string; group: string; label: string; hint?: string; keywords?: string; icon: LucideIcon; run: () => void };
 
-/** ⌘K / Ctrl+K: jump to any page, project or section, or switch theme. */
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

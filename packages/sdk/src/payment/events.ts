@@ -1,8 +1,6 @@
 import type { PayeeOnboardingStatus } from '@alpha-explora/apicenter-contracts';
 import { z } from 'zod';
 
-// Payment event contract 2.0. Every event names the organization, project and application it
-// belongs to; contract 1.x fields (ownerTribeId, ownerGroupId, consumerServiceId) are gone.
 const envelope = {
   eventId: z.string().min(1),
   contractVersion: z.literal('2.0'),

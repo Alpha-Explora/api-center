@@ -1,19 +1,3 @@
-// Sends a new organization member their invite through APICenter's own email runtime.
-//
-// Route: the gateway already holds EMAIL_ADMIN_TOKEN and reaches the email runtime's admin routes
-// server to server for project sender configuration (capability-configuration.service.ts). The
-// invite uses the same channel: POST /admin/platform-messages on the live email runtime, with the
-// admin token and, on Cloud Run, an identity token. The runtime sends from its own platform sender
-// (EMAIL_FROM_ADDRESS) under a fixed platform owner, so no application context is forged.
-//
-// Never throws: the membership change has already been committed. The outcome is returned to the
-// console and recorded in the audit log.
-//
-// Abuse: invites go out from APICenter's own sender and share one daily allowance, so an admin who
-// adds and removes the same person repeatedly must not be able to send unlimited mail. An invite to
-// the same organization and email within INVITE_COOLDOWN_MS is skipped (RECENTLY_INVITED), checked
-// against the audit log's invite_sent events and this instance's own recent sends.
-
 import { Injectable, Optional } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { AuditEventsService } from "@audit/audit-events.service";
@@ -27,7 +11,6 @@ const INVITE_SENT = "control_plane.member.invite_sent";
 @Injectable()
 export class MemberInviteService {
   private readonly mail: PlatformMailService;
-  /** organizationId:email -> when this instance last sent that invite. */
   private readonly recentlySent = new Map<string, number>();
 
   constructor(
@@ -38,15 +21,10 @@ export class MemberInviteService {
     this.mail = mail ?? new PlatformMailService();
   }
 
-  /** Test seam for the HTTP call. */
   useFetch(fetchImpl: FetchLike) {
     this.mail.useFetch(fetchImpl);
   }
 
-  /**
-   * Emails the invite. The member's expiry and project roles are read as they are now, so the email
-   * says what they get however it was granted. `invitedByName` is the inviter's Google account name.
-   */
   async invite(input: { organizationId: string; email: string; role: string; invitedBy: string; invitedByName?: string }): Promise<InviteOutcome> {
     const consoleUrl = consoleUrlFrom(process.env.MANAGEMENT_CONSOLE_URL);
     let text = "";
@@ -59,7 +37,6 @@ export class MemberInviteService {
       const failure = (await this.sentRecently(input)) ? recentlyInvited : await this.mail.deliver(input.email, message, replyTo);
       outcome = failure ? { status: "not_sent", ...failure, consoleUrl, text } : { status: "sent", consoleUrl, text };
     } catch {
-      // Raw error text can carry database or network detail; the console and audit log get a code.
       outcome = { status: "not_sent", reason: "INVITE_FAILED", detail: "The invite could not be prepared", consoleUrl, text };
     }
     if (outcome.status === "sent") this.recentlySent.set(inviteKey(input), Date.now());
@@ -95,21 +72,17 @@ export class MemberInviteService {
   }
 
   private async record(input: { organizationId: string; email: string; invitedBy: string }, outcome: InviteOutcome) {
-    try {
-      await this.audit.record({
-        type: outcome.status === "sent" ? INVITE_SENT : "control_plane.member.invite_not_sent",
-        actionFamily: "registration",
-        actor: input.invitedBy,
-        organizationId: input.organizationId,
-        resourceType: "member",
-        resourceId: inviteKey(input),
-        severity: outcome.status === "sent" ? "info" : "warning",
-        message: outcome.status === "sent" ? "member invite sent" : `member invite not sent: ${outcome.reason}`,
-        payload: outcome.status === "sent" ? { consoleUrl: outcome.consoleUrl } : { reason: outcome.reason, detail: outcome.detail },
-      });
-    } catch {
-      // The audit trail is best effort here; the invite outcome is still returned to the console.
-    }
+    await this.audit.record({
+      type: outcome.status === "sent" ? INVITE_SENT : "control_plane.member.invite_not_sent",
+      actionFamily: "registration",
+      actor: input.invitedBy,
+      organizationId: input.organizationId,
+      resourceType: "member",
+      resourceId: inviteKey(input),
+      severity: outcome.status === "sent" ? "info" : "warning",
+      message: outcome.status === "sent" ? "member invite sent" : `member invite not sent: ${outcome.reason}`,
+      payload: outcome.status === "sent" ? { consoleUrl: outcome.consoleUrl } : { reason: outcome.reason, detail: outcome.detail },
+    }).catch(() => undefined);
   }
 }
 
@@ -118,7 +91,6 @@ const recentlyInvited: { reason: InviteFailure; detail: string } = {
   detail: "An invite to this email for this organization was sent in the last 24 hours",
 };
 
-/** Also the audit resource id of invite events, which the cooldown check reads back. */
 function inviteKey(input: { organizationId: string; email: string }): string {
   return `${input.organizationId}:${input.email}`;
 }

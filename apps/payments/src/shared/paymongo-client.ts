@@ -25,10 +25,6 @@ export function isMockMode(): boolean {
   return false;
 }
 
-/**
- * The deployed test environment: real provider test mode for payments, but simulated payouts and payee wallet checks,
- * because the provider's test mode has no payout wallet or consumer identity check.
- */
 export function simulatesTestWallets(): boolean {
   return providerMode() === 'test';
 }
@@ -42,7 +38,6 @@ export function hasPayMongoTestCredentials(): boolean {
   return process.env.PAYMENT_PROVIDER_MODE === 'test' && secretKey().startsWith('sk_test_');
 }
 
-/** One request of a multi-step provider flow, keyed so a retry of the whole flow repeats each step exactly once. */
 export function stepIdempotencyKey(key: string | undefined, step: string): string | undefined {
   return key ? createHash('sha256').update(`${key}:${step}`).digest('hex') : undefined;
 }
@@ -54,9 +49,7 @@ export function getAuthHeader(): string {
 
 const INVALID_BODY = Symbol('invalid provider body');
 
-/** The parsed JSON body; an empty body is `{}`, anything unparseable is INVALID_BODY. */
 async function readBody(response: Response): Promise<unknown> {
-  // Test doubles of fetch often provide only json().
   if (typeof response.text !== 'function') {
     try {
       return await response.json();
@@ -82,7 +75,6 @@ export async function paymongoRequest(endpoint: string, options: {
   method?: string;
   body?: unknown;
   idempotencyKey?: string;
-  /** The merchant account to act as. A child account is addressed with PayMongo's Account-ID header. */
   account?: PayMongoAccount;
 } = {}): Promise<Unchecked> {
   if (isMockMode()) {
@@ -110,8 +102,6 @@ export async function paymongoRequest(endpoint: string, options: {
       signal: AbortSignal.timeout(Number(process.env.PAYMONGO_REQUEST_TIMEOUT_MS || 15000)),
     });
   } catch (error) {
-    // No response: the request may or may not have reached PayMongo. Callers that move money must treat
-    // this as an unknown outcome, never as a rejection.
     const unreachable = new PayMongoError('The payment provider could not be reached.', 0, 'PROVIDER_UNREACHABLE');
     unreachable.provider = { status: 0, message: (error as Error).message };
     throw unreachable;
@@ -119,8 +109,6 @@ export async function paymongoRequest(endpoint: string, options: {
 
   const body: Unchecked = await readBody(response);
   if (body === INVALID_BODY) {
-    // A body that is not JSON (an HTML error page from a proxy, a cut-off response) says nothing about
-    // what PayMongo did. Callers classify by providerStatus, so a 2xx or 5xx stays an unknown outcome.
     const invalid = new PayMongoError('The payment provider returned an unreadable response.', 502, 'PROVIDER_INVALID_RESPONSE');
     invalid.providerStatus = response.status;
     invalid.provider = { status: response.status, message: 'Response body is not JSON' };

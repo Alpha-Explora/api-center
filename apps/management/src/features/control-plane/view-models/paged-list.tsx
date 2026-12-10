@@ -7,7 +7,6 @@ export interface PageResult<T> {
   nextCursor: string | null;
 }
 
-/** A list the gateway returns in pages: the loaded items so far, and a way to load the next page. */
 export function usePagedList<T>(queryKey: QueryKey, fetchPage: (cursor?: string) => Promise<PageResult<T>>, options: { enabled?: boolean } = {}) {
   const query = useInfiniteQuery({
     queryKey: [...queryKey, "pages"],
@@ -23,7 +22,6 @@ export function usePagedList<T>(queryKey: QueryKey, fetchPage: (cursor?: string)
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
     loadMore: () => void query.fetchNextPage(),
-    /** When the list was last loaded: the "now" that countdowns in it are read against. */
     loadedAt: query.dataUpdatedAt,
   };
 }

@@ -17,7 +17,6 @@ const DEFAULTS = {
   messageTemplate: DEFAULT_OTP_MESSAGE_TEMPLATE,
 };
 
-/** GET reads, PUT replaces and DELETE clears one project environment's OTP settings. */
 export function createOtpSettingsAdminHandler(deps: { store: OtpRepositoryInterface; expectedToken: string | undefined }) {
   return async (req: Request, res: Response): Promise<void> => {
     if (!requireAdminToken(req, res, { header: 'X-APICenter-Otp-Admin-Token', expectedToken: deps.expectedToken, label: 'OTP' })) return;

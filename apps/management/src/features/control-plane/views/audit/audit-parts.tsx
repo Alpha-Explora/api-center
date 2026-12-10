@@ -11,10 +11,6 @@ import { auditChanges, groupAuditEntries } from "../../model/audit-view";
 import { RelativeTime } from "@/components/patterns/relative-time";
 import { ActorLabel } from "@/components/patterns/actor-label";
 
-/**
- * Audit events as a table. `projectName` resolves project IDs; `showProject` adds the project column;
- * `organizationName` adds each event's organization under it, for the platform-wide log.
- */
 export function AuditTable({
   entries,
   onSelect,
@@ -28,7 +24,6 @@ export function AuditTable({
   showProject?: boolean;
   organizationName?: (organizationId: string) => string;
 }) {
-  // Runs of the same change whose repeats are shown.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const columns = 3 + (showProject ? 1 : 0);
   return (
@@ -93,7 +88,6 @@ export function AuditTable({
   );
 }
 
-/** One audit event; `repeats` shows a ×N toggle for later events of the same change, `repeat` marks one of them. */
 function AuditRow({
   entry,
   repeats = 0,

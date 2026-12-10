@@ -24,7 +24,6 @@ import { fieldErrors } from "../../model/form-errors";
 import { useEmailSender, useSaveEmailSender } from "../../view-models/capabilities";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 
-/** The environment's email sender: the saved settings from the email runtime, and the form to replace them. */
 export function EmailSenderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { project, kind } = useProjectEnvironment();
   const settings = useEmailSender({ enabled: open });
@@ -44,7 +43,6 @@ export function EmailSenderSheet({ open, onOpenChange }: { open: boolean; onOpen
             <Skeleton className="h-32 w-full" />
           </div>
         ) : (
-          // Keyed by fetch time so the form restarts from the saved settings after each save.
           <EmailSenderForm key={`${project.id}:${kind}`} current={settings.data} loadError={settings.error} onDone={() => onOpenChange(false)} />
         )}
       </SheetContent>
@@ -83,7 +81,6 @@ function EmailSenderForm({ current, loadError, onDone }: { current: EmailSenderS
           event.preventDefault();
           setSubmitted(true);
           if (!parsed.success) return;
-          // Live sends real mail; replacing its sender is confirmed.
           if (kind === "live") setConfirming(true);
           else save.mutate(emailSenderBody(form));
         }}

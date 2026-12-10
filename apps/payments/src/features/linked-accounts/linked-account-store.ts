@@ -156,7 +156,6 @@ export class LinkedAccountStore {
   }
 
   async applyProviderEvent(environment: Environment, event: AccountEvent): Promise<'applied' | 'duplicate' | 'unknown_account'> {
-    // A real merchant can be found before its in-flight link transaction commits.
     const accountLookup = isSandboxAccountId(event.providerAccountId) ? event : { ...event, sessionId: undefined };
     const candidate = await this.eventAccount(environment, accountLookup, this.pool);
     if (!candidate) return 'unknown_account';

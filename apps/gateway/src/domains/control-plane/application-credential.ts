@@ -1,8 +1,3 @@
-// Application credential format: ak_<test|live>_<16 lookup chars>_<43-char secret>.
-// The lookup prefix (everything before the last separator) locates the row; only a SHA-256
-// verifier of the full key is stored. The environment stored on the row is authoritative; the
-// prefix is a human hint.
-
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { EnvironmentKind } from "./control-plane.types";
 
@@ -42,13 +37,11 @@ export function credentialMatches(plaintext: string, storedVerifier: string): bo
   return presented.length === stored.length && timingSafeEqual(presented, stored);
 }
 
-/** Opaque, prefixed resource identifier: `<prefix>_<24 lowercase alphanumerics>`. */
 export function newResourceId(prefix: "prj" | "env" | "app" | "grt" | "crd" | "api" | "dst" | "pra" | "frq"): string {
   return `${prefix}_${randomLowercase(24)}`;
 }
 
 function randomLowercase(length: number): string {
-  // Rejection sampling keeps the distribution uniform over the 36-character alphabet.
   let out = "";
   while (out.length < length) {
     for (const byte of randomBytes(length * 2)) {

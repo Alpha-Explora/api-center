@@ -21,17 +21,14 @@ export const SMS_DEFAULT_PREFIXES = ["+63"];
 type Definition<C extends Record<string, unknown>> = {
   title: string;
   description: string;
-  /** Release status per environment: a feature can be open in test while live waits. */
   release: Readonly<Record<EnvironmentKind, FeatureRelease>>;
   environments: readonly EnvironmentKind[];
-  /** Where a project files a request for it. Elsewhere it is self-service, or not offered. */
   requestsIn: readonly EnvironmentKind[];
   change: z.ZodType<C>;
   needsApproval(change: C, context: FeatureContext): boolean;
   summary(change: C): string;
 };
 
-/** The highest daily limit the project may already use: the approved limit, or the default when that is higher. */
 function allowedLimit(current: Record<string, unknown>): number {
   const fallback = typeof current.defaultDailyLimit === "number" ? current.defaultDailyLimit : SMS_DAILY_LIMIT_DEFAULT;
   return typeof current.dailyLimit === "number" ? Math.max(current.dailyLimit, fallback) : fallback;
@@ -46,7 +43,6 @@ function define<C extends Record<string, unknown>>(definition: Definition<C>) {
 }
 
 const available = { release: { test: "available", live: "available" }, environments, requestsIn: environments } as const;
-/** Open in test, self-service there; live is not open yet and accepts no requests. */
 const testOnlyForNow = { release: { test: "available", live: "coming_soon" }, environments, requestsIn: ["live"] } as const;
 const liveNeedsApproval = (_: unknown, { environment, current }: FeatureContext) => environment === "live" && current.enabled !== true;
 export const FEATURE_CATALOG = {

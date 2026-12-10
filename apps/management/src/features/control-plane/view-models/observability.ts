@@ -7,7 +7,6 @@ import { auditSearch, requestLogSearch, type AuditFilters, type RequestLogFilter
 import { useProjectEnvironment } from "./project-environment";
 import { cpKeys } from "./query-keys";
 
-/** Query keys under the environment (or organization), so invalidating it refreshes these too. */
 export const observabilityKeys = {
   requests: (organizationId: string, projectId: string, kind: EnvironmentKind, filters: RequestLogFilters, now: number) =>
     [...cpKeys.environment(organizationId, projectId, kind), "requests", filters, now] as const,
@@ -19,10 +18,6 @@ export const observabilityKeys = {
   audit: (organizationId: string, filters: AuditFilters, now: number, limit: number) => ["cp", organizationId, "audit-events", filters, now, limit] as const,
 };
 
-/**
- * A time window anchored when the filters were last applied, so "Load more" pages line up and a refresh
- * moves the window forward.
- */
 export function useAnchoredNow() {
   const [now, setNow] = useState(() => Date.now());
   return { now, refresh: () => setNow(Date.now()) };
@@ -56,7 +51,6 @@ export function useQuotaUsage(organizationId: string, projectId: string, kind: E
   });
 }
 
-/** Admitted requests over time in the current environment, for the overview chart. */
 export function useUsageSeries(range: UsageRange) {
   const { organizationId, project, kind } = useProjectEnvironment();
   return useQuery({

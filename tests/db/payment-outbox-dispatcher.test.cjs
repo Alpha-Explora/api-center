@@ -1,7 +1,3 @@
-// Exercises the payment event dispatcher against a real PostgreSQL database built by
-// "npm run db:verify:replay". It runs the compiled artifact (apps/payments/dist) that the Cloud Run Job uses.
-//
-//   DATABASE_URL=postgres://... npm run db:test:payment-outbox
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');

@@ -3,7 +3,6 @@ import { BrandTitle } from "@/components/brand-mark";
 
 export const CONSOLE_URL = "https://apicenter.itsandbox.site";
 
-/** The navbar shared by the landing page and the docs. */
 export const baseOptions: BaseLayoutProps = {
   nav: { title: <BrandTitle />, url: "/" },
   themeSwitch: { enabled: true, mode: "light-dark-system" },

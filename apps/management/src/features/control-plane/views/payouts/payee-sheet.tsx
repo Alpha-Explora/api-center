@@ -17,11 +17,9 @@ const EARNINGS: Array<[keyof import("../../model/payouts").PayeeDetail["earnings
   ["paidThisWeek", "Paid this week"],
 ];
 
-/** One payee: where they are paid and what they have earned. */
 export function PayeeSheet({ payeeId, onOpenChange, walletOnboarding }: {
   payeeId: string | null;
   onOpenChange: (open: boolean) => void;
-  /** Whether payee wallet onboarding is available; shown as coming soon until it is. */
   walletOnboarding?: FeatureAvailability;
 }) {
   const payee = usePayee(payeeId);
@@ -68,7 +66,6 @@ export function PayeeSheet({ payeeId, onOpenChange, walletOnboarding }: {
                   {describeDestination(payee.data.destination)}
                   {payee.data.destination ? <span className="block text-xs text-muted-foreground">{payee.data.destination.accountName}</span> : null}
                 </dd>
-                {/* Compared with when the payee was read, so rendering stays pure. */}
                 {payee.data.destinationHoldUntil && Date.parse(payee.data.destinationHoldUntil) > payee.dataUpdatedAt ? (
                   <>
                     <dt className="text-muted-foreground">On hold until</dt>

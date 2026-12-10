@@ -11,7 +11,6 @@ import { createPubSubTestEventPublisher, WEBHOOK_TEST_EVENT_PUBLISHER } from "./
 import { ServiceUnavailableError } from "@shared/errors";
 import { createMemoryWebhookConfigStore, createSecretManagerWebhookConfigStore, WEBHOOK_CONFIG_STORE } from "./webhook-config-store";
 
-/** Per-environment event destinations for control-plane applications. */
 @Module({
   imports: [DatabaseModule, ControlPlaneModule],
   controllers: [EventDestinationsController, WebhookDeliveriesController],
@@ -20,15 +19,12 @@ import { createMemoryWebhookConfigStore, createSecretManagerWebhookConfigStore, 
     WebhookDeliveriesService,
     PaymentPubSubProvisioningService,
     {
-      // Webhook URLs and signing secrets live in Secret Manager; local runs keep them in memory.
       provide: WEBHOOK_CONFIG_STORE,
       useFactory: () =>
         process.env.GCP_PROJECT_ID ? createSecretManagerWebhookConfigStore(process.env.GCP_PROJECT_ID) : createMemoryWebhookConfigStore(),
     },
-    // Delivery history is owned by the webhooks runtime and read through its admin route.
     { provide: WEBHOOK_DELIVERY_HISTORY, useFactory: () => createRuntimeDeliveryHistory() },
     {
-      // Test events go onto the real payment events topic; without a GCP project there is nowhere to publish.
       provide: WEBHOOK_TEST_EVENT_PUBLISHER,
       useFactory: () =>
         process.env.GCP_PROJECT_ID

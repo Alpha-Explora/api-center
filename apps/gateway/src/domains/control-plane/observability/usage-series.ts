@@ -1,6 +1,3 @@
-// Usage over time from cp_usage_records: admitted application requests per UTC hour (24h) or UTC
-// day (7d, 30d), by application and by action. Pure; the service runs the grouped query.
-
 import { z } from "zod";
 
 export const usageRangeQuery = z.object({ range: z.enum(["24h", "7d", "30d"]).default("24h") }).strict();
@@ -16,7 +13,6 @@ const RANGES: Record<UsageRange, { bucket: UsageBucket; count: number }> = {
   "30d": { bucket: "day", count: 30 },
 };
 
-/** Bucket starts, oldest first; the last bucket is the current hour or UTC day. */
 export function usageWindow(range: UsageRange, now: Date): { bucket: UsageBucket; starts: Date[] } {
   const { bucket, count } = RANGES[range];
   const size = bucket === "hour" ? HOUR_MS : DAY_MS;
@@ -24,7 +20,6 @@ export function usageWindow(range: UsageRange, now: Date): { bucket: UsageBucket
   return { bucket, starts: Array.from({ length: count }, (_, index) => new Date(current - (count - 1 - index) * size)) };
 }
 
-/** One row of the grouped query: requests in one bucket for one application, action and outcome. */
 export interface UsageRow {
   bucketStart: Date;
   applicationId: string;

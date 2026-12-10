@@ -1,7 +1,3 @@
-// =============================================================================
-// Unit tests â€” MemoryThrottlerStorage (in-memory fallback path)
-// =============================================================================
-
 import { MemoryThrottlerStorage } from "../../../../apps/gateway/src/shared/memory-throttler-storage";
 import { LoggerService } from "../../../../apps/gateway/src/shared/logger.service";
 
@@ -19,7 +15,6 @@ describe("MemoryThrottlerStorage (in-memory fallback)", () => {
     storage = new MemoryThrottlerStorage(
       mockLogger as LoggerService,
     );
-    // Don't call onModuleInit â€” this simulates Redis being unavailable
   });
 
   it("should allow requests within the limit", async () => {

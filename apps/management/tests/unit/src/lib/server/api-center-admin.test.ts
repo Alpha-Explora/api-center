@@ -110,7 +110,6 @@ describe("api center admin proxy", () => {
 
     expect(response.status).toBe(504);
     expect(response.headers.get("retry-after")).toBe("2");
-    // People read a plain sentence; the raw reason stays in the source metadata.
     expect(body.error).toEqual({
       code: "GATEWAY_TIMEOUT",
       message: "APICenter did not answer in time. It may be starting up; try again in a few seconds.",

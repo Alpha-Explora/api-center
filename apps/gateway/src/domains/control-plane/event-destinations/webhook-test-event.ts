@@ -1,7 +1,3 @@
-// The "send test event" payload. It is published to the same payment events topic, with the same
-// consumerServiceId attribute, as a real payment event, so the destination's filtered Pub/Sub
-// subscription delivers it and the webhooks runtime signs it like any other delivery. It satisfies
-// the contract 2.0 envelope, so the SDK's verifyWebhook accepts it as an unrecognized event type.
 import { randomBytes } from "node:crypto";
 import { PubSub } from "@google-cloud/pubsub";
 import { paymentEventTopicName } from "@payments/features/pubsub-provisioning/payment-pubsub-provisioning.service";
@@ -11,7 +7,6 @@ export const TEST_EVENT_TYPE = "webhook.test";
 export interface TestEventTarget {
   destinationId: string;
   environment: "test" | "live";
-  /** The resource owner real payment events carry: the legacy owner of a migrated project, else the organization and project. */
   organizationId: string;
   projectId: string;
   applicationId: string;
@@ -55,7 +50,6 @@ export function buildTestEvent(target: TestEventTarget, now = new Date(), eventI
       organizationId: target.organizationId,
       projectId: target.projectId,
       applicationId: target.applicationId,
-      // The destination's subscription filter: attributes.consumerServiceId = "<applicationId>".
       consumerServiceId: target.applicationId,
       referenceId: event.referenceId,
       test: "true",
@@ -63,7 +57,6 @@ export function buildTestEvent(target: TestEventTarget, now = new Date(), eventI
   };
 }
 
-/** Publishes onto the payment events topic of an environment; returns the Pub/Sub message ID. */
 export interface TestEventPublisher {
   publish(environment: "test" | "live", message: TestEventMessage): Promise<string>;
 }

@@ -1,10 +1,3 @@
-// What a console member may change in a capability runtime's configuration, and how a change that
-// spans two runtimes stays consistent.
-//
-// SMS and OTP share one delivery policy (daily limit and allowed country prefixes): a change to
-// either is written to both. The sibling runtime is written first, then the requested one; if the
-// requested write fails, the sibling's previous values are written back, so the two never disagree.
-
 import { Injectable, Logger } from "@nestjs/common";
 import { z } from "zod";
 import { ForbiddenError } from "@shared/errors";
@@ -36,7 +29,6 @@ export class CapabilityConfigurationUseCase {
     return this.configuration.configure(scope, capability, "DELETE", undefined, actorLabel(actor));
   }
 
-  /** Applies a configuration change after the feature gates its fields fall under. Returns the runtime's answer. */
   async write(scope: EnvironmentScope, capability: string, body: unknown, actor: ConsoleActor) {
     if (capability === "otp") await this.requireOtpTemplateEditor(scope, actor, body);
     const label = actorLabel(actor);
@@ -75,7 +67,6 @@ export class CapabilityConfigurationUseCase {
     const other = sibling(capability);
     const previous = await this.configuration.configure(scope, other, "GET", undefined, label);
     const restore = Object.fromEntries(Object.keys(policy).map((field) => [field, fieldOf(previous, field)]));
-    // A failure here changes nothing: the requested runtime has not been written yet.
     await this.configuration.configure(scope, other, "PUT", policy, label);
     try {
       return await this.configuration.configure(scope, capability, "PUT", body, label);
@@ -93,12 +84,6 @@ export class CapabilityConfigurationUseCase {
     }
   }
 
-  /**
-   * The OTP message template is text APICenter sends through its own SMS and email senders, so
-   * changing it follows the live write rule in both environments: a project admin. Clearing it (back
-   * to the platform's text) or saving the current template unchanged keeps the environment's rule, so
-   * a developer can still change code length, expiry and attempts in test.
-   */
   private async requireOtpTemplateEditor(scope: EnvironmentScope, actor: ConsoleActor, body: unknown) {
     const requested = otpTemplateOf(body);
     if (requested === null) return;
@@ -114,7 +99,6 @@ function sibling(capability: "sms" | "otp"): "sms" | "otp" {
   return capability === "sms" ? "otp" : "sms";
 }
 
-/** A field of a runtime's configuration answer, or null (the platform default) when it has none. */
 function fieldOf(configuration: unknown, field: string): unknown {
   const record = configuration && typeof configuration === "object" ? (configuration as Record<string, unknown>) : {};
   const data = record.data && typeof record.data === "object" ? (record.data as Record<string, unknown>) : record;

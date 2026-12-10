@@ -1,7 +1,3 @@
-// The in-memory payout store: mock mode and unit tests. It implements the same contract as the Postgres
-// store (postgres-payout-store.ts), with the same ledger transition tables; tests/db/payout-store.db-spec.ts
-// checks the Postgres side against the same behaviors.
-
 import { randomBytes } from 'node:crypto';
 import { PayMongoError } from '../../shared/payment-errors';
 import type { PayoutDestination } from './money-mover';
@@ -230,7 +226,6 @@ export class MemoryPayoutStore implements PayoutStore {
       .reduce((sum, payout) => sum + payout.gross, 0);
   }
 
-  // No await between reading the pool and pooling it, so the in-memory version is atomic too.
   async createPayout(environment: Environment, input: CreatePayoutInput) {
     const payee = this.payees.get(input.payeeId);
     const clock = this.clock();
@@ -365,7 +360,6 @@ export class MemoryPayoutStore implements PayoutStore {
     }
   }
 
-  /** A cancelled share was never paid, so refund clawbacks taken from it no longer apply. */
   private voidClawbacks(allocationId: string): void {
     for (const adjustment of this.adjustments.values()) {
       if (adjustment.sourceAllocationId === allocationId && adjustment.payoutId === null && adjustment.voidedAt === null) {
@@ -423,7 +417,6 @@ export class MemoryPayoutStore implements PayoutStore {
     return counts;
   }
 
-  /** Changes one allocation's status through the ledger's transition table. */
   moveAllocation(id: string, event: AllocationEvent, payoutId?: string | null): AllocationRecord {
     const allocation = this.allocations.get(id);
     if (!allocation) throw new PayMongoError('Allocation not found', 404, 'ALLOCATION_NOT_FOUND');

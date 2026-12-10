@@ -61,7 +61,6 @@ export function usePayouts() {
   return useQuery({ queryKey: [...payoutsKey(scope.organizationId, scope.projectId, scope.kind), "list"], queryFn: () => payouts.list(scope) });
 }
 
-/** Mutations refresh every payouts query of the environment. */
 function useInvalidate() {
   const scope = useScope();
   const client = useQueryClient();

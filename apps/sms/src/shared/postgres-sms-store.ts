@@ -11,12 +11,10 @@ import type { ProjectSmsSender, ProjectSmsSenderUpdate } from './project-sender'
 export class PostgresSmsStore implements SmsRepositoryInterface {
   private readonly pool: Pool;
 
-  /** Takes the runtime's pool, or opens one (with production TLS and an error listener) for a connection string. */
   constructor(connection: string | Pool | undefined = process.env.DATABASE_URL) {
     this.pool = typeof connection === 'object' ? connection : createPostgresPool({ connectionString: connection, name: 'sms-records' });
   }
 
-  /** Records the creating caller. A later save may update only a record in the same project and environment. */
   async save(record: SmsRecord, owner: SharedServiceCaller, sent?: ProviderMessage): Promise<SmsRecord> {
     const result = await this.pool.query(
       `INSERT INTO shared_sms.sms_messages AS m

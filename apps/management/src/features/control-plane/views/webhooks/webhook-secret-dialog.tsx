@@ -6,12 +6,10 @@ import { WEBHOOK_HEADERS } from "../../model/event-destinations";
 export type IssuedSigningSecret = {
   signingSecret: string;
   applicationName: string;
-  /** Set after a rotation: when the old secret stops signing. Null when there was none. */
   previousSecretExpiresAt?: string | null;
   rotated: boolean;
 };
 
-/** Shows a webhook signing secret once, with how to verify deliveries. */
 export function WebhookSecretDialog({ issued, onClose }: { issued: IssuedSigningSecret | null; onClose: () => void }) {
   return (
     <SecretDialog

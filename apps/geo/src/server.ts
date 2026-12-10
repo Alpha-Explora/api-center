@@ -35,15 +35,12 @@ function assertGeocodingConfigured(res: Response): boolean {
   return false;
 }
 
-/** Geocoding responses still carry placeId, types, provider and raw, which are deprecated (ADR-0010). */
 function announceDeprecatedFields(res: Response) {
   res.setHeader('Deprecation', 'true');
   res.setHeader('Sunset', 'Mon, 01 Mar 2027 00:00:00 GMT');
 }
 
-/** The provider's error stays in the log; callers get APICenter's code and message (ADR-0010). */
 function geocodingFailed(res: Response, operation: string, error: unknown) {
-  // No match, or input the provider refuses: an answer about the request, so not a 502 to retry.
   if (error instanceof GeocodingNoResultError) {
     return error.reason === 'not_found'
       ? fail(res, 404, 'GEOCODING_NO_RESULT', 'No location matches this request.')
@@ -54,7 +51,6 @@ function geocodingFailed(res: Response, operation: string, error: unknown) {
   return fail(res, 502, 'GEOCODING_FAILED', 'The address could not be geocoded. Try again later.');
 }
 
-// Control-plane application calls carry a signed context; an invalid one is rejected.
 app.use(createRuntimeContextGate('apicenter-runtime:geo'));
 
 app.post('/geocode', async (req: Request, res: Response) => {

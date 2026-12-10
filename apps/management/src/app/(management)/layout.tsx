@@ -9,8 +9,6 @@ export default async function ManagementLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Read the deployment's settings per request; prerendering would bake in the build machine's values,
-  // including whether local-dev sign-in must be blocked.
   await connection();
   const deployment = getDeploymentConfigCheck();
 

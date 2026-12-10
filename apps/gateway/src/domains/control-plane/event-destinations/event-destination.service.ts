@@ -1,8 +1,3 @@
-// Event destinations: one recipient application's payment events in one environment.
-//
-// The application's event subscription pushes to APICenter's delivery service. It signs each event
-// and delivers it to the configured HTTPS URL. Signing secrets stay in Secret Manager.
-
 import { Inject, Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { AuditEventsService } from "@audit/audit-events.service";
@@ -18,17 +13,14 @@ import { normalizeEventTypes } from "./event-types";
 export interface WebhookInput {
   recipientApplicationId: string;
   url: string;
-  /** Event types to deliver; empty or missing delivers every type. */
   eventTypes?: string[];
 }
 
-/** How long a rotated-out signing secret keeps signing, so consumers can switch without a gap. */
 export const ROTATION_OVERLAP_MS = 24 * 60 * 60 * 1000;
 
 type Delivery = { pushEndpoint: string; oidcAudience?: string; deliveryServiceAccountEmail: string };
 type DestinationRow = NonNullable<Awaited<ReturnType<TenantDb["cpEventDestination"]["findFirst"]>>>;
 
-/** Room for a Secret Manager read and write while a destination's lock is held. */
 const WEBHOOK_CONFIG_TRANSACTION: TenantTransactionOptions = { timeoutMs: 30_000, maxWaitMs: 10_000 };
 
 @Injectable()
@@ -40,10 +32,6 @@ export class EventDestinationService {
     @Inject(WEBHOOK_CONFIG_STORE) private readonly webhooks: WebhookConfigStore,
   ) {}
 
-  /**
-   * Creates a signed-webhook destination and returns its signing secret, which is shown only once.
-   * The secret is stored before the subscription exists, so no event can arrive unsigned.
-   */
   async createWebhook(scope: EnvironmentScope, input: WebhookInput, actor: string) {
     const eventTypes = normalizeEventTypes(input.eventTypes ?? []);
     const url = (await assertPublicUpstream(input.url, upstreamGuardOptions())).toString();
@@ -78,10 +66,6 @@ export class EventDestinationService {
     return { ...destination, signingSecret };
   }
 
-  /**
-   * Issues a new signing secret. The previous one keeps signing for ROTATION_OVERLAP_MS, so a
-   * consumer can deploy the new secret before the old one stops; returns the new secret once.
-   */
   async rotateSecret(scope: EnvironmentScope, destinationId: string, actor: string) {
     const signingSecret = newSigningSecret();
     const expiresAt = new Date(Date.now() + ROTATION_OVERLAP_MS).toISOString();
@@ -101,11 +85,6 @@ export class EventDestinationService {
     return { ...updated, signingSecret, previousSecretExpiresAt: current ? expiresAt : null };
   }
 
-  /**
-   * Changes which event types a webhook delivers; an empty list delivers every type. The delivery
-   * service applies it, so it takes effect within its config cache (about 30 seconds). A Pub/Sub
-   * push destination cannot be filtered: Pub/Sub never changes a subscription's filter.
-   */
   async setEventTypes(scope: EnvironmentScope, destinationId: string, requested: string[], actor: string) {
     const eventTypes = normalizeEventTypes(requested);
     const { updated, before } = await this.withConfigLock(scope, destinationId, async (db, destination) => {
@@ -139,11 +118,6 @@ export class EventDestinationService {
     });
   }
 
-  /**
-   * Stops treating the destination as configured. A webhook's delivery service then drops its
-   * events; a Pub/Sub subscription is left for the operator to delete after draining, so no
-   * in-flight event is dropped silently.
-   */
   async disable(scope: EnvironmentScope, destinationId: string, actor: string) {
     const destination = await this.withConfigLock(scope, destinationId, async (db, found) => {
       if (found.transport === "webhook") {
@@ -158,7 +132,6 @@ export class EventDestinationService {
     return destination;
   }
 
-  /** Validates the environment, application and payments capability, then inserts a provisioning row. */
   private async prepare(
     scope: EnvironmentScope,
     recipientApplicationId: string,
@@ -208,7 +181,6 @@ export class EventDestinationService {
     });
   }
 
-  /** Provisions the filtered Pub/Sub subscription and records whether it worked. */
   private async provision(
     scope: EnvironmentScope,
     prepared: { destination: { id: string; recipientApplicationId: string }; ownerGroupId: string },
@@ -245,19 +217,12 @@ export class EventDestinationService {
     return destination;
   }
 
-  /**
-   * Runs a change to a destination under a transaction lock on it. Each webhook change reads the
-   * whole Secret Manager config and writes it back, so without the lock a concurrent rotation,
-   * filter edit or disable could overwrite another's version and drop a newly issued signing
-   * secret. The destination is read under the lock, so `work` sees the previous change's status.
-   */
   private withConfigLock<T>(scope: EnvironmentScope, destinationId: string, work: (db: TenantDb, destination: DestinationRow) => Promise<T>) {
     return withTenant(
       this.prisma,
       { organizationId: scope.organizationId },
       async (db) => {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`cp_event_destination:${destinationId}`}, 0))`;
-        // The destination in this exact environment; a test path never reaches a live destination.
         const environment = await db.cpEnvironment.findFirst({
           where: { organizationId: scope.organizationId, projectId: scope.projectId, kind: scope.environmentKind },
         });
@@ -304,14 +269,12 @@ export class EventDestinationService {
   }
 }
 
-/** The config with its event-type filter set; an empty filter is left out, which delivers every type. */
 function withEventTypes(config: WebhookDestinationConfig, eventTypes: string[]): WebhookDestinationConfig {
   const rest = { ...config };
   delete rest.eventTypes;
   return eventTypes.length ? { ...rest, eventTypes } : rest;
 }
 
-/** The delivery service URL and the service account Pub/Sub uses to call it. */
 function webhookDeliveryTarget(env: NodeJS.ProcessEnv = process.env) {
   const url = env.WEBHOOK_DELIVERY_URL?.trim().replace(/\/+$/, "");
   const pushServiceAccount = env.WEBHOOK_PUSH_SERVICE_ACCOUNT?.trim();

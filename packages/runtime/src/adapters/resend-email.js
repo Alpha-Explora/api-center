@@ -1,5 +1,3 @@
-// Resend's email API. Only this file knows Resend's API.
-
 function createResendEmailSender(env, ProviderError) {
   const apiKey = env.RESEND_API_KEY;
 
@@ -21,7 +19,6 @@ function createResendEmailSender(env, ProviderError) {
         throw new ProviderError('unreachable', 'resend', error instanceof Error ? error.message : String(error));
       }
       const body = /** @type {{ id?: string, message?: string }} */ (await response.json().catch(() => ({})));
-      // Only a 4xx says the message was refused. A 5xx, or a success without an ID, leaves the outcome unknown.
       if (response.status >= 400 && response.status < 500) {
         throw new ProviderError('rejected', 'resend', body.message || `HTTP ${response.status}`);
       }

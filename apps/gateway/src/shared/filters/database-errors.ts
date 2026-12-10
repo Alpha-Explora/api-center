@@ -1,7 +1,3 @@
-// Maps database failures to the response a caller can act on. Pool exhaustion and lost
-// connections are temporary (503 with Retry-After); unique and missing-record violations are the
-// caller's conflict or a vanished resource, not a server bug.
-
 export interface MappedDatabaseError {
   status: number;
   code: string;
@@ -9,10 +5,8 @@ export interface MappedDatabaseError {
   retryAfterSeconds?: number;
 }
 
-/** Prisma codes for a busy or unreachable database. P2028: no transaction slot within maxWait. */
 const BUSY_CODES = new Set(["P2024", "P2028", "P2034"]);
 const UNREACHABLE_CODES = new Set(["P1001", "P1002", "P1008", "P1017"]);
-/** node-postgres and socket failures that reach us without a Prisma code. */
 const CONNECTION_FAILURE = /ECONNREFUSED|ECONNRESET|ETIMEDOUT|Connection terminated|timeout exceeded when trying to connect/i;
 
 export function mapDatabaseError(error: unknown): MappedDatabaseError | undefined {

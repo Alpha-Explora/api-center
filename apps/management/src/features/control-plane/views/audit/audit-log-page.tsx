@@ -53,7 +53,6 @@ function AuditLog({ organizationId, access }: { organizationId: string; access: 
   const [actorInput, setActorInput] = useState("");
   const { now, refresh } = useAnchoredNow();
   const { organizations } = useOrganization();
-  // Platform operators can widen the log to every organization (GET audit-events).
   const [view, setView] = useState<AuditView>("organization");
   const platformView = access.platform && view === "platform";
   const organizationLog = useAuditLog(organizationId, filters, now, { enabled: !platformView });

@@ -1,8 +1,3 @@
-// APICenter's payment provider account belongs to the installing organization. Under the payment
-// ADRs, another organization may neither select nor inherit that merchant binding, and there is no
-// platform-wide fallback merchant. Payments are available only to organizations listed in
-// PAYMENTS_MERCHANT_ORGANIZATION_IDS (the internal bootstrap organization).
-
 import { AppError } from "@shared/errors";
 
 export function merchantOrganizationIds(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -12,7 +7,6 @@ export function merchantOrganizationIds(env: NodeJS.ProcessEnv = process.env): s
     .filter(Boolean);
 }
 
-/** Whether payments can be enabled for an organization, and why not when they cannot. */
 export function merchantBindingStatus(organizationId: string, env: NodeJS.ProcessEnv = process.env) {
   const bound = merchantOrganizationIds(env).includes(organizationId.toLowerCase());
   return {

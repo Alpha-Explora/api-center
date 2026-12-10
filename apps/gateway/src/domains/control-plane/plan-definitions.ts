@@ -1,18 +1,13 @@
-// The plan catalogue is code-owned; an environment's entitlement stores only the plan key.
-
 export type PlanKey = "starter" | "standard" | "pro" | "enterprise";
 
 export interface PlanDefinition {
   planKey: PlanKey;
   displayName: string;
-  /** Requests per day across the environment; null means unlimited. */
   gatewayCallsPerDay: number | null;
   retentionTier: string;
   sharedServiceAccess: string;
   supportTier: string;
-  /** Maximum payment amount in PHP minor units; null means unlimited. */
   paymentAmountMinor: number | null;
-  /** Maximum payment write requests per project per minute; null means unlimited. */
   paymentRequestsPerMinute: number | null;
 }
 

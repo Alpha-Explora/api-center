@@ -1,17 +1,12 @@
 import { z } from "zod";
 import type { Tone } from "@/components/patterns/status-badge";
 
-// ── Request log ──────────────────────────────────────────────────────────────
-
-/** One gateway request made by an application. Bodies, query strings and credentials are never recorded. */
 export const requestLogEntrySchema = z.object({
   requestId: z.string(),
   occurredAt: z.string(),
   applicationId: z.string().nullable(),
   method: z.string(),
-  /** The route template, not the requested URL. */
   route: z.string(),
-  /** The action the request was authorized for, such as payments:intents:read; null before authorization. */
   action: z.string().nullable().optional(),
   statusCode: z.number(),
   durationMs: z.number(),
@@ -37,7 +32,6 @@ export const STATUS_CLASSES: { value: StatusClass; label: string }[] = [
   { value: "5xx", label: "5xx server error" },
 ];
 
-/** Request log time ranges; the gateway keeps 30 days. */
 export const REQUEST_RANGES = [
   { value: "1h", label: "Last hour", hours: 1 },
   { value: "24h", label: "Last 24 hours", hours: 24 },
@@ -52,7 +46,6 @@ export type RequestLogFilters = {
   range: RequestRange;
 };
 
-/** The gateway's query string for one page of the request log. `now` is fixed per filter change so pages line up. */
 export function requestLogSearch(filters: RequestLogFilters, now: number, cursor?: string): string {
   const hours = REQUEST_RANGES.find((range) => range.value === filters.range)?.hours ?? 24;
   const params = new URLSearchParams({
@@ -87,13 +80,10 @@ export function describeFailureStage(stage: string | null): string | undefined {
   return stage ? (FAILURE_STAGES[stage] ?? stage) : undefined;
 }
 
-/** "84 ms", "1.2 s". */
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
 }
-
-// ── Usage over time ──────────────────────────────────────────────────────────
 
 export type UsageRange = "24h" | "7d" | "30d";
 export const USAGE_RANGES: { value: UsageRange; label: string }[] = [
@@ -128,7 +118,6 @@ export const usageSeriesSchema = z.object({
 });
 export type UsageSeries = z.infer<typeof usageSeriesSchema>;
 
-/** The smallest "round" axis maximum at or above the largest value: 1, 2, 5, 10, 20, 50… */
 export function niceCeiling(value: number): number {
   if (value <= 0) return 1;
   const magnitude = 10 ** Math.floor(Math.log10(value));
@@ -138,7 +127,6 @@ export function niceCeiling(value: number): number {
   return 10 * magnitude;
 }
 
-/** A bucket's label on the chart's axis: "14:00" for hours, "Nov 20" for days, in UTC like the buckets. */
 export function bucketLabel(start: string, bucket: "hour" | "day"): string {
   const date = new Date(start);
   return bucket === "hour"
@@ -150,8 +138,6 @@ export function bucketLabel(start: string, bucket: "hour" | "day"): string {
       });
 }
 
-// ── Quota meters ─────────────────────────────────────────────────────────────
-
 export const quotaMeterSchema = z.object({
   budgetKey: z.string(),
   source: z.enum(["plan", "test-default", "project-policy", "shared-ceiling"]),
@@ -159,9 +145,7 @@ export const quotaMeterSchema = z.object({
   capability: z.string().nullable(),
   mode: z.enum(["observe", "enforce"]),
   windowSeconds: z.number(),
-  /** null when the plan is unlimited. */
   limit: z.number().nullable(),
-  /** null when nothing counts toward it: a disabled policy, or an unlimited plan. */
   used: z.number().nullable(),
   windowStart: z.string(),
   windowEnd: z.string(),
@@ -181,20 +165,16 @@ export const sharedCeilingMetersSchema = z.object({
   meters: z.array(quotaMeterSchema),
 });
 
-/** The plan's (or test default's) daily budget, when one applies. */
 export function baseMeter(meters: QuotaMeters | undefined): QuotaMeter | undefined {
   return meters?.meters.find((meter) => meter.source === "plan" || meter.source === "test-default");
 }
 
-/** How full a meter is, 0–100, and how that reads: over 80% warns, a full enforced budget is a failure. */
 export function meterLevel(meter: Pick<QuotaMeter, "used" | "limit" | "mode">): { percent: number; tone: Tone } | undefined {
   if (meter.used === null || meter.limit === null || meter.limit <= 0) return undefined;
   const percent = Math.min(100, (meter.used / meter.limit) * 100);
   if (meter.used >= meter.limit) return { percent, tone: meter.mode === "enforce" ? "danger" : "warning" };
   return { percent, tone: percent >= 80 ? "warning" : "success" };
 }
-
-// ── Audit log ────────────────────────────────────────────────────────────────
 
 export const auditEntrySchema = z.object({
   id: z.string(),
@@ -210,7 +190,6 @@ export const auditEntrySchema = z.object({
   outcome: z.string(),
   message: z.string().nullable(),
   correlationId: z.string().nullable(),
-  /** The event's payload with secret fields replaced by "[redacted]". */
   details: z.record(z.string(), z.unknown()),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
@@ -221,7 +200,6 @@ export const auditPageSchema = z.object({
 });
 export type AuditPage = z.infer<typeof auditPageSchema>;
 
-/** Action families the audit log filters by: `control_plane.<type>.*`. */
 export const AUDIT_ACTION_TYPES: { value: string; label: string }[] = [
   { value: "control_plane.project", label: "Projects" },
   { value: "control_plane.environment", label: "Environment status" },
@@ -267,7 +245,6 @@ export function auditSearch(filters: AuditFilters, now: number, cursor?: string,
   return params.toString();
 }
 
-/** "control_plane.credential.revoked" → "Key revoked"; "control_plane.api_access.granted" → "API access granted". */
 export function auditActionLabel(action: string): string {
   if (action === "control_plane.member.set") return "Member role set";
   const parts = action.split(".");
@@ -279,7 +256,6 @@ export function auditActionLabel(action: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** HTTP-method verbs some writers record. */
 const AUDIT_VERBS: Record<string, string> = { put: "updated", delete: "removed" };
 
 const AUDIT_NOUNS: Record<string, string> = {

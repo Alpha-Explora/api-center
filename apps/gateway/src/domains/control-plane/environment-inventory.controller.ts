@@ -25,7 +25,6 @@ function parse<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
   return result.data;
 }
 
-/** Environment-wide credential and grant listings, across every application. */
 @Controller("admin/control-plane")
 @UseGuards(ConsoleActorGuard)
 export class EnvironmentInventoryController {
@@ -34,7 +33,6 @@ export class EnvironmentInventoryController {
     private readonly access: ConsoleAccessService,
   ) {}
 
-  /** Active keys, soonest expiry first; `expiringWithinDays` narrows to keys expiring within that window or already expired. */
   @Get(`${ENV}/credentials`)
   async credentials(@Param() params: Record<string, string>, @Query("expiringWithinDays") expiring: unknown, @Req() req: ConsoleRequest) {
     const scope = await this.authorize(params, req);

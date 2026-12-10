@@ -10,7 +10,6 @@ import { useEnvironmentCredentials } from "../../view-models/environment-invento
 import { useProjectEnvironment } from "../../view-models/project-environment";
 import { useEnvironmentApplications } from "../../view-models/applications";
 
-/** Active keys of any application that have expired or expire soon. Shown only when there are some. */
 export function ExpiringKeysPanel() {
   const { organizationId, project, kind } = useProjectEnvironment();
   const credentials = useEnvironmentCredentials({ organizationId, projectId: project.id, kind });

@@ -21,7 +21,6 @@ import { useAccess, useOrganization } from "../../view-models/use-organization";
 
 type EnvironmentFilter = "all" | EnvironmentKind;
 
-/** Every active API in the organization, for people deciding what their applications can call. */
 export function ApiCatalogPage() {
   const { organizationId } = useOrganization();
   const { access, error: accessError } = useAccess(organizationId);

@@ -1,12 +1,3 @@
-// APICenter webhook delivery. Pub/Sub pushes each event for a destination to
-// POST /deliveries/:destinationId (Cloud Run admits only the push service account and the gateway), and
-// this service signs it and POSTs it to the consumer's URL. A non-2xx answer here makes Pub/Sub retry.
-// Every attempt is recorded in the delivery history, which the gateway reads through the admin route.
-// Pub/Sub is answered first and the history written afterwards, without waiting: a slow or hung
-// database must never delay the acknowledgement, or Pub/Sub would redeliver an event the consumer
-// already received. Writing after the response needs CPU after the response: the service runs with
-// run.googleapis.com/cpu-throttling "false" (infra/gcp/cloud-run/workspace/apicenter-webhooks-live.json).
-// With throttling on, a cold instance timed out connecting and the delivery never reached the history.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createSharedServiceApp } from "@apicenter/runtime";
 import type { Request, Response } from "express";
@@ -45,7 +36,6 @@ export function createWebhookApp(deps: { store: DestinationStore; send: Sender; 
     }
   });
 
-  /** Recent attempts for one destination, newest first. The gateway checks the caller owns it. */
   app.get("/admin/destinations/:destinationId/deliveries", async (req: Request, res: Response) => {
     if (!tokenMatches(req.header(ADMIN_TOKEN_HEADER), deps.adminToken)) {
       return res.status(401).json({ error: "UNAUTHORIZED", message: "Webhooks admin token is invalid." });

@@ -1,5 +1,3 @@
-// Admits the platform operator: the management console's server and operator scripts, which send
-// the platform secret. The console forwards the signed-in person separately (ConsoleActorGuard).
 import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";
 import { timingSafeEqual } from "node:crypto";
 import type { Request } from "express";

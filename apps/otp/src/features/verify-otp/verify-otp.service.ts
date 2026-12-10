@@ -4,7 +4,6 @@ import { createOtpRepository } from '../../shared/otp-store';
 import type { OtpRepositoryInterface } from '../../shared/otp-repository.interface';
 import { hashOtpCode } from '../../shared/otp-hash';
 
-/** Why a code did not verify. The route turns it into a 400 or 404 error, never a 200. */
 export interface OtpVerifyFailure {
   verified: false;
   otpId: string;
@@ -14,7 +13,6 @@ export interface OtpVerifyFailure {
 export class VerifyOtpService {
   constructor(private readonly store: OtpRepositoryInterface = createOtpRepository()) {}
 
-  /** A verified code yields the public OtpVerifyResponse; anything else yields the reason the route answers with. */
   async execute(input: OtpVerifyRequest, owner: SharedServiceCaller): Promise<OtpVerifyResponse | OtpVerifyFailure> {
     const { otpId, code } = input;
     if (!otpId || !code) {

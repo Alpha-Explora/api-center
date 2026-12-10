@@ -75,10 +75,6 @@ export class MemorySmsStore implements SmsRepositoryInterface {
   }
 }
 
-/**
- * Uses Postgres when DATABASE_URL is set, on `pool` when the runtime passes its own. Production refuses to
- * start without a database.
- */
 export function createSmsRepository(pool?: Pool): SmsRepositoryInterface {
   if (pool) return new PostgresSmsStore(pool);
   if (process.env.DATABASE_URL) return new PostgresSmsStore();

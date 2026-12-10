@@ -4,7 +4,6 @@ import type { ConsoleActor } from "../../../../apps/gateway/src/domains/control-
 const scope = { organizationId: "6f1c1d1e-0000-4000-8000-0000000000a1", projectId: "prj_aaaaaaaaaaaaaaaaaaaaaaaa", environmentKind: "test" as const };
 const platform: ConsoleActor = { kind: "platform", id: "platform" };
 
-/** Two runtimes' settings, changed only by a PUT that succeeds. */
 function runtimes(failing: { capability: string; times: number } | undefined) {
   const settings: Record<string, Record<string, unknown>> = {
     sms: { dailyLimit: 100, allowedPrefixes: null, senderId: "Acme" },

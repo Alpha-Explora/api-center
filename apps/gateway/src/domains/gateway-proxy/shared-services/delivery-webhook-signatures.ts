@@ -23,7 +23,6 @@ export function verifyTwilioSignature(
   return twilio.validateRequest(authToken, signature, url, params);
 }
 
-/** Twilio status callbacks have no event SID. Hash the complete, sorted form payload for retry-stable IDs. */
 export function twilioProviderEventId(params: Record<string, unknown>): string {
   const canonical = JSON.stringify(Object.fromEntries(Object.entries(params).sort(([left], [right]) => left.localeCompare(right))));
   return `twilio_${createHash('sha256').update(canonical).digest('hex')}`;

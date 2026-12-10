@@ -2,14 +2,12 @@
 
 import { useEffect, useState, type ComponentType } from "react";
 import { useTheme } from "next-themes";
-// Scalar's own styles, scoped to its container; its colors and fonts are set from ours below.
 import "@scalar/api-reference-react/style.css";
 
 interface ScalarApiReferenceProps {
   specUrl?: string;
 }
 
-/** Scalar's in-browser API client, in the docs' theme: light or dark with the site, Geist type, neutral colors. */
 export function ScalarApiReference({ specUrl = "/api/openapi.json" }: ScalarApiReferenceProps) {
   const [Scalar, setScalar] = useState<ComponentType<{ configuration: Record<string, unknown> }> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -48,7 +46,6 @@ export function ScalarApiReference({ specUrl = "/api/openapi.json" }: ScalarApiR
           withDefaultFonts: false,
           isEditable: false,
           searchHotKey: "k",
-          // A tool for trying requests: no developer toolbar, telemetry or hosted extras.
           showDeveloperTools: "never",
           telemetry: false,
           mcp: { disabled: true },
@@ -62,7 +59,6 @@ export function ScalarApiReference({ specUrl = "/api/openapi.json" }: ScalarApiR
   );
 }
 
-/** Scalar's color and font variables, set from the docs' tokens. */
 const SCALAR_CSS = `
 .light-mode, .dark-mode {
   --scalar-font: var(--font-sans);

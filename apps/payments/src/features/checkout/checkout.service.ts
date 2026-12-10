@@ -6,7 +6,6 @@ import { checkoutPaymentStatus, normalizeAmount, paidCheckoutPayment } from './c
 import type { PaidCheckoutPayment } from './checkout.model';
 import type { Unchecked } from '../../shared/unchecked';
 
-/** Speaks the payment provider's checkout IDs only; the runtime maps them to APICenter IDs. */
 export class CheckoutService {
   constructor(private readonly store = MemoryPaymentStore.getInstance()) {}
 

@@ -33,7 +33,6 @@ const NON_MEMBER_MESSAGE =
 const SESSION = { email: "dana@acme.example" };
 const signedOut = () => new ApiError("Your sign-in has expired or is not valid. Sign in again.", 401, "UNAUTHENTICATED");
 
-/** Installs a Google Identity stub and returns a way to complete its sign-in. */
 function googleStub() {
   let callback: ((response: { credential?: string }) => void) | undefined;
   const initialize = vi.fn(({ callback: next }: { callback: (response: { credential?: string }) => void }) => {
@@ -211,8 +210,6 @@ describe("ManagementAuthGate", () => {
     expect(signOutMock).not.toHaveBeenCalled();
   });
 
-  // The console's first queries start in its passive effects. Each must already count as signed in, or a
-  // 401 to it would be ignored and the next one would sign the person out.
   it("counts as signed in before the console's first request", async () => {
     getManagementSessionMock.mockResolvedValue(SESSION);
     let signedIn = false;

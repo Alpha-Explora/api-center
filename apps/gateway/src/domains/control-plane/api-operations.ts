@@ -1,6 +1,3 @@
-// Matches requests on a published API to the publisher-declared operation and its action.
-// Patterns use literal segments and {name} placeholders that match exactly one segment.
-
 export interface ApiOperation {
   method: string;
   pathPattern: string;
@@ -27,7 +24,6 @@ function compile(pattern: string): RegExp {
   return new RegExp(`^/${body}/?$`);
 }
 
-/** The action of the first operation matching the request; literal segments win over placeholders. */
 export function matchApiOperation(operations: ApiOperation[], method: string, relativePath: string): string | undefined {
   const upper = method.toUpperCase();
   const candidates = operations

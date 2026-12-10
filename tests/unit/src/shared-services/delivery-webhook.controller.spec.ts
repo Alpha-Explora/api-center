@@ -57,9 +57,7 @@ describe('DeliveryWebhookController', () => {
         payload: { type: 'email.delivered', data: { email_id: 're_123' } },
       }),
     }));
-    // A hung runtime must not hold the provider's callback open.
     expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
-    // The runtime's /delivery-events refuses a request without the internal token.
     expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ 'X-APICenter-Internal-Token': 'delivery-events-token' });
   });
 

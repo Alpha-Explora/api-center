@@ -149,7 +149,6 @@ run("fails Prisma schemas without a bounded-context owner", () => {
   );
 });
 
-// Cross-workspace rules: the temp repo is a small npm workspace tree like the real one.
 const workspaceRepo = (files) => ({
   "package.json": JSON.stringify({ name: "root", private: true, workspaces: ["apps/*", "packages/*"] }),
   "apps/gateway/package.json": JSON.stringify({ name: "@apicenter/gateway", dependencies: { "@apicenter/runtime": "*" } }),

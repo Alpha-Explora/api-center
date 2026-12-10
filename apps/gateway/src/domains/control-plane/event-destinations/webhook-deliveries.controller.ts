@@ -35,7 +35,6 @@ function target(params: Record<string, string>): { scope: EnvironmentScope; dest
   };
 }
 
-/** A signed webhook's delivery history and on-demand test events. */
 @Controller("admin/control-plane")
 @UseGuards(ConsoleActorGuard)
 export class WebhookDeliveriesController {

@@ -2,7 +2,6 @@ import { callGoogleProvider } from '../../shared/google-provider';
 
 const googleRevokeUrl = process.env.GOOGLE_REVOKE_URL || 'https://oauth2.googleapis.com/revoke';
 
-/** The request body fields logout reads; the first one present is revoked. */
 export interface LogoutRequest {
   token?: string;
   refreshToken?: string;

@@ -58,8 +58,6 @@ export class VerifyTokenService {
       throw { status: 403, code: 'OAUTH_APP_NOT_REGISTERED', message: `Project ${context.projectId} has no active Google OAuth app for ${environment}.` };
     }
 
-    // A registered project's own client ID takes precedence. Shared-client rows use the
-    // configured platform client; that is an intentional shared trust boundary.
     const audience = app.clientId || this.env.GOOGLE_CLIENT_ID;
     if (!audience) {
       throw { status: 503, code: 'GOOGLE_CONFIG_ERROR', message: 'No Google client audience is configured for this project and environment.' };

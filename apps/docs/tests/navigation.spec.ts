@@ -28,7 +28,6 @@ test("static docs publish the contract-backed navigation and references", () => 
   assert.match(paymentLimits, /PAYMENT_RATE_LIMIT_EXCEEDED/);
   assert.match(paymentLimits, /payments\.live_access/);
 
-  // Each operation has its own static page
   assert.ok(
     existsSync(join(output, "reference", "api", "createCheckout", "index.html")),
     "createCheckout endpoint page should be exported"

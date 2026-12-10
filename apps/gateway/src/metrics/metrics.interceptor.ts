@@ -1,10 +1,3 @@
-// =============================================================================
-// src/metrics/metrics.interceptor.ts — HTTP metrics collection interceptor
-// =============================================================================
-// NestJS interceptor that records http_requests_total and
-// http_request_duration_seconds for every request.
-// =============================================================================
-
 import {
   Injectable,
   NestInterceptor,
@@ -25,7 +18,6 @@ export class MetricsInterceptor implements NestInterceptor {
     const response = context.switchToHttp().getResponse<Response>();
     const start = Date.now();
 
-    // Normalize the route to avoid high-cardinality labels
     const route = request.route?.path || request.path || "unknown";
     const method = request.method;
 

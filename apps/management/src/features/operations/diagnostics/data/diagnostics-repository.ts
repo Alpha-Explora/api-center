@@ -20,7 +20,6 @@ const records = z.object({
   ),
 });
 
-/** Unattributed requests with this correlation ID in the last 24 hours (platform operators only). */
 export async function loadRequests(correlationId: string) {
   const query = new URLSearchParams({ correlationId: correlationId.trim() });
   const result = await request<unknown>(`/api/local/request-diagnostics?${query}`);

@@ -11,7 +11,6 @@ import type { Unchecked } from '../../shared/unchecked';
 const isPaidPayment = (payment: Unchecked): boolean => payment?.type === 'payment'
   && typeof payment.id === 'string' && payment.id.startsWith('pay_') && payment.attributes?.status === 'paid';
 
-/** PayMongo's reference number for the link a payment was made through. */
 function linkReference(payment: Unchecked): string | undefined {
   const attributes = payment?.attributes || {};
   for (const value of [attributes.external_reference_number, attributes.metadata?.pm_reference_number]) {
@@ -20,7 +19,6 @@ function linkReference(payment: Unchecked): string | undefined {
   return undefined;
 }
 
-/** The last paid payment listed on a PayMongo link object. Entries may be payments or { data: payment }. */
 function linkObjectPaymentId(link: Unchecked): string | undefined {
   const fields = link?.attributes || link || {};
   const ids = (Array.isArray(fields.payments) ? fields.payments : [])
@@ -31,11 +29,6 @@ function linkObjectPaymentId(link: Unchecked): string | undefined {
   return ids[ids.length - 1];
 }
 
-/**
- * How far a webhook's signed timestamp may be from now, in seconds. PayMongo retries for hours and
- * the dashboard resends events for two weeks, and its docs do not say whether a retry is re-signed,
- * so the window covers that span. Replays inside it are stopped by the permanent event-id receipts.
- */
 export const DEFAULT_WEBHOOK_TOLERANCE_SECONDS = 15 * 24 * 60 * 60;
 
 function webhookToleranceSeconds(): number {
@@ -43,7 +36,6 @@ function webhookToleranceSeconds(): number {
   return Number.isInteger(configured) && configured > 0 ? configured : DEFAULT_WEBHOOK_TOLERANCE_SECONDS;
 }
 
-/** A refund object from a webhook: a refund resource, or an entry of a payment's `refunds` list. */
 function refundObjects(resourceData: Unchecked, isRefundResource: boolean): Unchecked[] {
   if (isRefundResource) return [resourceData];
   const listed = resourceData?.attributes?.refunds;
@@ -79,7 +71,6 @@ export class WebhooksService {
       || !crypto.timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expected, 'hex'))) {
       throw new PayMongoError('Invalid PayMongo webhook signature', 401, 'INVALID_SIGNATURE');
     }
-    // The signed timestamp bounds how long a captured delivery stays usable.
     const signedAt = /^\d{1,12}$/.test(timestamp!) ? Number(timestamp) : Number.NaN;
     if (!Number.isFinite(signedAt) || Math.abs(this.now() / 1000 - signedAt) > webhookToleranceSeconds()) {
       throw new PayMongoError('PayMongo webhook timestamp is outside the accepted window', 401, 'INVALID_SIGNATURE');
@@ -91,7 +82,6 @@ export class WebhooksService {
     const eventType = payload?.data?.attributes?.type;
     const resourceData = payload?.data?.attributes?.data || {};
     const accountEvent = options.accountId ? null : parseAccountEvent(payload);
-    // PayMongo's sandbox identity events report livemode=true even on a test-signed delivery.
     const testIdentityEvent = environment === 'test' && accountEvent?.sessionId && payload?.data?.attributes?.livemode === true;
     if (!testIdentityEvent && payload?.data?.attributes?.livemode !== (environment === 'live')) {
       throw new PayMongoError('Webhook environment does not match payment', 403, 'ENVIRONMENT_MISMATCH');
@@ -114,8 +104,6 @@ export class WebhooksService {
       payments = Array.isArray(resourceData.attributes?.payments) ? resourceData.attributes.payments : [];
     } else if ((eventType === 'payment.paid' && resourceData.attributes?.origin === 'links')
       || (eventType === 'link.payment.paid' && !isLinkObject)) {
-      // A link payment's payment_intent_id belongs to PayMongo, so it is matched on the link's PayMongo
-      // reference number. Only the number saved when the link was created can match.
       linkEvent = true;
       const reference = linkReference(resourceData);
       if (isPaidPayment(resourceData) && reference) {
@@ -252,7 +240,6 @@ export class WebhooksService {
         const providerRefund = this.refundAccount
           ? await this.refunds.getRefund(providerRefundId, await this.refundAccount(owner))
           : await this.refunds.getRefund(providerRefundId);
-        // The provider's IDs stay inside APICenter; the stored refund keeps APICenter's.
         fresh = { ...providerRefund, refundId: owner.resourceId, paymentId: owner.snapshot.paymentId };
         if (!isRefundStatus(fresh.status)) continue;
       }
@@ -278,17 +265,10 @@ export class WebhooksService {
       data: { eventType, updated: applied.duplicate ? 0 : updates.length } };
   }
 
-  /**
-   * Refunds of an APICenter payment that APICenter has no record of: made in the PayMongo dashboard, or
-   * confirmed before the refund request stored its own record. Each is stored under a new APICenter ID
-   * and, once succeeded, applied to the payout ledger, so a refunded payment's payee shares are cancelled
-   * or clawed back. A refund that cannot be described is kept as needs_reconciliation, never dropped.
-   */
   private async adoptRefunds(input: { providerEventId: string; eventType: string; resourceData: Unchecked;
     environment: 'test' | 'live'; rawBody: Buffer; accountId: string; providerPaymentId: string; isRefundResource: boolean }) {
     const { providerEventId, eventType, resourceData, environment, rawBody, accountId, providerPaymentId, isRefundResource } = input;
     const payment = await this.owners.findByProviderId('payment', providerPaymentId, environment);
-    // Not a payment APICenter took: nothing of ours to settle.
     if (!payment || (payment.merchantAccountId ?? 'parent') !== accountId) {
       return { event: 'ignored', data: { eventType, updated: false } };
     }
@@ -328,7 +308,6 @@ export class WebhooksService {
       data: { eventType, updated: applied.duplicate ? 0 : updates.length } };
   }
 
-  /** A failed attempt on an intent. One that has already succeeded keeps its status. */
   private async processIntentFailure(input: { providerEventId: string; environment: 'test' | 'live';
     source: OwnerRecord; payment: Unchecked; payload: Unchecked; rawBody: Buffer }) {
     const { providerEventId, environment, source, payment, payload, rawBody } = input;
@@ -348,7 +327,6 @@ export class WebhooksService {
       payloadHash: crypto.createHash('sha256').update(rawBody).digest('hex'),
       updates: [{ ...source, status: 'failed', snapshot: { ...source.snapshot, status: 'failed', lastPaymentError } }],
       ...this.intentEvent('payment.intent.failed', source, payment, paymentId, payload),
-      // `source` was read before the transaction; a payment.paid applied since then must win.
       unlessCurrentStatus: { resourceType: 'intent', resourceId: source.resourceId, statuses: ['succeeded'],
         note: 'The intent had already succeeded; the failed attempt was not applied.' },
     });
@@ -357,7 +335,6 @@ export class WebhooksService {
       data: { eventType: 'payment.failed', updated: applied.duplicate ? 0 : 1, queued: applied.queued } };
   }
 
-  /** APICenter's IDs for the provider's payments: existing ones are reused, new ones minted. */
   private async publicPaymentIds(environment: 'test' | 'live', providerIds: string[]): Promise<Map<string, string>> {
     const ids = new Map<string, string>();
     for (const providerId of providerIds) {
@@ -366,14 +343,12 @@ export class WebhooksService {
     return ids;
   }
 
-  /** The owner record for a paid provider payment, under APICenter's payment ID. */
   private paymentRecord(source: OwnerRecord, payment: Unchecked, paymentId: string): OwnerRecord {
     return { ...source, resourceType: 'payment', resourceId: paymentId, providerResourceId: payment.id, status: 'paid',
       snapshot: { paymentId, status: 'paid', amount: payment.attributes.amount,
         currency: payment.attributes.currency, sourceId: source.resourceId } };
   }
 
-  /** The event consumers receive when a payment on an intent succeeds or fails. */
   private intentEvent(eventType: 'payment.intent.paid' | 'payment.intent.failed', source: OwnerRecord, payment: Unchecked,
     paymentId: string, payload: Unchecked): Pick<VerifiedWebhook, 'outbox' | 'receiptStatus' | 'receiptNote'> {
     const attributes = payment?.attributes || {};
@@ -416,10 +391,6 @@ export class WebhooksService {
     };
   }
 
-  /**
-   * The event consumers receive for a paid checkout. A checkout that cannot be described completely is
-   * still recorded as paid, but flagged for reconciliation instead of queueing an event the publisher rejects.
-   */
   private checkoutPaidEvent(source: OwnerRecord, payment: Unchecked, paymentId: string, payload: Unchecked):
     Pick<VerifiedWebhook, 'outbox' | 'receiptStatus' | 'receiptNote'> {
     const amount = Number(payment.attributes.amount);

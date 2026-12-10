@@ -1,8 +1,3 @@
-// PayMongo's transfer status callbacks for payouts. PayMongo does not sign them, so nothing in the
-// request is trusted: the path token only names the payout, and the payments runtime confirms the
-// transfer's status by reading it from PayMongo. The body is never forwarded. Every request gets 204,
-// so the endpoint reveals nothing about which tokens exist.
-
 import { Controller, HttpCode, Param, Post } from "@nestjs/common";
 import { getCloudRunAuthorizationHeader } from "@shared/proxy/cloud-run-auth";
 import { isApicenterRuntimeEnvironment } from "../../../types";
@@ -34,7 +29,6 @@ export class PayoutCallbackController {
     try {
       await fetch(target, { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(10_000) });
     } catch (error) {
-      // The reconcile job settles the payout anyway; a lost callback only delays it.
       console.warn(JSON.stringify({ type: "apicenter_payout_callback_forward_failed", environment, message: (error as Error).message }));
     }
   }

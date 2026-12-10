@@ -1,5 +1,3 @@
-// Twilio Programmable Messaging. Only this file knows Twilio's API.
-
 function createTwilioSmsSender(env, ProviderError) {
   const accountSid = env.TWILIO_ACCOUNT_SID;
   const authToken = env.TWILIO_AUTH_TOKEN;
@@ -43,7 +41,6 @@ function createTwilioSmsSender(env, ProviderError) {
         throw new ProviderError('unreachable', 'twilio', error instanceof Error ? error.message : String(error));
       }
       const body = /** @type {{ sid?: string, status?: string, message?: string }} */ (await response.json().catch(() => ({})));
-      // Only a 4xx says the message was refused. A 5xx, or a success without an ID, leaves the outcome unknown.
       if (response.status >= 400 && response.status < 500) {
         throw new ProviderError('rejected', 'twilio', body.message || `HTTP ${response.status}`);
       }

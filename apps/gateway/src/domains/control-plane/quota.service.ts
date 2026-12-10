@@ -1,9 +1,3 @@
-// Plans, request budgets and usage for application requests.
-//
-// reserve() runs in one tenant transaction: it records the request key (a repeat is admitted
-// without counting again), then increments every applicable budget with a conditional upsert. Any
-// full budget aborts the transaction, so no budget is charged for a rejected request.
-
 import { Injectable, Logger } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
@@ -30,7 +24,6 @@ function newId(prefix: "ent" | "qp"): string {
   return `${prefix}_${out}`;
 }
 
-/** 429 for an application request that would exceed a budget. The proxy sends Retry-After. */
 export class RequestBudgetExhaustedError extends AppError {
   constructor(
     readonly budget: Budget,
@@ -52,7 +45,6 @@ export interface QuotaPolicyInput {
   mode: "observe" | "enforce";
 }
 
-/** Fields of an existing policy that can change. `capability: null` widens it to every capability. */
 export interface QuotaPolicyChange {
   capability?: string | null;
   windowSeconds?: number;
@@ -60,7 +52,6 @@ export interface QuotaPolicyChange {
   mode?: "observe" | "enforce";
 }
 
-/** Deleted policies are kept for the audit trail and counters but are otherwise invisible. */
 const NOT_DELETED = { not: "deleted" } as const;
 
 @Injectable()
@@ -75,8 +66,6 @@ export class QuotaService {
   listPlans() {
     return listPlans();
   }
-
-  // ── Request path ─────────────────────────────────────────────────────────
 
   async reserve(identity: ApplicationIdentity, capability: string, action: string, requestKey: string, now = new Date()): Promise<{ counted: boolean }> {
     const { organizationId } = identity;
@@ -117,7 +106,6 @@ export class QuotaService {
     });
   }
 
-  /** Records how an admitted request ended. Advisory; never fails the request. */
   async complete(identity: ApplicationIdentity, requestKey: string, statusCode: number): Promise<void> {
     try {
       await withTenant(this.prisma, { organizationId: identity.organizationId }, (db) =>
@@ -127,7 +115,6 @@ export class QuotaService {
         }),
       );
     } catch (error) {
-      // Usage outcomes are reporting data: a failure is logged and never fails the request.
       this.logger.warn(`Usage outcome for ${requestKey} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -180,8 +167,6 @@ export class QuotaService {
     return composition.budgets;
   }
 
-  // ── Administration ───────────────────────────────────────────────────────
-
   async assignPlan(scope: EnvironmentScope, planKey: string, actor: string, authorizeChange?: (previous: string | null) => void) {
     if (!listPlans().some((plan) => plan.planKey === planKey)) throw new ValidationError(`Plan '${planKey}' does not exist`);
     if (scope.environmentKind === "live" && !planAllowsLive(planKey)) {
@@ -228,7 +213,6 @@ export class QuotaService {
     return this.createPolicy(organizationId, { scope: "project", projectId }, input, actor, createdLevel);
   }
 
-  /** A shared ceiling applies only to the projects listed, never to the whole organization implicitly. */
   async createSharedPolicy(organizationId: string, projectIds: string[], input: QuotaPolicyInput, actor: string) {
     return this.createPolicy(organizationId, { scope: "shared", projectIds }, input, actor, "organization");
   }
@@ -265,11 +249,6 @@ export class QuotaService {
     return policy;
   }
 
-  /**
-   * Changes a policy's limits in place. A new limit applies to requests already counted in the
-   * current window. A new window length starts a fresh count, because the budget key names the
-   * length (policyBudgetKey). The audit event records the values before and after.
-   */
   async updatePolicy(organizationId: string, policyId: string, change: QuotaPolicyChange, actor: string) {
     if (change.capability && !isKnownCapability(change.capability)) throw new ValidationError(`Capability '${change.capability}' does not exist`);
     return withTenant(this.prisma, { organizationId }, async (db) => {
@@ -288,10 +267,6 @@ export class QuotaService {
     });
   }
 
-  /**
-   * Soft-deletes a policy: it stops applying at once and leaves every list, while the row stays so
-   * audit events and counters still name a real policy. A deleted policy cannot be restored.
-   */
   async deletePolicy(organizationId: string, policyId: string, actor: string) {
     await withTenant(this.prisma, { organizationId }, async (db) => {
       const existing = await db.cpQuotaPolicy.findFirst({ where: { id: policyId, organizationId, status: NOT_DELETED } });
@@ -311,7 +286,6 @@ export class QuotaService {
   async usageSummary(scope: EnvironmentScope, since: Date) {
     return withTenant(this.prisma, { organizationId: scope.organizationId }, async (db) => {
       const environment = await requireEnvironment(db, scope);
-      // Counted in the database: a busy environment has far more rows than one transaction should carry.
       const groups = await db.cpUsageRecord.groupBy({
         by: ["applicationId", "capability", "action", "outcome"],
         where: { organizationId: scope.organizationId, environmentId: environment.id, createdAt: { gte: since } },

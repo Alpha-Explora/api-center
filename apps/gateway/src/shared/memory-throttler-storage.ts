@@ -1,10 +1,3 @@
-// =============================================================================
-// src/shared/memory-throttler-storage.ts — In-Memory ThrottlerStorage
-// =============================================================================
-// Implements the @nestjs/throttler ThrottlerStorage interface using an in-memory Map.
-// Counters are per instance: with N instances a client can reach N times the limit.
-// =============================================================================
-
 import { Injectable, OnModuleInit } from "@nestjs/common";
 import { ThrottlerStorage } from "@nestjs/throttler";
 import { LoggerService } from "./logger.service";

@@ -10,15 +10,10 @@ import { observabilityKeys } from "./observability";
 import { cpKeys } from "./query-keys";
 
 export const quotaKeys = {
-  /** The project's own policies and the shared ceilings covering it, both environments. */
   project: (organizationId: string, projectId: string) => [...cpKeys.project(organizationId, projectId), "quota-policies"] as const,
   organization: (organizationId: string) => ["cp", organizationId, "quota-policies"] as const,
 };
 
-/**
- * What a change to one policy makes stale. A shared ceiling is listed on every project it covers, so its
- * change refreshes the whole organization; a project policy refreshes that project's policies and meters.
- */
 function policyChangeKeys(organizationId: string, policy: Pick<QuotaPolicy, "scope" | "projectId" | "environmentKind">): QueryKey[] {
   if (policy.scope === "shared" || !policy.projectId) return [["cp", organizationId]];
   return [
@@ -32,12 +27,10 @@ export function useProjectQuotaPolicies(organizationId: string, projectId: strin
   return useQuery({ queryKey: quotaKeys.project(organizationId, projectId), queryFn: () => quotas.projectPolicies(organizationId, projectId) });
 }
 
-/** Every policy in the organization; organization owners and admins only. */
 export function useOrganizationQuotaPolicies(organizationId: string) {
   return useQuery({ queryKey: quotaKeys.organization(organizationId), queryFn: () => quotas.organizationPolicies(organizationId) });
 }
 
-/** How full each shared ceiling is; refreshed every minute while the page is open. */
 export function useSharedQuotaUsage(organizationId: string) {
   return useQuery({
     queryKey: observabilityKeys.sharedQuotaUsage(organizationId),
@@ -46,7 +39,6 @@ export function useSharedQuotaUsage(organizationId: string) {
   });
 }
 
-/** Flips a policy between active and disabled. */
 export function useToggleQuotaPolicyStatus(organizationId: string, callbacks?: MutationCallbacks<QuotaPolicy, QuotaPolicy>) {
   return useControlPlaneMutation(
     (policy: QuotaPolicy) => quotas.setStatus(organizationId, policy.id, policy.status === "active" ? "disabled" : "active"),

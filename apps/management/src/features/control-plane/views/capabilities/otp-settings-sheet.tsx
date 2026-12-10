@@ -26,7 +26,6 @@ import {
 import { useOtpSettings, useResetOtpSettings, useSaveOtpSettings } from "../../view-models/capabilities";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 
-/** The environment's OTP settings from the OTP runtime, and the form to change or reset them. */
 export function OtpSettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { project, kind } = useProjectEnvironment();
   const settings = useOtpSettings({ enabled: open });
@@ -63,7 +62,6 @@ const describeAttempts = (value: number | null) =>
     : `${value} wrong code${value === 1 ? "" : "s"}`;
 
 function OtpSettingsForm({ current, onDone }: { current: OtpSettings; onDone: () => void }) {
-  // The message goes out through APICenter's own senders, so changing it needs a project admin even in test.
   const { project, kind, canWrite, canManage: canEditMessage } = useProjectEnvironment();
   const [form, setForm] = useState<OtpSettingsForm>(() => otpSettingsFormFrom(current));
   const [submitted, setSubmitted] = useState(false);

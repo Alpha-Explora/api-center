@@ -39,7 +39,6 @@ function collectManifestDriftViolations() {
             violations.push(`Shared manifest drift detected in api-center repository: ${path.relative(repoRoot, fullPath)}`);
           }
         } catch {
-          // Ignore unrelated JSON artifacts; this check only guards manifest drift.
         }
       }
     }

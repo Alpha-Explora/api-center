@@ -5,7 +5,6 @@ import { DescriptionList, Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { useDeploymentInfo } from "../view-models/deployment";
 
-/** Where the console server calls the gateway, loaded from a platform-only route. */
 export function GatewayDeploymentPanel() {
   const deployment = useDeploymentInfo();
   return (

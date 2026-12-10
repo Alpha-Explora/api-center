@@ -1,4 +1,3 @@
-// Senders that accept every message and send nothing, for local development and tests.
 const { randomUUID } = require('node:crypto');
 
 function createMockSmsSender() {

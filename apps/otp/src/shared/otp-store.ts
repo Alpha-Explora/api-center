@@ -13,7 +13,6 @@ export interface OtpRecord {
   expiresAt: number;
   status: 'pending' | 'used' | 'expired';
   attemptCount: number;
-  /** Failed verifications allowed before the challenge expires; null for no cap. */
   maxAttempts?: number | null;
 }
 
@@ -55,7 +54,6 @@ export class MemoryOtpStore implements OtpRepositoryInterface {
     return { ...entry.record };
   }
 
-  /** Counts every attempt against a pending challenge, then marks it used only when the code matches. */
   async consume(otpId: string, codeHash: string, owner: SharedServiceCaller): Promise<string> {
     const entry = this.ownedEntry(otpId, owner);
     if (!entry) return 'OTP_NOT_FOUND';
@@ -94,10 +92,6 @@ function attemptsExhausted(record: OtpRecord): boolean {
   return record.maxAttempts != null && record.attemptCount >= record.maxAttempts;
 }
 
-/**
- * Uses Postgres when DATABASE_URL is set, on `pool` when the runtime passes its own. Production refuses to
- * start without a database.
- */
 export function createOtpRepository(pool?: Pool): OtpRepositoryInterface {
   if (pool) return new PostgresOtpStore(pool);
   if (process.env.DATABASE_URL) return new PostgresOtpStore();

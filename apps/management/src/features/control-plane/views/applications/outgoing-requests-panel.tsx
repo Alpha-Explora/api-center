@@ -14,7 +14,6 @@ import { useOutgoingRequests } from "../../view-models/applications";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
-/** Requests this application sent for other projects' APIs, and what their admins decided. */
 export function OutgoingRequestsPanel({ application, projectName }: { application: Application; projectName: (projectId: string) => string }) {
   const { kind } = useProjectEnvironment();
   const requests = useOutgoingRequests();

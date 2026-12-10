@@ -1,7 +1,3 @@
-// Exercises webhook handling against a real PostgreSQL database built by "npm run db:verify:replay".
-// It runs the compiled payments runtime (apps/payments/dist).
-//
-//   DATABASE_URL=postgres://... npm run db:test:payment-webhook
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -48,7 +44,6 @@ function signed(payload) {
   return { rawBody, signatureHeader: 't=' + timestamp + ',te=' + signature, environment: 'test' };
 }
 
-// PayMongo's documented payment.paid event for a payment made through a payment link.
 function linkPaymentPaid(eventId, reference) {
   return { data: { id: eventId, type: 'event', attributes: { type: 'payment.paid', livemode: false, created_at: 1760000000,
     data: { id: 'pay_link_1', type: 'payment', attributes: { amount: 25000, currency: 'PHP', status: 'paid', origin: 'links',
@@ -158,7 +153,6 @@ test('another project in the same tribe cannot read or reference-look-up a check
 });
 
 test('a failure part way rolls back the receipt, the state change and the event', { skip }, async () => {
-  // The payment record already belongs to another tribe, so the owner update inside the transaction fails.
   await owners.save({ tribeId: 'tribe-b', projectId: 'project-b', consumerServiceId: 'service-b', environment: 'test',
     resourceType: 'payment', resourceId: 'pay_foreign', providerResourceId: 'pay_123', snapshot: {} });
   const payload = checkoutPaid('evt_1');
@@ -240,7 +234,6 @@ test('a concurrent provider poll and webhook always leave the checkout paid', { 
 test('a paid link payment updates only the link whose PayMongo reference was saved', { skip }, async () => {
   await owners.save({ ...owner, resourceType: 'payment_link', resourceId: 'pl_a', referenceId: 'ORDER-A',
     providerReference: 'PMREF-A', snapshot: { paymentLinkId: 'pl_a', status: 'active' } });
-  // Another project chose PMREF-X as its own referenceId. That must never match a PayMongo reference.
   await owners.save({ ...owner, projectId: 'project-b', resourceType: 'payment_link', resourceId: 'pl_b', referenceId: 'PMREF-X',
     providerReference: 'PMREF-B', snapshot: { paymentLinkId: 'pl_b', status: 'active' } });
 
@@ -254,15 +247,12 @@ test('a paid link payment updates only the link whose PayMongo reference was sav
   const links = (await pool.query("SELECT resource_id, status, provider_reference, aggregate_version, snapshot FROM shared_payment.resource_owners WHERE resource_type = 'payment_link' ORDER BY resource_id")).rows;
   assert.deepEqual(links.map((row) => [row.resource_id, row.status, row.provider_reference, row.aggregate_version]),
     [['pl_a', 'paid', 'PMREF-A', 2], ['pl_b', 'active', 'PMREF-B', 1]]);
-  // The link records APICenter's ID for the payment; PayMongo's ID stays on the payment's own row.
   const payment = await owners.findByProviderId('payment', 'pay_link_1', 'test');
   assert.ok(payment && payment.resourceId !== 'pay_link_1');
   assert.equal(links[0].snapshot.paymentId, payment.resourceId);
   assert.equal(await count('payment_webhook_events'), 1);
 });
 
-// POST /payments/:id/refunds relies on this: when the refund webhook stored the refund first (under its own
-// APICenter ID), the route's save hits the provider-ID unique index with 23505 and it answers with that record.
 test('a second record for the same provider refund is refused, and the first is found by provider ID', { skip }, async () => {
   const refund = (resourceId) => ({ ...owner, resourceType: 'refund', resourceId, providerResourceId: 'ref_provider_race',
     snapshot: { refundId: resourceId, status: 'pending', amount: 500 } });

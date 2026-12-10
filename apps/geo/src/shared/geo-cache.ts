@@ -21,7 +21,6 @@ export interface GeoCacheInput {
 
 export interface GeoCacheOptions {
   ttlMs?: number;
-  /** Most results held at once (GEO_CACHE_MAX_ENTRIES, 10,000 by default); least recently used go first. */
   maxEntries?: number;
   store?: CacheStore;
 }

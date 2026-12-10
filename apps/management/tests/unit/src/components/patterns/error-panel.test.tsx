@@ -17,7 +17,6 @@ describe("ErrorPanel", () => {
     );
 
     expect(screen.getByText("APICenter is busy or starting up. This usually clears in a few seconds.")).toBeTruthy();
-    // The code is kept for support, behind Details.
     expect(screen.getByText("DATABASE_BUSY").closest("details")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

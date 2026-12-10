@@ -36,7 +36,6 @@ import { RelativeTime } from "@/components/patterns/relative-time";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SLUG_ERROR = "Use lowercase letters, numbers and dashes, starting and ending with a letter or number.";
 
-/** A duplicate slug (409) is shown under the slug field; anything else is a toast. */
 function slugConflict(error: Error | null): string | undefined {
   return error instanceof ApiError && error.status === 409 ? error.message : undefined;
 }
@@ -213,9 +212,7 @@ function CreateOrganizationSheet({ open, onOpenChange }: { open: boolean; onOpen
   };
   const create = useCreateOrganization({
     onSuccess: (organization) => {
-      // Act in the new organization at once; the switcher lists it once the session and list refetch.
       setOrganizationId(organization.id);
-      // With an owner, the sheet shows how their invite went; a toast would cover its footer.
       if (organization.owner) setCreated(organization);
       else {
         toast.success(`Created ${organization.name}`);

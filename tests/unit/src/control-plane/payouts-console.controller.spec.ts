@@ -151,7 +151,6 @@ describe('PayoutsConsoleController', () => {
       ['live', 'payouts.merchant_account'],
     ]);
     expect(order).toEqual(['audit', 'announce', 'audit', 'announce']);
-    // Each gate read the runtime's current state before the write.
     expect(calls.map((call) => `${call.init.method} ${new URL(call.url).pathname}`)).toEqual([
       'GET /admin/payouts/project-features/payouts_sending',
       'PUT /admin/payouts/project-features/payouts_sending',

@@ -2,11 +2,6 @@ import { getManagementEnvironment } from "@/lib/management-environment";
 import { requirePlatformAdministrator } from "@/lib/server/organization-access";
 import { sessionErrorResponse } from "@/lib/server/session-error-response";
 
-/**
- * How this console deployment reaches the gateway, for platform operators only. It is served from here,
- * behind the platform check, rather than rendered into the Settings page, whose server output every
- * visitor receives whether or not they are signed in.
- */
 export async function GET(request: Request) {
   try {
     await requirePlatformAdministrator(request);

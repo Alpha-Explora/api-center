@@ -18,7 +18,6 @@ import { smsSenderBody, smsSenderFormSchema, smsSenderSummary, type SmsSender, t
 import { useClearSmsSender, useSaveSmsSender, useSmsSender } from "../../view-models/capabilities";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 
-/** The environment's pinned SMS sender ID, from the SMS runtime, and the form to pin or clear it. */
 export function SmsSenderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { project, kind } = useProjectEnvironment();
   const settings = useSmsSender({ enabled: open });

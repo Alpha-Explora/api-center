@@ -2,7 +2,6 @@ import type * as PageTree from "fumadocs-core/page-tree";
 import { getDetailedOperations } from "./contracts";
 import { getPublishedGuides } from "./guides";
 
-/** HTTP methods by meaning, in the console's status colors: reads are neutral, writes info, deletes danger. */
 const METHOD_TONES: Record<string, string> = {
   GET: "text-fd-muted-foreground bg-fd-muted",
   POST: "text-[var(--info)] bg-[var(--info-soft)]",
@@ -19,7 +18,6 @@ export function MethodBadge({ method }: { method: string }) {
   );
 }
 
-/** A sidebar section heading: small, uppercase and quiet, as in the console. */
 function SectionLabel({ children }: { children: string }) {
   return <span className="mt-2 text-[11px] font-medium tracking-[0.06em] text-fd-muted-foreground uppercase">{children}</span>;
 }
@@ -45,7 +43,6 @@ export function getFumadocsPageTree(): PageTree.Root {
     })),
   }));
 
-  // Guides lead, by section, open; the reference follows. Events sit with the integration guides.
   const guideNodes: PageTree.Node[] = [];
   let section = "";
   for (const guide of getPublishedGuides()) {

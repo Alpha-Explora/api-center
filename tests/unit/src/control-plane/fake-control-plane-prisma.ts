@@ -1,7 +1,3 @@
-// In-memory stand-in for the Prisma delegates the control plane uses. `where` clauses are
-// matched by strict field equality, so a query that omits an ownership field finds rows from
-// other organizations exactly as the database would.
-
 type Row = Record<string, unknown>;
 
 class FakeDelegate {
@@ -29,10 +25,8 @@ class FakeDelegate {
             (!("lte" in operators) || value <= (operators.lte as number | Date | string))
           );
         }
-        // Compound unique selectors such as { environmentId_capability: {...} }.
         return Object.entries(operators).every(([inner, value]) => row[inner] === value);
       }
-      // Dates compare by value, as in PostgreSQL.
       if (expected instanceof Date) return row[field] instanceof Date && (row[field] as Date).getTime() === expected.getTime();
       return row[field] === expected;
     });
@@ -78,7 +72,6 @@ class FakeDelegate {
 
   async findMany({ where, select, orderBy, take }: { where?: Row; select?: Row; orderBy?: Row | Row[]; take?: number } = {}) {
     let rows = this.rows.filter((row) => this.matches(row, where));
-    // Honours orderBy and take, as keyset pages depend on them.
     const order = (Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : []).flatMap((entry) => Object.entries(entry));
     if (order.length) {
       rows = [...rows].sort((a, b) => {
@@ -182,7 +175,6 @@ function defaults(data: Row): Row {
   return base;
 }
 
-/** Matches `instanceof Prisma.PrismaClientKnownRequestError` checks in the code under test. */
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { Prisma } = require("@prisma/client");
 const PrismaKnownError = Prisma.PrismaClientKnownRequestError as { prototype: object };
@@ -219,7 +211,6 @@ export function createFakeControlPlanePrisma() {
     cpWorkloadBinding: new FakeDelegate((row) => String(row.id)),
     cpTestRecipient: new FakeDelegate((row) => `${row.projectId}/${row.recipient}`),
     quotaCounters: new Map<string, number>(),
-    /** Reads the counters `$queryRaw` writes for cp_quota_counters. */
     cpQuotaCounter: {
       async findMany({ where }: { where: { budgetKey: { in: string[] }; windowStart: { gte: Date } } }) {
         return [...prisma.quotaCounters]
@@ -231,17 +222,7 @@ export function createFakeControlPlanePrisma() {
       },
     },
     advisoryLocks: [] as string[],
-    /** Per lock key, the promise that settles when its last waiter's transaction ends. */
     heldAdvisoryLocks: new Map<string, Promise<void>>(),
-    /**
-     * Each transaction gets its own handle so a pg_advisory_xact_lock taken inside it is held,
-     * as in PostgreSQL, until the transaction ends; another transaction asking for the same key waits.
-     */
-    /**
-     * When true, a transaction that throws puts every table back as it was when the transaction
-     * began, as PostgreSQL does. Off by default: the restore would also undo the writes of other
-     * transactions running at the same time, so only tests that run one transaction at a time use it.
-     */
     rollbackOnError: false,
     async $transaction<T>(work: (tx: unknown) => Promise<T>): Promise<T> {
       const releases: Array<() => void> = [];

@@ -32,7 +32,6 @@ export class SendSmsService {
       : await this.sender.send({ to: recipientVo.getValue(), message: messageVo.getValue(), senderId: input.senderId });
     const sentAt = new Date().toISOString();
 
-    // APICenter mints the public ID; the provider's ID is stored beside it and never returned (ADR-0010).
     const messageId = mintId('sms');
     const record = {
       messageId,
@@ -43,7 +42,6 @@ export class SendSmsService {
       createdAt: sentAt,
     };
 
-    // Only a message the provider accepted has a provider ID; a suppressed or mock send has none.
     if (mock) await this.store.save(record, owner);
     else await this.store.save(record, owner, { provider: this.sender.provider, id: delivery.providerMessageId });
 

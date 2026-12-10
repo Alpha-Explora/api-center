@@ -3,7 +3,6 @@ import { z } from "zod";
 import { ApiCenterAdminError, apiCenterAdminJson } from "./api-center-admin";
 import type { MembershipLookup, MembershipLookupFn } from "./management-auth";
 
-/** How long one email's memberships are reused before the gateway is asked again. */
 export const MEMBERSHIP_CACHE_TTL_MS = 60_000;
 const MAX_CACHE_ENTRIES = 500;
 
@@ -26,13 +25,11 @@ const membershipLookupResponseSchema = z.object({
         organizationId: z.string(),
         organizationSlug: z.string(),
         organizationName: z.string(),
-        // Control-plane roles map onto the legacy console's role names.
         role: z
           .enum(["owner", "admin", "developer", "viewer", "operator", "observer"])
           .transform((role) => LEGACY_CONSOLE_ROLE[role]),
       }),
     ),
-    /** Every active organization, sent only for platform operators. */
     organizations: z
       .array(z.object({ organizationId: z.string(), organizationSlug: z.string(), organizationName: z.string() }))
       .optional(),
@@ -41,10 +38,6 @@ const membershipLookupResponseSchema = z.object({
 
 type CacheEntry = { expiresAt: number; value: Promise<MembershipLookup> };
 
-/**
- * Wraps a lookup so each email is fetched at most once per TTL. Failed lookups are not kept, so the
- * next sign-in retries the gateway.
- */
 export function createMembershipLookup(options: {
   fetchMemberships: MembershipLookupFn;
   now?: () => number;
@@ -86,7 +79,6 @@ function pruneCache(cache: Map<string, CacheEntry>, current: number) {
   }
 }
 
-/** A cold gateway took about 11 s to answer the first lookup in production. */
 const MEMBERSHIP_LOOKUP_TIMEOUT_MS = 15_000;
 const MEMBERSHIP_RETRY_DELAY_MS = 1_000;
 
@@ -96,7 +88,6 @@ async function fetchMembershipsFromGateway(email: string): Promise<MembershipLoo
   try {
     body = await apiCenterAdminJson<unknown>(path, { timeoutMs: MEMBERSHIP_LOOKUP_TIMEOUT_MS });
   } catch (error) {
-    // A timeout or a busy gateway usually clears by itself; ask once more before giving up.
     if (!(error instanceof ApiCenterAdminError) || error.status < 500) throw error;
     await new Promise((resolve) => setTimeout(resolve, MEMBERSHIP_RETRY_DELAY_MS));
     body = await apiCenterAdminJson<unknown>(path, { timeoutMs: MEMBERSHIP_LOOKUP_TIMEOUT_MS });
@@ -108,7 +99,6 @@ async function fetchMembershipsFromGateway(email: string): Promise<MembershipLoo
   return parsed.data.data;
 }
 
-/** Gateway-backed lookup for Google sign-in. Cached for at most 60 seconds per email. */
 export const lookupOrganizationMemberships = createMembershipLookup({
   fetchMemberships: fetchMembershipsFromGateway,
 });

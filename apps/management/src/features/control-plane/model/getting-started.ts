@@ -6,10 +6,8 @@ export type GettingStartedStepId = "capability" | "application" | "grant" | "key
 export interface GettingStartedStep {
   id: GettingStartedStepId;
   label: string;
-  /** What to do when the step is open. */
   hint: string;
   done: boolean;
-  /** Section path under the environment where the step is done. */
   path: string;
 }
 
@@ -18,19 +16,16 @@ export interface GettingStartedInput {
   applications: { id: string; status: string }[];
   grants: Pick<EnvironmentGrant, "applicationId">[];
   credentials: Pick<EnvironmentCredential, "applicationId" | "status" | "expiresAt" | "lastUsedAt">[];
-  /** Requests admitted in the usage window. */
   requests: number;
   now?: number;
 }
 
-/** The five steps from an empty environment to a first request, each with where it is done. */
 export function gettingStartedSteps(input: GettingStartedInput, applicationPath: (applicationId: string, tab: string) => string): GettingStartedStep[] {
   const now = input.now ?? Date.now();
   const active = input.applications.filter((application) => application.status === "active");
   const first = active[0];
   const granted = active.find((application) => input.grants.some((grant) => grant.applicationId === application.id));
   const keyed = input.credentials.some((credential) => isUsableKey(credential, now));
-  // The grant and key steps point at the application that is furthest along.
   const focus = granted ?? first;
   const onFocus = (tab: string) => (focus ? applicationPath(focus.id, tab) : "/applications");
 
@@ -67,7 +62,6 @@ export function gettingStartedSteps(input: GettingStartedInput, applicationPath:
       id: "request",
       label: "Make a first request",
       hint: "Call APICenter with the SDK. Requests show in usage below.",
-      // Usage covers 24 hours; a key's last use remembers a request after that.
       done: input.requests > 0 || input.credentials.some((credential) => credential.lastUsedAt !== null),
       path: "",
     },
@@ -79,7 +73,6 @@ interface SnippetCall {
   code: string;
 }
 
-/** A minimal call per action, in the order a new integration usually starts with. */
 const CALLS: SnippetCall[] = [
   { action: "email:send", code: "await api.email.send({\n  to: 'person@example.com',\n  subject: 'Hello from APICenter',\n  text: 'It works.',\n});" },
   { action: "sms:send", code: "await api.sms.send({ to: '+639170000000', message: 'Hello from APICenter' });" },
@@ -110,7 +103,6 @@ const CALLS: SnippetCall[] = [
 
 const WHOAMI = "const me = await api.whoami(); // the key's application, project and grants";
 
-/** The call to show: the first granted action the SDK has a one-liner for, else whoami. */
 export function snippetCall(grantedActions: string[]): SnippetCall {
   const granted = new Set(grantedActions);
   return CALLS.find((call) => granted.has(call.action)) ?? { action: "", code: WHOAMI };
@@ -121,11 +113,9 @@ export interface SdkSnippet {
   install: string;
   env: string;
   code: string;
-  /** The granted action the code calls; empty when it falls back to whoami. */
   action: string;
 }
 
-/** The install, configuration and first call, as in the public getting-started guide. */
 export function sdkSnippet(kind: EnvironmentKind, grantedActions: string[]): SdkSnippet {
   const call = snippetCall(grantedActions);
   return {

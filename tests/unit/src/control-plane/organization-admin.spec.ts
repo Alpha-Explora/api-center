@@ -97,7 +97,6 @@ describe("organization administration", () => {
     );
     expect(invite).toHaveBeenCalledWith({ organizationId: data.id, email: "lead@example.test", role: "owner", invitedBy: "ops@example.test" });
     expect(audit.recordRequired.mock.calls.map(([event]) => event.type)).toEqual(["control_plane.organization.created", "control_plane.member.set"]);
-    // Attributed, so the new organization's own audit log shows them.
     expect(audit.recordRequired.mock.calls.map(([event]) => event.organizationId)).toEqual([data.id, data.id]);
   });
 
@@ -131,7 +130,6 @@ describe("organization administration", () => {
         type: "control_plane.organization.renamed",
         payload: { before: { name: "Serbizio", slug: "serbizio" }, after: { name: "Serbizio PH", slug: "serbizio-ph" } },
       }),
-      // Written by the same transaction as the rename.
       expect.anything(),
     );
   });

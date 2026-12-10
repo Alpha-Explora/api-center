@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { Tone } from "@/components/patterns/status-badge";
 
-/** One delivery attempt the webhooks runtime made to the consumer's URL. */
 export const webhookDeliverySchema = z.object({
   destinationId: z.string(),
   eventId: z.string(),
@@ -38,7 +37,6 @@ export function deliveryOutcome(delivery: Pick<WebhookDelivery, "outcome">) {
   return OUTCOMES[delivery.outcome];
 }
 
-/** What the endpoint answered, in a few words: "HTTP 204", or the connection error. */
 export function deliveryResponse(delivery: Pick<WebhookDelivery, "statusCode" | "error" | "outcome">): string {
   if (delivery.statusCode !== null) return `HTTP ${delivery.statusCode}`;
   if (delivery.error) return delivery.error;
@@ -49,10 +47,6 @@ export function deliveryResponse(delivery: Pick<WebhookDelivery, "statusCode" | 
 
 export type TestEventProgress = { state: "waiting" } | { state: "delivered"; delivery: WebhookDelivery } | { state: "failing"; delivery: WebhookDelivery };
 
-/**
- * Where a sent test event stands, from the delivery history: its newest attempt decides. Pub/Sub retries
- * a failed attempt with backoff, so "failing" can still turn into "delivered".
- */
 export function testEventProgress(eventId: string, deliveries: WebhookDelivery[]): TestEventProgress {
   const latest = deliveries
     .filter((delivery) => delivery.eventId === eventId)
@@ -61,10 +55,8 @@ export function testEventProgress(eventId: string, deliveries: WebhookDelivery[]
   return latest.outcome === "delivered" ? { state: "delivered", delivery: latest } : { state: "failing", delivery: latest };
 }
 
-/** Whether to keep polling while following a test event: until it is delivered. Nothing followed, nothing to poll. */
 export function shouldPollForTestEvent(eventId: string | null, deliveries: WebhookDelivery[]): boolean {
   return eventId !== null && testEventProgress(eventId, deliveries).state !== "delivered";
 }
 
-/** How long the console keeps polling for a test event's first attempt before saying so. */
 export const TEST_EVENT_WAIT_MS = 60_000;

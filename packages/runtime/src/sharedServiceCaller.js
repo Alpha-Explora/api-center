@@ -3,7 +3,6 @@ const { fail } = require('./app');
 
 const RUNTIME_CONTEXT_HEADER = 'X-APICenter-Context';
 
-/** The caller for a direct call to a runtime on a developer machine, where no gateway signs. */
 const LOCAL_CALLER = Object.freeze({
   tribeId: 'local',
   projectId: 'local',
@@ -30,10 +29,6 @@ function defaultContextKeys() {
   return cachedKeys;
 }
 
-/**
- * Returns the verified control-plane application context, or undefined when the request carries
- * none. A present context that fails verification throws: it never degrades to "absent".
- */
 function readRuntimeApplicationContext(req, options = {}) {
   const { runtimeAudience, contextKeys, now } = options;
   const signedContext = headerValue(req, RUNTIME_CONTEXT_HEADER);
@@ -50,11 +45,6 @@ function readRuntimeApplicationContext(req, options = {}) {
   }
 }
 
-/**
- * Reads the caller the gateway authenticated for this request, from its signed
- * `X-APICenter-Context`. The context must verify for this runtime's audience. Production requires
- * it; outside production a request without one acts as a fixed local caller.
- */
 function readSharedServiceCaller(req, options = {}) {
   const { production = process.env.NODE_ENV === 'production' } = options;
   const context = readRuntimeApplicationContext(req, options);
@@ -62,7 +52,6 @@ function readSharedServiceCaller(req, options = {}) {
     if (production) throw new SharedServiceCallerError('A signed APICenter runtime context is required');
     return { ...LOCAL_CALLER };
   }
-  // Records are scoped to the resolved resource owner: the organization and project.
   return {
     tribeId: context.ownerGroupId,
     projectId: context.ownerProjectId,
@@ -79,10 +68,6 @@ function readSharedServiceCaller(req, options = {}) {
   };
 }
 
-/**
- * The caller for this request, or null after answering 403 CALLER_CONTEXT_REQUIRED when the signed
- * context is missing in production or does not verify for `runtimeAudience`.
- */
 function requireSharedServiceCaller(req, res, options = {}) {
   try {
     return readSharedServiceCaller(req, options);
@@ -92,15 +77,10 @@ function requireSharedServiceCaller(req, res, options = {}) {
   }
 }
 
-/** Identity fields for createScopedIdempotencyKey, from the caller. */
 function callerIdempotencyScope(caller) {
   return { sourceServiceId: caller.serviceId, tribeId: caller.tribeId, environment: caller.environment };
 }
 
-/**
- * Express middleware for runtimes that do not otherwise read caller identity. The signed context
- * must verify for this runtime, or the request is rejected with 403. Production requires it.
- */
 function createRuntimeContextGate(runtimeAudience, { production = process.env.NODE_ENV === 'production' } = {}) {
   return (req, res, next) => {
     try {
@@ -117,10 +97,6 @@ function createRuntimeContextGate(runtimeAudience, { production = process.env.NO
   };
 }
 
-/**
- * True when both callers belong to the same project and environment. Any service in the project
- * can read the records another service in that project created. Tribe is implied by the project.
- */
 function sameProject(left, right) {
   return left.projectId === right.projectId && left.environment === right.environment;
 }

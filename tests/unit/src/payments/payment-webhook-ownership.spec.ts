@@ -7,7 +7,6 @@ const PAYMENT_ID = /^pay_[0-9a-hjkmnp-tv-z]{26}$/;
 describe('verified payment ownership', () => {
   const owner = { tribeId: 'tribe-a', projectId: 'project-a', consumerServiceId: 'service-a', environment: 'test' as const };
 
-  /** The payment recorded for a provider payment ID, as `context` sees it. Payments get APICenter IDs. */
   async function payment(owners: PaymentOwnerStore, providerId: string, context: typeof owner) {
     const found = await owners.findByProviderId('payment', providerId, context.environment);
     return owners.assertOwned('payment', found?.resourceId ?? providerId, context);
@@ -211,18 +210,14 @@ describe('verified payment ownership', () => {
       await expect(owners.assertOwned('intent', 'pi_123', owner)).resolves.toMatchObject({ snapshot: { status: 'succeeded' } });
     });
 
-    // Audit finding: the failure path checked a status read before its transaction, so a payment.paid
-    // committed in between was overwritten with 'failed' and payment.intent.failed was queued after it.
     it('re-checks the intent under the transaction when a failure races a payment', async () => {
       const owners = await ownersWithIntent();
       const webhooks = new WebhooksService(owners);
       const failedEvent = intentPayment('evt_6', 'payment.failed');
       const paidEvent = intentPayment('evt_7', 'payment.paid');
-      // The failure reads the intent while it is still unpaid...
       const stale = await owners.assertOwned('intent', 'pi_123', owner);
       const read = jest.spyOn(owners, 'findByProviderId');
       read.mockImplementationOnce(async () => {
-        // ...and the payment is applied before the failure writes.
         read.mockRestore();
         await webhooks.processWebhook(paidEvent, signed(paidEvent));
         return { ...stale, status: 'awaiting_payment_method', snapshot: { ...stale.snapshot, status: 'awaiting_payment_method' } };
@@ -230,7 +225,6 @@ describe('verified payment ownership', () => {
       await expect(webhooks.processWebhook(failedEvent, signed(failedEvent))).resolves.toMatchObject({ event: 'ignored' });
       expect(owners.queuedEvents().map((event) => event.eventType)).toEqual(['payment.intent.paid']);
       await expect(owners.assertOwned('intent', 'pi_123', owner)).resolves.toMatchObject({ status: 'succeeded' });
-      // The failure's receipt is kept, so its redelivery changes nothing either.
       await expect(webhooks.processWebhook(failedEvent, signed(failedEvent))).resolves.toMatchObject({ event: 'ignored' });
     });
 
@@ -266,8 +260,6 @@ describe('verified payment ownership', () => {
       data: { id: 'cs_unknown', attributes: { payments: [] } } } } };
     const now = Date.parse('2026-12-10T00:00:00Z');
 
-    // Audit finding: `t` was signed but never compared with the clock, so a captured delivery stayed valid forever.
-    // The window spans PayMongo's retries and two-week dashboard resends; event-id receipts stop replays inside it.
     it('rejects a correctly signed delivery whose timestamp is outside the tolerance window', async () => {
       const webhooks = new WebhooksService(new PaymentOwnerStore(''), undefined, undefined, undefined, undefined, () => now);
       const seconds = now / 1000;
@@ -288,14 +280,12 @@ describe('verified payment ownership', () => {
   describe('paid payment links', () => {
     const projectB = { ...owner, projectId: 'project-b', consumerServiceId: 'service-b' };
 
-    // PayMongo's documented payment.paid event for a payment made through a payment link.
     const linkPaymentPaid = (eventId: string, reference: string, attributes: Record<string, unknown> = {}, type = 'payment.paid') => ({
       data: { id: eventId, type: 'event', attributes: { type, livemode: false, created_at: 1760000000,
         data: { id: 'pay_link_1', type: 'payment', attributes: { amount: 25000, currency: 'PHP', status: 'paid',
           origin: 'links', payment_intent_id: 'pi_paymongo_link', external_reference_number: reference,
           metadata: { pm_reference_number: reference }, ...attributes } } } } });
 
-    // Project A's link has PayMongo reference PMREF-A. Project B chose PMREF-UNSAVED as its own referenceId.
     async function ownersWithLinks() {
       const owners = new PaymentOwnerStore('');
       await owners.save({ ...owner, resourceType: 'payment_link', resourceId: 'pl_a', providerResourceId: 'link_a', referenceId: 'ORDER-A',

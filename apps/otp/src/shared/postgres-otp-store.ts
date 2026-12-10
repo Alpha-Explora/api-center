@@ -9,12 +9,10 @@ import type { OtpProjectSettings, OtpSettingsUpdate } from './project-settings';
 export class PostgresOtpStore implements OtpRepositoryInterface {
   private readonly pool: Pool;
 
-  /** Takes the runtime's pool, or opens one (with production TLS and an error listener) for a connection string. */
   constructor(connection: string | Pool | undefined = process.env.DATABASE_URL) {
     this.pool = typeof connection === 'object' ? connection : createPostgresPool({ connectionString: connection, name: 'otp-records' });
   }
 
-  /** Records the creating caller. A later save may update only a challenge in the same project and environment. */
   async save(record: OtpRecord, owner: SharedServiceCaller): Promise<OtpRecord> {
     const result = await this.pool.query(
       `INSERT INTO shared_otp.otp_challenges AS c
@@ -64,11 +62,6 @@ export class PostgresOtpStore implements OtpRepositoryInterface {
     return updated;
   }
 
-  /**
-   * One statement counts the attempt and marks the challenge used only when the hash matches, or
-   * expired when a wrong code uses up its last allowed attempt. Concurrent verifications wait on the
-   * row lock, so exactly one of them can succeed.
-   */
   async consume(otpId: string, codeHash: string, owner: SharedServiceCaller): Promise<string> {
     const result = await this.pool.query(
       `UPDATE shared_otp.otp_challenges

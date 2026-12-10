@@ -74,7 +74,6 @@ describe("console session routes", () => {
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toMatch(/^__Host-apicenter_session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=43200; Secure$/);
 
-    // The same browser is then signed in from the cookie alone, in any tab.
     const token = cookie.split(";")[0].split("=")[1];
     const check = await GET(new Request("https://console.test/api/local/session", { headers: { cookie: `__Host-apicenter_session=${token}` } }));
     expect(check.status).toBe(200);

@@ -19,8 +19,6 @@ type PaymentLinkView = {
   createdAt?: string; updatedAt?: string;
 };
 
-// PayMongo describes a link only by status: 'active' or 'archived'. Paid state comes from webhooks.
-// Fields PayMongo leaves out are omitted, so merging a response never erases a stored value.
 function paymentLink(resource: Unchecked): PaymentLinkView {
   const value = flatResource(resource);
   const status = typeof value.status === 'string' ? value.status : undefined;
@@ -32,7 +30,6 @@ function paymentLink(resource: Unchecked): PaymentLinkView {
   return Object.fromEntries(Object.entries(view).filter(([, entry]) => entry !== undefined)) as PaymentLinkView;
 }
 
-/** PayMongo accepts only string metadata values. APICenter's reference is set last so a caller cannot replace it. */
 function linkMetadata(metadata: unknown, referenceId: string): Record<string, string> {
   if (metadata !== undefined && (metadata === null || typeof metadata !== 'object' || Array.isArray(metadata))) {
     throw new PayMongoError('metadata must be an object with string values', 400, 'INVALID_METADATA');
@@ -66,7 +63,6 @@ export class PaymentLinksService {
     const response = await this.request('/payment_links', { method: 'POST', idempotencyKey, ...(account ? { account } : {}),
       body: { amount, currency, description: text, remarks, metadata: providerMetadata } });
     const link = paymentLink(response);
-    // A link without PayMongo's reference number could never be matched to its paid event.
     if (!link.paymentLinkId || !link.referenceNumber) {
       throw new PayMongoError('The payment provider did not return the payment link ID and reference number', 502, 'INVALID_PROVIDER_RESPONSE');
     }

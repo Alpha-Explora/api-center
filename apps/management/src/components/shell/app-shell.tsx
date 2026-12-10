@@ -74,10 +74,6 @@ export function AppShell({
   );
 }
 
-/**
- * Flags local-development sign-in. A deployed console manages both test and live environments, so it shows no
- * deployment badge (the live marker covers live pages); Settings names the deployment.
- */
 function ConsoleModeBadge({ authMode }: { authMode: "local-dev" | "google" }) {
   if (authMode !== "local-dev") return null;
   return (
@@ -138,10 +134,6 @@ function Breadcrumbs() {
   );
 }
 
-/**
- * The name of the application or API a detail page shows, from the same list query the page loads, so the
- * breadcrumb ends in "Serbizio API" rather than "Details".
- */
 function useDetailName(organizationId: string | undefined, location: ReturnType<typeof parseConsolePath>): string | undefined {
   const project = location.kind === "project" && location.environment ? location : undefined;
   const [, section, id] = project ? project.rest.split("/") : [];

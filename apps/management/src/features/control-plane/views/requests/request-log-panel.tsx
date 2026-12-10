@@ -30,10 +30,6 @@ import { useProjectEnvironment } from "../../view-models/project-environment";
 import { RelativeTime } from "@/components/patterns/relative-time";
 import { useEnvironmentApplications } from "../../view-models/applications";
 
-/**
- * Recent requests made by the environment's applications, newest first. With `applicationId`, only that
- * application's requests and no application filter.
- */
 export function RequestLogPanel({ applicationId }: { applicationId?: string }) {
   const { organizationId, project, kind } = useProjectEnvironment();
   const [filters, setFilters] = useState<RequestLogFilters>({

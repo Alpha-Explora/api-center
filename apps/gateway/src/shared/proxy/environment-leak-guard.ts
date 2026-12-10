@@ -1,4 +1,3 @@
-// Callers cannot pick an environment: it comes from their key. Requests that try to are refused.
 import { ForbiddenError } from "../errors";
 
 export const ENVIRONMENT_OVERRIDE_HEADERS = [

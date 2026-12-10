@@ -1,6 +1,5 @@
 import { createSmsSender, MessagingProviderError } from '@apicenter/runtime';
 
-// The Twilio adapter's request format. The shared sender contract is in tests/unit/src/runtime/messaging-conformance.spec.ts.
 describe('Twilio SMS adapter', () => {
   const originalFetch = global.fetch;
   const env = {

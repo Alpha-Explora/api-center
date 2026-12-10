@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- ADR-0011 bans prose comments in code. ADR-0012 to ADR-0017 are decision registers for payments and payouts, the gateway, the shared runtimes, identity and webhook delivery, the management console, and the SDK, contracts and tooling; they hold the decisions the deleted comments recorded. AGENTS.md points at `npm run check:comments` and the `delete-comment` skill.
 - Control plane operations adds the audit fixes rollout: the `apicenter-delivery-events-token` and `apicenter-database-ssl-ca` secrets, migration `20261210001000`, deploying the gateway before email and SMS, and the 15-day PayMongo signature window. The stale `sms.yaml`/`otp.yaml` reference points at the deployed workspace exports.
 - Payment event outbox operations describes the single-row inline publish, stats over unpublished rows only, and 90-day retention of published rows.
 - The payments guides describe paging plan and payment-link lists (`limit`, `cursor`, `X-Next-Cursor`) and the SDK's `list()`/`listAll()`; the OpenAPI documents the parameters and header.

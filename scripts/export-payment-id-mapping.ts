@@ -1,8 +1,4 @@
 #!/usr/bin/env ts-node
-// Exports one project's replaced payment IDs (old provider-derived ID → APICenter ID) as CSV, for a product
-// that stored old IDs before migration 20261124001700. Read-only. The mapping is purged after 90 days.
-//
-//   npx ts-node scripts/export-payment-id-mapping.ts --database-url <url> --environment live --project <projectId>
 
 const { Client } = require("pg");
 

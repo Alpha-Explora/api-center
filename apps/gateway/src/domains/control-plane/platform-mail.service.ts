@@ -18,7 +18,6 @@ export class PlatformMailService {
     return results.every((result) => result === undefined) ? "sent" : "not_sent";
   }
 
-  /** Undefined when the runtime accepted the message for delivery. */
   async deliver(to: string, message: { subject: string; text: string; html?: string }, replyTo?: string):
     Promise<{ reason: InviteFailure; detail: string } | undefined> {
     const token = process.env.EMAIL_ADMIN_TOKEN?.trim();

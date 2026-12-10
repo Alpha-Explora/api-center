@@ -143,7 +143,6 @@ testDatabase('linked account onboarding with Postgres', () => {
       resourceType: 'checkout', resourceId: 'chk_review', referenceId: 'review', paymentId: 'pay_review',
       template: false, amount: 30_000, grossAmount: 30_000, status: 'released', createdAt: '2026-11-18T00:00:00Z' }]);
     const mover = new MockMoneyMover();
-    // Scoped to this payee: CI runs the database suites first on the same database, and their payees are payable too.
     const report = await runPayouts({ store: payouts, accounts: resolver, mover, now }, 'test', { kind: 'schedule' },
       { payeeId: payee.id, projectId: owner.projectId });
     expect(report.paid).toHaveLength(1);

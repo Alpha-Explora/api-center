@@ -22,7 +22,6 @@ const controlledSchemas = [
   "apic_identity",
 ];
 const legacySchemas = ["api_center", "api_center_ops", "api_center_audit"];
-// Every schema the platform owns. Each is a bounded context: no foreign key may cross between them.
 const domainSchemas = [
   ...controlledSchemas,
   "shared_payment",
@@ -91,7 +90,6 @@ const removedPersistenceObjects: QualifiedObject[] = [
   ["apic_runtime", "provisioning_jobs"],
   ["apic_runtime", "health_snapshots"],
   ["apic_runtime", "smoke_test_runs"],
-  // Left by the retired per-domain services; dropped by 20261119000100_remove_retired_service_drift.
   ["apic_audit", "audit_event_inbox"],
   ["apic_audit", "audit_event_outbox"],
   ["apic_audit", "evidence_packets"],
@@ -133,7 +131,6 @@ const removedRoles = [
 ];
 
 const requiredIndexes = [
-  // The webhook receipt insert's ON CONFLICT target; without it every PayMongo webhook fails.
   "payment_webhook_events_provider_provider_mode_provider_even_key",
   "organization_members_email_idx",
   "service_environments_service_id_idx",
@@ -211,7 +208,6 @@ const requiredCheckConstraints = [
   "payment_request_rate_windows_count_check",
 ];
 
-// Payment ownership is scoped by project. These tables need a required project_id, and the reference lookup index must exist.
 const requiredPaymentProjectTables = ["resource_owners", "payment_event_outbox"];
 const forbiddenPaymentTables = [
   "customers",
@@ -284,7 +280,6 @@ const immutableTables = new Set([
   "apic_catalog.service_spec_versions",
 ]);
 
-// Record tables for the SMS, OTP, and email runtimes live in their own schemas and are checked by name.
 const requiredSharedTables = [
   "shared_sms.sms_messages",
   "shared_otp.otp_challenges",
@@ -331,7 +326,6 @@ const requiredSharedDeliveryConstraints = [
 
 type RuntimeRole = { role: string; schema: string; privileges: string[] };
 
-// Each shared-service runtime connects as its own role. A role may use its own schema and nothing else.
 const runtimeRoles: RuntimeRole[] = [
   { role: "payments_runtime", schema: "shared_payment", privileges: ["SELECT", "INSERT", "UPDATE"] },
   { role: "email_runtime", schema: "shared_email", privileges: ["SELECT", "INSERT", "UPDATE"] },
@@ -710,7 +704,6 @@ async function main(): Promise<void> {
       ["organization_id", "project_id"].filter((name) => !auditEventColumnNames.has(name)),
     );
 
-    // A concurrent index build that was interrupted leaves an index that exists but is never used.
     const invalidIndexes = await queryRows(
       client,
       "select c.relname as name from pg_index i join pg_class c on c.oid = i.indexrelid join pg_namespace n on n.oid = c.relnamespace where not i.indisvalid and n.nspname = any($1::text[])",

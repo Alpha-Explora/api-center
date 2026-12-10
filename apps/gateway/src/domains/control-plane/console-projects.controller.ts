@@ -1,6 +1,3 @@
-// Console routes for an organization's projects and the capability catalogue. Every route resolves
-// a ConsoleActor (ConsoleActorGuard) and checks console-access.policy before running a use case.
-
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ControlPlaneAdminService } from "./control-plane-admin.service";
@@ -35,8 +32,6 @@ export class ConsoleProjectsController {
     const input = parse(schemas.createProject, body, "body");
     const actor = actorOf(req);
     const access = await this.access.require(actor, org, "project.create");
-    // A new project has no project roles, so only an organization owner or admin already
-    // administers it. Anyone else who creates one becomes its admin, in the same transaction.
     const organizationAdmin = access.organizationRole === "owner" || access.organizationRole === "admin";
     const creatorAdmin = actor.kind === "member" && !hasPlatformAccess(actor) && !organizationAdmin ? actor.email : undefined;
     const project = await this.controlPlane.createProject(org, input, actorLabel(actor, input.actor), { creatorAdmin });
@@ -49,7 +44,6 @@ export class ConsoleProjectsController {
     const page = parsePageQuery(query, 2);
     const actor = actorOf(req);
     const access = await this.access.require(actor, org, "organization.read");
-    // Organization owners and admins, and the platform, see every project; others see those they have a role on.
     const everyProject = hasPlatformAccess(actor) || access.organizationRole === "owner" || access.organizationRole === "admin";
     const { items, nextCursor } = await this.controlPlane.listProjects(org, page, everyProject ? undefined : [...access.projectRoles.keys()]);
     return { success: true, data: items, meta: { nextCursor } };
@@ -62,7 +56,6 @@ export class ConsoleProjectsController {
     return { success: true, data: await this.controlPlane.getProject(organizationId, projectId) };
   }
 
-  /** Renames a project. */
   @Put("organizations/:organizationId/projects/:projectId")
   async renameProject(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const { organizationId, projectId } = projectScope(params);
@@ -72,7 +65,6 @@ export class ConsoleProjectsController {
     return { success: true, data: await this.controlPlane.renameProject(organizationId, projectId, input.name, actorLabel(actor, input.actor)) };
   }
 
-  /** Archives a project (every request refused, nothing deleted) or restores it. */
   @Put("organizations/:organizationId/projects/:projectId/status")
   async setProjectStatus(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const { organizationId, projectId } = projectScope(params);

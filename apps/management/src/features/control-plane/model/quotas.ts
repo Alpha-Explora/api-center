@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { environmentKindSchema, type EnvironmentKind } from "./control-plane";
 
-/**
- * A request quota. Project policies limit one project's environment; shared ceilings are one budget that
- * every covered project draws from. Edits apply in place; a deleted policy is gone from every list.
- */
 export const quotaPolicySchema = z.object({
   id: z.string(),
   scope: z.enum(["project", "shared"]),
@@ -18,7 +14,6 @@ export const quotaPolicySchema = z.object({
   createdBy: z.string().optional(),
   createdLevel: z.enum(["organization", "project"]).optional(),
   createdAt: z.string().optional(),
-  /** Only list responses include it. */
   coveredProjectIds: z.array(z.string()).optional(),
 });
 export type QuotaPolicy = z.infer<typeof quotaPolicySchema>;
@@ -47,7 +42,6 @@ const UNITS: [number, string][] = [
   [1, "second"],
 ];
 
-/** "hour", "5 minutes", "30 days", "90 seconds": the largest unit that divides the window exactly. */
 export function formatWindow(seconds: number): string {
   for (const [size, unit] of UNITS) {
     if (seconds % size === 0) {
@@ -58,15 +52,12 @@ export function formatWindow(seconds: number): string {
   return `${seconds} seconds`;
 }
 
-/** "1,000 requests / hour". */
 export function formatQuotaLimit(maxRequests: number, windowSeconds: number): string {
   return `${maxRequests.toLocaleString("en")} request${maxRequests === 1 ? "" : "s"} / ${formatWindow(windowSeconds)}`;
 }
 
 export type QuotaForm = {
-  /** A catalogue capability ID, or "" for every request. */
   capability: string;
-  /** A preset's seconds as a string, or "custom". */
   window: string;
   customSeconds: string;
   maxRequests: string;
@@ -87,13 +78,11 @@ export type SharedQuotaPolicyBody = QuotaPolicyBody & { projectIds: string[] };
 export type QuotaFormErrors = Partial<Record<"windowSeconds" | "maxRequests" | "projectIds", string>>;
 type Result<T> = { ok: true; body: T } | { ok: false; errors: QuotaFormErrors };
 
-/** A whole number from what someone typed; thousands separators are allowed. */
 function parseCount(value: string): number | undefined {
   const cleaned = value.trim().replace(/[,_\s]/g, "");
   return /^\d+$/.test(cleaned) ? Number(cleaned) : undefined;
 }
 
-/** The gateway's project quota body from the form, or what is wrong with it. */
 export function quotaFormToBody(form: QuotaForm, environmentKind: EnvironmentKind): Result<QuotaPolicyBody> {
   const errors: QuotaFormErrors = {};
   const windowSeconds = form.window === "custom" ? parseCount(form.customSeconds) : parseCount(form.window);
@@ -117,7 +106,6 @@ export function quotaFormToBody(form: QuotaForm, environmentKind: EnvironmentKin
   };
 }
 
-/** The gateway's shared ceiling body: the project body plus the projects it covers. */
 export function sharedQuotaFormToBody(form: QuotaForm & { projectIds: string[] }, environmentKind: EnvironmentKind): Result<SharedQuotaPolicyBody> {
   const projectIds = [...new Set(form.projectIds)];
   const base = quotaFormToBody(form, environmentKind);
@@ -132,7 +120,6 @@ export function sharedQuotaFormToBody(form: QuotaForm & { projectIds: string[] }
   return { ok: true, body: { ...base.body, projectIds } };
 }
 
-/** Project policies for one environment, then the shared ceilings that cover the project. */
 export function policiesForEnvironment(policies: QuotaPolicy[], environmentKind: EnvironmentKind) {
   const inKind = policies.filter((policy) => policy.environmentKind === environmentKind);
   return { project: inKind.filter((policy) => policy.scope === "project"), shared: inKind.filter((policy) => policy.scope === "shared") };

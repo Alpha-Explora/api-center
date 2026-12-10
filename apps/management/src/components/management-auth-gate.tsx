@@ -15,7 +15,6 @@ import { ApiError } from "@/lib/api-center/client-core";
 import { CONSOLE_ERROR_CODES } from "@/lib/console-errors";
 
 const GOOGLE_IDENTITY_SCRIPT = "https://accounts.google.com/gsi/client";
-/** Where earlier versions kept the Google ID token in each tab; removed on load. */
 const LEGACY_STORAGE_KEY = "apicenter.management.googleCredential";
 export const MANAGEMENT_SIGN_OUT_EVENT = "apicenter-management-sign-out";
 const PRESS_FEEDBACK_MS = 650;
@@ -42,10 +41,6 @@ const SESSION_EXPIRED_ERROR: SignInError = {
   message: "Sessions last 12 hours, and signing out ends them. Sign in again to continue.",
 };
 
-/**
- * A failed access check. A denied account reads differently from a lookup that failed, and a lookup
- * that failed because APICenter is starting up or busy can be tried again without a new Google sign-in.
- */
 function accessError(error: unknown): SignInError {
   const code = error instanceof ApiError ? error.code : undefined;
   if (code === CONSOLE_ERROR_CODES.noOrganizationAccess) {
@@ -77,7 +72,6 @@ type GoogleAccounts = {
     initialize: (config: {
       client_id: string;
       callback: (response: GoogleCredentialResponse) => void;
-      /** Offers this account first, e.g. the invited email from an invite link. */
       login_hint?: string;
     }) => void;
     renderButton: (
@@ -115,9 +109,7 @@ export function ManagementAuthGate({
   const buttonRef = useRef<HTMLDivElement | null>(null);
   const { resolvedTheme } = useTheme();
   const [scriptReady, setScriptReady] = useState(false);
-  // Optional so the gate also renders outside a QueryClientProvider.
   const queryClient = useContext(QueryClientContext);
-  // "checking" until the console says whether this browser has a session.
   const [status, setStatus] = useState<"checking" | "signedIn" | "signedOut">("checking");
   const [error, setError] = useState<SignInError | undefined>();
   const [checking, setChecking] = useState(false);
@@ -130,8 +122,6 @@ export function ManagementAuthGate({
     window.setTimeout(() => setGooglePressed(false), PRESS_FEEDBACK_MS);
   }, []);
 
-  // Does this browser already have a session? A transient failure is shown with Try again rather than
-  // reading as signed out.
   const settleSession = useCallback((sessionError?: unknown) => {
     if (sessionError === undefined) {
       setStatus("signedIn");
@@ -155,7 +145,6 @@ export function ManagementAuthGate({
     try {
       window.sessionStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch {
-      // Storage may be unavailable; nothing to clean up then.
     }
     let active = true;
     getManagementSession().then(
@@ -167,8 +156,6 @@ export function ManagementAuthGate({
     };
   }, [settleSession]);
 
-  // Exchanges the Google ID token for the console session, which also confirms the account has
-  // APICenter access, so a denied account sees why instead of landing on an empty console.
   const checkAccess = useCallback(
     async (credential: string) => {
       setPendingCredential(credential);
@@ -184,7 +171,6 @@ export function ManagementAuthGate({
       }
 
       setPendingCredential(undefined);
-      // A different person may have used this browser before; nothing of theirs may show.
       queryClient?.clear();
       setStatus("signedIn");
     },
@@ -202,8 +188,6 @@ export function ManagementAuthGate({
     [checkAccess],
   );
 
-  // A layout effect, so the console's first queries already count as signed in: they start in passive
-  // effects, and a child's passive effects run before this component's.
   useLayoutEffect(() => {
     setSignedIn(signedIn);
     return () => setSignedIn(false);
@@ -222,10 +206,8 @@ export function ManagementAuthGate({
       setStatus("signedOut");
       queryClient?.clear();
       if (expired) setError(SESSION_EXPIRED_ERROR);
-      // Ending it on the server clears the cookie; an expired session has nothing left to end.
       else void signOut().catch(() => undefined);
     };
-    // The server rejected the session: it expired, or the person lost access.
     setSessionRejectedHandler(() =>
       window.dispatchEvent(new CustomEvent(MANAGEMENT_SIGN_OUT_EVENT, { detail: { expired: true } })),
     );
@@ -250,7 +232,6 @@ export function ManagementAuthGate({
       callback: handleCredential,
       ...(loginHint ? { login_hint: loginHint } : {}),
     });
-    // Google renders a fixed-width button, so size it to the card once it is laid out.
     const measured = Math.round(container.getBoundingClientRect().width);
     window.google.accounts.id.renderButton(container, {
       theme: resolvedTheme === "dark" ? "filled_black" : "outline",

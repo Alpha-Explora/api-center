@@ -46,7 +46,6 @@ export async function requireManagementSession(
   try {
     claims = await verifier.verifyIdToken(token, config.googleClientId);
   } catch (error) {
-    // Expired, forged or for another client: the credential is rejected, not the console broken.
     throw new ManagementAuthError(`Google ID token was rejected: ${error instanceof Error ? error.message : "invalid token"}`);
   }
 
@@ -79,12 +78,9 @@ function createGoogleVerifier(): GoogleSessionVerifier {
   };
 }
 
-/** Who a console request is from, and the header that tells the gateway. */
 export type ConsoleIdentity = {
   session: ManagementSession;
-  /** X-APICenter-User-Session (the console session) or X-APICenter-User-Token (a Google ID token). */
   gatewayHeaders: Record<string, string>;
-  /** The Google ID token the request carried, when it used one rather than the session cookie. */
   googleToken?: string;
 };
 
@@ -95,10 +91,6 @@ type AuthenticateDependencies = {
   sessionKey?: SessionKey;
 };
 
-/**
- * Authenticates a console request: the session cookie first, then a Google ID token in Authorization
- * (tabs that signed in before the session cookie existed). Throws like requireManagementSession.
- */
 export async function authenticateConsoleRequest(request: Request, dependencies: AuthenticateDependencies = {}): Promise<ConsoleIdentity> {
   const env = dependencies.env ?? process.env;
   const config = getManagementAuthConfig(env);
@@ -108,7 +100,6 @@ export async function authenticateConsoleRequest(request: Request, dependencies:
   if (token) {
     const key = dependencies.sessionKey ?? sessionKeyFrom(env.MANAGEMENT_SESSION_SIGNING_KEY);
     if (!key) throw new ManagementConfigError("MANAGEMENT_SESSION_SIGNING_KEY is not configured");
-    // An invalid or expired session reads as signed out (401).
     const claims = verifySessionToken(key, token);
     const session = await resolveManagementSessionFromGoogleClaims(
       { sub: claims.subject, email: claims.email, email_verified: true, name: claims.name },
@@ -128,12 +119,6 @@ export async function authenticateConsoleRequest(request: Request, dependencies:
   return { session, gatewayHeaders: googleToken ? { "x-apicenter-user-token": googleToken } : {}, ...(googleToken ? { googleToken } : {}) };
 }
 
-/**
- * Whether a request that changes something comes from the console's own pages. The session cookie is
- * SameSite=Lax, so other sites cannot send it with a POST, PUT or DELETE; this refuses one that names
- * another origin anyway. Requests without browser origin headers (scripts) pass: they cannot carry the
- * person's cookie.
- */
 export function isSameOriginRequest(request: Request, env: Record<string, string | undefined> = process.env): boolean {
   const method = request.method.toUpperCase();
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
@@ -147,7 +132,6 @@ export function isSameOriginRequest(request: Request, env: Record<string, string
     try {
       allowed.add(new URL(configured).origin);
     } catch {
-      // A malformed setting adds nothing.
     }
   }
   return allowed.has(origin);

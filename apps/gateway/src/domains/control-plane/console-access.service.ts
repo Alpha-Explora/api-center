@@ -1,5 +1,3 @@
-// Loads a console actor's roles and enforces console-access.policy for one organization.
-
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { ForbiddenError, NotFoundError } from "@shared/errors";
@@ -43,8 +41,6 @@ export class ConsoleAccessService {
     });
     if (!membership || !memberCanSignIn(membership)) return NO_ACCESS;
 
-    // Link the verified identity on first sign-in, which also accepts a pending invite; afterwards
-    // it must match.
     if (!membership.subject) {
       await db.organizationMember.update({
         where: { organization_members_pkey: { organizationId, email: actor.email } },
@@ -72,13 +68,6 @@ export class ConsoleAccessService {
     return { organizationRole, projectRoles };
   }
 
-  /**
-   * Throws unless the actor may perform the action. A member with no access to the organization
-   * gets 404, so organization and project IDs cannot be probed. A target project must belong to the
-   * organization, for every caller including the platform: the role policy treats an organization
-   * owner or admin as admin of any project ID it is given, and tables without row-level security
-   * rely on this check.
-   */
   async require(
     actor: ConsoleActor,
     organizationId: string,
@@ -96,10 +85,6 @@ export class ConsoleAccessService {
     throw new ForbiddenError(`Your role does not allow ${action.replace(".", " ")}`);
   }
 
-  /**
-   * The actor's roles and, when a project is named, whether it is this organization's. Answers from
-   * the cache when it can, otherwise in one transaction.
-   */
   private async loadForTarget(actor: ConsoleActor, organizationId: string, projectId: string | undefined) {
     const cachedAccess = actor.kind === "member" ? this.cache.getAccess(organizationId, actor.email, actor.subject) : NO_ACCESS;
     const projectKnown = !projectId || this.cache.projectBelongsTo(projectId, organizationId);

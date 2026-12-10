@@ -1,6 +1,3 @@
-// The payments runtime's payout routes. Every route is scoped to the caller's signed project; another
-// project's payee, allocation or payout answers 404. The gateway exposes these under /api/v1/payments.
-
 import { payoutAvailability } from './availability';
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
@@ -39,13 +36,11 @@ export const destinationInput = z.discriminatedUnion('type', [
     accountNumber: z.string().regex(/^[0-9]{6,20}$/),
     accountName: z.string().trim().min(1).max(200),
   }).strict(),
-  // A wallet at APICenter's payment provider.
   z.object({
     type: z.literal('wallet'),
     accountNumber: z.string().regex(/^[0-9]{6,20}$/),
     accountName: z.string().trim().min(1).max(200),
   }).strict(),
-  /** @deprecated The same as `wallet`; accepted until 2027-03-01 (ADR-0010). */
   z.object({
     type: z.literal('provider_wallet'),
     accountNumber: z.string().regex(/^[0-9]{6,20}$/),
@@ -211,7 +206,6 @@ export function registerPayoutRoutes(app: Express, deps: PayoutDeps, helpers: Ro
       wallets,
       counts: await deps.store.payoutCounts(context.environment, context.projectId),
       needsReview: (await deps.store.listPayouts(context.environment, context.projectId, { status: 'needs_review', limit: 100 })).records,
-      // No payout is scheduled while sending payouts is not available.
       nextScheduledAt: policy.schedule && availability.transfers.available ? nextScheduledSlot(policy.schedule, now).toISOString() : null,
       availability,
     });
@@ -300,10 +294,6 @@ export function registerPayoutRoutes(app: Express, deps: PayoutDeps, helpers: Ro
   }));
 }
 
-/**
- * PayMongo's transfer callback, forwarded by the gateway. Its body is never trusted: the token only
- * names the payout to look up at PayMongo. Unknown tokens are acknowledged so PayMongo stops retrying.
- */
 export function registerPayoutCallbackRoute(app: Express, deps: PayoutDeps, helpers: Pick<RouteHelpers, 'handleError'>): void {
   app.post('/payouts/callbacks/:token', async (req: Request, res: Response) => {
     try {
@@ -319,7 +309,6 @@ export function registerPayoutCallbackRoute(app: Express, deps: PayoutDeps, help
   });
 }
 
-/** A release can make a pool due under an immediate or threshold policy; pay it after answering. */
 function payOnRelease(deps: PayoutDeps, environment: Environment, projectId: string, payeeId: string): void {
   setImmediate(() => {
     void (async () => {

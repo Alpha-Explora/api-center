@@ -1,7 +1,3 @@
-// Current-window usage of every request budget that can apply in one project environment: the
-// plan's (or test default's) daily budget and each quota policy. Counts come from
-// cp_quota_counters, keyed exactly as QuotaService.reserve writes them (quota-budgets.ts).
-
 import { composeBudgets, DAY_SECONDS, policyBudgetKey, windowStart, type Budget, type PolicyRow } from "../quota-budgets";
 import { PLAN_DEFINITIONS } from "../plan-definitions";
 import type { EnvironmentKind } from "../control-plane.types";
@@ -11,16 +7,13 @@ export interface MeterPolicy extends PolicyRow {
 }
 
 export interface QuotaMeter {
-  /** cp_quota_counters.budget_key. */
   budgetKey: string;
   source: Budget["source"];
   policyId: string | null;
   capability: string | null;
   mode: "observe" | "enforce";
   windowSeconds: number;
-  /** null when the plan is unlimited. */
   limit: number | null;
-  /** Requests counted in the current window; null when nothing counts toward it (a disabled policy). */
   used: number | null;
   windowStart: string;
   windowEnd: string;
@@ -29,7 +22,6 @@ export interface QuotaMeter {
 export interface QuotaMeters {
   generatedAt: string;
   planKey: string | null;
-  /** Why no base budget applies, when none does. */
   baseBudget: "plan" | "test-default" | "unlimited" | "live-plan-required" | "plan-not-available";
   meters: QuotaMeter[];
 }
@@ -69,7 +61,6 @@ function policyBudget(policy: MeterPolicy): Budget {
   };
 }
 
-/** Shared ceilings count once for every covered project, so their meters are organization-wide. */
 export function sharedCeilingMeters(policies: MeterPolicy[], counters: Counter[], now: Date) {
   return { generatedAt: now.toISOString(), meters: policies.map((policy) => meterFor(policyBudget(policy), policy, counters, now)) };
 }

@@ -1,9 +1,3 @@
-// Verifies the management console's own sign-in session (X-APICenter-User-Session): an Ed25519-signed
-// token the console issues after checking a Google ID token and the account's access. The console holds
-// the private key (MANAGEMENT_SESSION_SIGNING_KEY); the gateway holds the public keys
-// (MANAGEMENT_SESSION_PUBLIC_KEYS, a JSON array of public JWKs with kids). The format is the console's
-// (apps/management/src/lib/server/console-session.ts); tests/unit verifies one with the other.
-
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { ServiceUnavailableError, UnauthorizedError } from "@shared/errors";
 import type { VerifiedConsoleUser } from "./console-actor.guard";
@@ -11,13 +5,11 @@ import type { VerifiedConsoleUser } from "./console-actor.guard";
 const TYPE = "apicenter-console-session+jwt";
 const ISSUER = "apicenter-console";
 const AUDIENCE = "apicenter-gateway";
-/** The console issues 12-hour sessions; anything longer was not issued by it. */
 const MAX_LIFETIME_SECONDS = 12 * 60 * 60;
 const CLOCK_SKEW_SECONDS = 30;
 
 export type ConsoleSessionKeys = Map<string, KeyObject>;
 
-/** Public keys from MANAGEMENT_SESSION_PUBLIC_KEYS; empty when it is not set. Private key material is refused. */
 export function loadConsoleSessionKeys(raw: string | undefined): ConsoleSessionKeys {
   const keys: ConsoleSessionKeys = new Map();
   if (!raw?.trim()) return keys;
@@ -40,7 +32,6 @@ export function loadConsoleSessionKeys(raw: string | undefined): ConsoleSessionK
   return keys;
 }
 
-/** The person a console session names. Throws 401 for anything the console did not issue or that has expired. */
 export function verifyConsoleSession(token: string, keys: ConsoleSessionKeys, now = Date.now()): VerifiedConsoleUser {
   if (keys.size === 0) throw new ServiceUnavailableError("Console sessions are not configured (MANAGEMENT_SESSION_PUBLIC_KEYS)");
   const invalid = () => new UnauthorizedError("The console session is invalid or expired");

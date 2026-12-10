@@ -1,9 +1,3 @@
-// Read models for the console: the request log, usage over time, quota meters and the audit log.
-//
-// The request log and audit events live in other contexts (runtime operations, audit) and have no
-// row-level security, so every read is bounded by an explicit project or organization filter, and a
-// project is confirmed to belong to the organization (through the tenant-scoped cp_projects) first.
-
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { NotFoundError, ValidationError } from "@shared/errors";
@@ -93,7 +87,6 @@ export class ObservabilityService {
     });
   }
 
-  /** Current-window usage of every shared ceiling in the organization. */
   async sharedCeilingMeters(organizationId: string, now = new Date()) {
     return withTenant(this.prisma, { organizationId }, async (db) => {
       const policies = (await db.cpQuotaPolicy.findMany({ where: { organizationId, scope: "shared", status: { not: "deleted" } } })) as MeterPolicy[];
@@ -107,7 +100,6 @@ export class ObservabilityService {
     });
   }
 
-  /** Audit events for one organization, or every organization when `organizationId` is undefined (platform callers). */
   async auditLog(organizationId: string | undefined, scope: AuditScope, query: AuditLogQuery) {
     requireControlPlaneDatabase();
     if (query.from && query.to && Date.parse(query.from) >= Date.parse(query.to)) throw new ValidationError("from must be before to");
@@ -144,10 +136,6 @@ async function requireProject(db: TenantDb, organizationId: string, projectId: s
   }
 }
 
-/**
- * Audit events are written by AuditEventsService with a JS Date (millisecond precision), so a Date
- * comparison through Prisma is exact for them, unlike request diagnostics' database-set created_at.
- */
 function auditCursor(cursor: Cursor): { at: Date; id: string } {
   return { at: new Date(cursor.at), id: cursor.id };
 }

@@ -7,7 +7,7 @@ import { MemoryPayoutStore, type PayoutContext } from '../../../../../apps/payme
 import { registerPayoutRoutes } from '../../../../../apps/payments/src/features/payouts/payouts.routes';
 
 describe('runtime payout admin routes', () => {
-  const now = new Date('2026-11-24T00:00:00Z'); // Monday 08:00 Manila
+  const now = new Date('2026-11-24T00:00:00Z');
   const context: PayoutContext = { organizationId: 'org-1', projectId: 'project-1', consumerServiceId: 'console', environment: 'test' };
   let wallet: MerchantAccount;
   let store: MemoryPayoutStore;

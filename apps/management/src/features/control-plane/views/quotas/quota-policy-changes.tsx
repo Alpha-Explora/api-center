@@ -34,7 +34,6 @@ import type {
 } from "../../model/quotas";
 import { QuotaPolicyFields } from "./quota-parts";
 
-/** A policy row's actions: edit, enable or disable, delete. */
 export function QuotaPolicyMenu({
   policy,
   onEdit,
@@ -72,7 +71,6 @@ export function QuotaPolicyMenu({
   );
 }
 
-/** Changes a policy's limit, window, mode or capability in place; requests already counted this window still count. */
 export function EditQuotaPolicySheet({
   organizationId,
   policy,
@@ -186,7 +184,6 @@ function EditForm({
   );
 }
 
-/** Deleting stops the limit at once and removes it from every list; the audit log keeps its history. */
 export function DeleteQuotaPolicyDialog({
   organizationId,
   policy,

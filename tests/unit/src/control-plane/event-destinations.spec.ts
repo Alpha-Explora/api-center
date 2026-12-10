@@ -109,7 +109,6 @@ describe("event destinations", () => {
 describe("webhook destinations", () => {
   const DELIVERY_URL = "https://apicenter-webhooks-live-xyz-as.a.run.app";
   const PUSH_ACCOUNT = "apicenter-webhook-push@apicenter.iam.gserviceaccount.com";
-  // A public address, so the URL check does not depend on DNS in tests.
   const URL = "https://8.8.8.8/apicenter/events";
 
   beforeEach(() => {
@@ -136,7 +135,6 @@ describe("webhook destinations", () => {
         deliveryServiceAccountEmail: PUSH_ACCOUNT,
       }),
     );
-    // The secret is never persisted with the destination row.
     expect(JSON.stringify(prisma.cpEventDestination.rows)).not.toContain(created.signingSecret);
   });
 

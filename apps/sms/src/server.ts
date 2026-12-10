@@ -37,12 +37,10 @@ const sendWindowMs = Number(process.env.SMS_SEND_LIMIT_WINDOW_MS || 60_000);
 const idempotencyTtlMs = Number(process.env.SMS_IDEMPOTENCY_TTL_MS || 7 * 24 * 60 * 60 * 1000);
 const nodeEnv = process.env.NODE_ENV || 'development';
 
-/** Audience the gateway signs control-plane application contexts for. */
 const RUNTIME_AUDIENCE = 'apicenter-runtime:sms';
 const DELIVERY_STATUSES = ['accepted', 'scheduled', 'queued', 'sending', 'sent', 'delivered', 'undelivered', 'failed', 'read', 'canceled'] as const;
 
 export interface SmsAppDependencies {
-  /** The process's one Postgres pool; opened from DATABASE_URL when omitted. */
   pool?: Pool;
   store?: SmsRepositoryInterface;
   sender?: SmsSender;
@@ -50,7 +48,6 @@ export interface SmsAppDependencies {
   rateLimitStore?: RateLimitStore;
 }
 
-/** Builds the SMS runtime. Every store shares one Postgres pool. */
 export function createSmsApp(deps: SmsAppDependencies = {}) {
   const pool = deps.pool ?? (process.env.DATABASE_URL
     ? createPostgresPool({ connectionString: process.env.DATABASE_URL, name: 'sms' })
@@ -126,13 +123,11 @@ export function createSmsApp(deps: SmsAppDependencies = {}) {
         if (error instanceof SmsDeliveryPolicyError) {
           return { performed: false, response: createFailureResponse(error.statusCode, error.code, error.message) };
         }
-        // The provider's own answer stays in the log; callers get APICenter's message (ADR-0010).
         logMessagingProviderError('apicenter_sms_provider_error', error);
         if (!(error instanceof MessagingProviderError)) {
           return { performed: 'unknown', response: createFailureResponse(503, 'SMS_DELIVERY_OUTCOME_UNKNOWN', 'SMS delivery outcome could not be confirmed') };
         }
         const response = createFailureResponse(error.statusCode, 'PROVIDER_ERROR', error.message);
-        // A refused send reached no one, so the same key may try again.
         return { performed: messagingOutcome(error) === 'not_sent' ? false : 'unknown', response };
       },
     });
@@ -148,12 +143,9 @@ export function createSmsApp(deps: SmsAppDependencies = {}) {
   app.put('/admin/projects/:projectId/sms-sender/:environment', smsSenderAdminHandler);
   app.delete('/admin/projects/:projectId/sms-sender/:environment', smsSenderAdminHandler);
 
-  // Verified provider delivery events, forwarded by the gateway with the internal delivery token.
-  // /webhooks/twilio is the route before ADR-0010; the gateway now posts to /delivery-events.
   app.post(['/delivery-events', '/webhooks/twilio'], createDeliveryEventsHandler({
     expectedToken: process.env[DELIVERY_EVENTS_TOKEN_ENV],
     statuses: DELIVERY_STATUSES,
-    // Before ADR-0010 the gateway posted Twilio events without naming the provider.
     defaultProvider: 'twilio',
     apply: (event) => smsStore.applyDeliveryEvent(event),
     label: 'SMS',

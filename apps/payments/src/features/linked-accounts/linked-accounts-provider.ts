@@ -75,12 +75,6 @@ export class FakeLinkedAccountsProvider implements LinkedAccountsProvider {
   async requestPaymentMethods() { return { kind: 'ok' as const, value: undefined }; }
 }
 
-/**
- * Payee wallet onboarding in the deployed test environment, where the provider's test mode has no consumer identity
- * check. The identity check passes as soon as a verification link is issued, and activation attaches a simulated
- * wallet. It queues the events the provider would have sent; the route applies them once the onboarding lock is
- * released. It keeps no state that an instance restart would lose, apart from the payee's name for the wallet.
- */
 export class SimulatedConsumerProvider extends FakeLinkedAccountsProvider {
   private readonly names = new Map<string, string>();
   private queue: AccountEvent[] = [];
@@ -110,7 +104,6 @@ export class SimulatedConsumerProvider extends FakeLinkedAccountsProvider {
     return { kind: 'ok' as const, value: undefined };
   }
 
-  /** The events queued since the last call. */
   takeEvents(): AccountEvent[] {
     const events = this.queue;
     this.queue = [];

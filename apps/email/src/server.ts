@@ -32,7 +32,6 @@ import { createProjectSenderAdminHandler } from './shared/project-sender-admin';
 import { createPlatformMessageAdminHandler } from './shared/platform-message-admin';
 
 const port = Number(process.env.PORT || 4012);
-/** Audience the gateway signs control-plane application contexts for. */
 const RUNTIME_AUDIENCE = 'apicenter-runtime:email';
 const nodeEnv = process.env.NODE_ENV || 'development';
 const sendLimit = Number(process.env.EMAIL_SEND_LIMIT_PER_RECIPIENT || 20);
@@ -40,14 +39,12 @@ const sendWindowMs = Number(process.env.EMAIL_SEND_LIMIT_WINDOW_MS || 60_000);
 const idempotencyTtlMs = Number(process.env.EMAIL_IDEMPOTENCY_TTL_MS || 7 * 24 * 60 * 60 * 1000);
 const DELIVERY_STATUSES = ['sent', 'delivered', 'delivery_delayed', 'bounced', 'complained', 'failed', 'suppressed', 'opened', 'clicked'] as const;
 
-/** Email responses still carry `provider`, which is deprecated (ADR-0010). */
 function announceDeprecatedProvider(res: Response) {
   res.setHeader('Deprecation', 'true');
   res.setHeader('Sunset', 'Mon, 01 Mar 2027 00:00:00 GMT');
 }
 
 export interface EmailAppDependencies {
-  /** The process's one Postgres pool; opened from DATABASE_URL when omitted. */
   pool?: Pool;
   store?: EmailRepositoryInterface;
   sender?: EmailSender;
@@ -55,7 +52,6 @@ export interface EmailAppDependencies {
   rateLimitStore?: RateLimitStore;
 }
 
-/** Builds the email runtime. Every store shares one Postgres pool. */
 export function createEmailApp(deps: EmailAppDependencies = {}) {
   const pool = deps.pool ?? (process.env.DATABASE_URL
     ? createPostgresPool({ connectionString: process.env.DATABASE_URL, name: 'email' })
@@ -156,11 +152,9 @@ export function createEmailApp(deps: EmailAppDependencies = {}) {
         if (error instanceof DailyLimitReachedError) {
           return { performed: false, response: createFailureResponse(429, error.code, error.message) };
         }
-        // The provider's own answer stays in the log; callers get APICenter's message (ADR-0010).
         logMessagingProviderError('apicenter_email_provider_error', error);
         const response = createFailureResponse(502, 'PROVIDER_ERROR',
           error instanceof MessagingProviderError ? error.message : 'The email could not be sent');
-        // A refused send reached no one, so the same key may try again; anything else may have been delivered.
         return { performed: messagingOutcome(error) === 'not_sent' ? false : 'unknown', response };
       },
     });
@@ -172,12 +166,9 @@ export function createEmailApp(deps: EmailAppDependencies = {}) {
   app.put('/admin/projects/:projectId/email-sender/:environment', projectSenderAdminHandler);
   app.post('/admin/platform-messages', platformMessageAdminHandler);
 
-  // Verified provider delivery events, forwarded by the gateway with the internal delivery token.
-  // /webhooks/resend is the route before ADR-0010; the gateway now posts to /delivery-events.
   app.post(['/delivery-events', '/webhooks/resend'], createDeliveryEventsHandler({
     expectedToken: process.env[DELIVERY_EVENTS_TOKEN_ENV],
     statuses: DELIVERY_STATUSES,
-    // Before ADR-0010 the gateway posted Resend events without naming the provider.
     defaultProvider: 'resend',
     apply: (event) => emailStore.applyDeliveryEvent(event),
     label: 'Email',

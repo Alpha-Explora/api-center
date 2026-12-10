@@ -120,7 +120,6 @@ function withFallbackSourceMetadata(
     });
   }
 
-  // A non-JSON body is usually a load balancer's HTML page; keep it out of what people read.
   const reason =
     parsed && typeof parsed.error === "string"
       ? parsed.error
@@ -153,7 +152,6 @@ function hasSourceMetadata(parsed: Record<string, unknown>) {
   return Array.isArray(sourceMetadata) && sourceMetadata.length > 0;
 }
 
-/** A gateway call that failed: `status` is the gateway's, or 504 when it did not answer in time. */
 export class ApiCenterAdminError extends Error {
   constructor(
     message: string,

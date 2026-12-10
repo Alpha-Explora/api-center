@@ -1,6 +1,3 @@
-// Migration 20261124001700 replaces provider-derived payment IDs with APICenter IDs. This spec builds a fresh
-// database up to the migration before it, seeds old-format data, applies the migration, checks every stored
-// copy, then runs the payments runtime against the result.
 import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -72,7 +69,6 @@ testDatabase('APICenter-owned payment IDs', () => {
       VALUES ('stored', 'f', '{"status":201,"body":"{\\"checkoutId\\":\\"chk_OldCheckout1\\"}"}', now() + interval '1 day'),
              ('unresolved', 'f', NULL, NULL)`);
     await pool.query(readFileSync(join(migrations, MIGRATION), 'utf8'));
-    // The runtime under test is the current one, so bring the schema up to date after the migration.
     for (const file of readdirSync(migrations).filter((name) => name.endsWith('.sql') && name > MIGRATION).sort()) {
       await pool.query(readFileSync(join(migrations, file), 'utf8'));
     }

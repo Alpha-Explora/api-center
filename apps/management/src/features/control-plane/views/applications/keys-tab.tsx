@@ -25,7 +25,6 @@ import { RelativeTime } from "@/components/patterns/relative-time";
 
 const EXPIRY_OPTIONS = [30, 90, 180, 365];
 
-/** Shows a newly issued key exactly once. Only a verifier is stored; it cannot be shown again. */
 export function SecretOnce({ credential, onClose }: { credential: IssuedCredential | null; onClose: () => void }) {
   return (
     <SecretDialog

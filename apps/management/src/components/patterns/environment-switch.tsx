@@ -15,7 +15,6 @@ const OPTIONS = (["test", "live"] as const).map((kind) => ({
   className: kind === "live" ? "data-checked:text-live" : undefined,
 }));
 
-/** Test and live are separate; live is marked red wherever it is selected. */
 export function EnvironmentSwitch({
   value,
   onChange,
@@ -23,7 +22,6 @@ export function EnvironmentSwitch({
 }: {
   value: EnvironmentKind;
   onChange: (value: EnvironmentKind) => void;
-  /** The track's background, which differs between the sidebar and page content. */
   className?: string;
 }) {
   return (

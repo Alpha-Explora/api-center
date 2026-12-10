@@ -12,7 +12,6 @@ import { EmailRecipients, MAX_EMAIL_RECIPIENTS } from '../../../../apps/email/sr
 import { MemoryEmailStore } from '../../../../apps/email/src/shared/email-store';
 import { DailyLimitReachedError } from '../../../../apps/email/src/shared/email-policy-errors';
 
-// The runtime caches its context keys on first read, so they are set before any request.
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const kid = 'ctx-hardening-test';
 process.env.APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS = JSON.stringify([{ ...publicKey.export({ format: 'jwk' }), kid }]);

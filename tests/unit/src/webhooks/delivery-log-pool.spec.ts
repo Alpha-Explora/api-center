@@ -3,7 +3,6 @@ import { createDeliveryLogPool } from "../../../../apps/webhooks/src/delivery-lo
 const URL = "postgres://webhooks:secret-password@db.example.test:5432/postgres";
 const KEYS = ["NODE_ENV", "DATABASE_SSL_CA", "DATABASE_SSL_REJECT_UNAUTHORIZED"] as const;
 
-// The delivery-history pool used { rejectUnauthorized: false } in production and swallowed pool errors.
 describe("webhook delivery-history pool", () => {
   const saved: Record<string, string | undefined> = {};
   beforeEach(() => { for (const key of KEYS) { saved[key] = process.env[key]; delete process.env[key]; } });

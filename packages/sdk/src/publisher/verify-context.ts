@@ -94,7 +94,7 @@ function loadKeys(input: ContextVerifierOptions['publicKeys']): Map<string, Prom
     if ('d' in entry) throw new TypeError('publicKeys must not contain private key material');
     const jwk = { kty: 'OKP', crv: 'Ed25519', x: entry.x };
     const imported = globalThis.crypto.subtle.importKey('jwk', jwk, 'Ed25519', false, ['verify']);
-    imported.catch(() => undefined); // Surfaced when a context signed with this key is verified.
+    imported.catch(() => undefined);
     keys.set(entry.kid, imported);
   }
   return keys;

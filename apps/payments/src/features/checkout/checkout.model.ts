@@ -18,7 +18,6 @@ export type PaidCheckoutPayment = {
   paymentIntentId?: string;
 };
 
-/** Extracts only the provider facts needed to register a refundable paid payment owner. */
 export function paidCheckoutPayment(attributes: Unchecked): PaidCheckoutPayment | undefined {
   const payments = [
     ...(Array.isArray(attributes.payments) ? attributes.payments : []),
@@ -36,7 +35,6 @@ export function paidCheckoutPayment(attributes: Unchecked): PaidCheckoutPayment 
     ...(typeof paymentIntentId === 'string' && paymentIntentId.startsWith('pi_') ? { paymentIntentId } : {}) };
 }
 
-/** Payment success takes precedence over the checkout session's lifecycle status. */
 export function checkoutPaymentStatus(attributes: Unchecked): 'paid' | 'pending' | 'expired' {
   const payments = [
     ...(Array.isArray(attributes.payments) ? attributes.payments : []),

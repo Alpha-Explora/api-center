@@ -8,7 +8,7 @@ import {
   type PoolSummary,
 } from '../../../../../apps/payments/src/features/payouts/payout-policy';
 
-const now = new Date('2026-11-27T12:05:00Z'); // Friday 20:05 Manila
+const now = new Date('2026-11-27T12:05:00Z');
 const pool = (overrides: Partial<PoolSummary> = {}): PoolSummary => ({
   available: 72_500, destinationHoldUntil: null, hasDestination: true, lastScheduledPayoutAt: null, ...overrides,
 });

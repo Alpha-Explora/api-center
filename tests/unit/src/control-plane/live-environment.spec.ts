@@ -78,7 +78,6 @@ describe("live environments", () => {
     await admin.grant(scope, app.id, { capability: "email", action: "email:send" }, actor);
     const readiness = await live.readiness(ORG, project.id);
     expect(readiness.ready).toBe(true);
-    // Each check reads as a sentence: plan by name, counts with the right plural.
     expect(readiness.checks.map((check) => check.detail)).toEqual([
       "Standard plan",
       "1 capability enabled in live",
@@ -144,7 +143,6 @@ describe("live environments", () => {
 });
 
 describe("live activation requests", () => {
-  /** The real approval service over an in-memory approval_requests table. */
   function realApprovals() {
     const rows: Array<Record<string, unknown>> = [];
     const delegate = {
@@ -164,7 +162,6 @@ describe("live activation requests", () => {
         return { count: row ? 1 : 0 };
       },
     };
-    // The approval_requests table lives in the same database, so a tenant transaction reaches it too.
     Object.assign(prisma, { approvalRequest: delegate });
     const { ApprovalRequestService: Service } = jest.requireActual(
       "../../../../apps/gateway/src/domains/governance/approvals/approval-request.service",
@@ -247,7 +244,6 @@ describe("environment suspension by APICenter operators", () => {
       suspendedByPlatform: false,
     });
 
-    // A project's own suspension stays the project's to undo.
     await live.setStatus(ORG, project.id, "test", "suspended", "admin@example.test");
     await expect(live.setStatus(ORG, project.id, "test", "active", "admin@example.test")).resolves.toMatchObject({ status: "active" });
   });

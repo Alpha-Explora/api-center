@@ -254,7 +254,6 @@ describe("PaymentWebhookController", () => {
     const window = PAYMONGO_SIGNATURE_TOLERANCE_SECONDS;
     expect(() => assertFreshSignatureTimestamp(`t=${seconds + window - 10},te=x`, now)).not.toThrow();
     expect(() => assertFreshSignatureTimestamp(`t=${seconds - window + 10},te=x`, now)).not.toThrow();
-    // A PayMongo retry signed hours earlier still goes through.
     expect(() => assertFreshSignatureTimestamp(`t=${seconds - 4 * 3600},te=x`, now)).not.toThrow();
     expect(() => assertFreshSignatureTimestamp(`t=${seconds + window + 1},te=x`, now)).toThrow(UnauthorizedError);
     expect(() => assertFreshSignatureTimestamp(`t=${seconds - window - 1},te=x`, now)).toThrow(UnauthorizedError);

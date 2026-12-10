@@ -93,7 +93,6 @@ describe("webhook test events", () => {
     clock += 4_000;
     await expect(deliveries.sendTestEvent(scope, webhook.id, actor)).rejects.toMatchObject({ status: 429, code: "TEST_EVENT_COOLDOWN" });
     expect(published).toHaveLength(1);
-    // Another destination is not held up.
     const other = await setup("other");
     await deliveries.sendTestEvent(other.scope, other.webhook.id, actor);
     clock += 6_000;

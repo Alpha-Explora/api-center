@@ -20,8 +20,6 @@ export async function generateMetadata({ params }: { params: Promise<{ operation
   };
 }
 
-// ─── Method badge ─────────────────────────────────────────────
-// The shared badge from the sidebar, a size up for the page header.
 function MethodBadge({ method }: { method: string }) {
   return (
     <span className="inline-flex scale-125 origin-left">
@@ -30,13 +28,11 @@ function MethodBadge({ method }: { method: string }) {
   );
 }
 
-// ─── Parameter Tag pill ─────────────────────────────────────────
 function Tag({ children, variant = "type" }: { children: React.ReactNode; variant?: "type" | "required" | "optional" }) {
   const cls = variant === "required" ? "fd-tag fd-tag-required" : variant === "optional" ? "fd-tag fd-tag-optional" : "fd-tag fd-tag-type";
   return <span className={cls}>{children}</span>;
 }
 
-// ─── Property row ─────────────────────────────────────────────
 function PropRow({ prop }: { prop: PropertyField }) {
   return (
     <div className="fd-prop-row">
@@ -50,7 +46,6 @@ function PropRow({ prop }: { prop: PropertyField }) {
   );
 }
 
-// ─── Main page ────────────────────────────────────────────────
 export default async function EndpointPage({ params }: { params: Promise<{ operationId: string }> }) {
   const { operationId } = await params;
   const op = getDetailedOperations().find((o) => o.operationId === operationId);
@@ -93,7 +88,6 @@ export default async function EndpointPage({ params }: { params: Promise<{ opera
       }}
       footer={{ enabled: false }}
     >
-      {/* Title row */}
       <div className="fd-ep-header">
         <DocsTitle>{op.summary}</DocsTitle>
         <div className="fd-ep-url-row">
@@ -105,7 +99,6 @@ export default async function EndpointPage({ params }: { params: Promise<{ opera
 
       <div className="xl:hidden"><CodePanel operation={op} /></div>
       <DocsBody>
-        {/* Authentication */}
         <section className="fd-section">
           <h2 className="fd-section-title">Authentication</h2>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
@@ -115,7 +108,6 @@ export default async function EndpointPage({ params }: { params: Promise<{ opera
           <p className="fd-param-desc">{op.authentication}</p>
         </section>
 
-        {/* Path params */}
         {op.pathParameters.length > 0 && (
           <section className="fd-section">
             <h2 className="fd-section-title">Path parameters</h2>
@@ -132,7 +124,6 @@ export default async function EndpointPage({ params }: { params: Promise<{ opera
           </section>
         )}
 
-        {/* Query params */}
         {op.queryParameters.length > 0 && (
           <section className="fd-section">
             <h2 className="fd-section-title">Query parameters</h2>
@@ -157,7 +148,6 @@ export default async function EndpointPage({ params }: { params: Promise<{ opera
           </section>
         )}
 
-        {/* Request body */}
         {op.requestProperties.length > 0 && (
           <section className="fd-section">
             <h2 className="fd-section-title">Request Body</h2>
@@ -176,7 +166,6 @@ export default async function EndpointPage({ params }: { params: Promise<{ opera
           </section>
         ))}
 
-        {/* Errors */}
         <section className="fd-section">
           <h2 className="fd-section-title">Errors</h2>
           <div className="fd-errors-table">
@@ -193,7 +182,6 @@ export default async function EndpointPage({ params }: { params: Promise<{ opera
   );
 }
 
-/** The request and response examples, in the column the table of contents uses on other pages: sticky, wider, desktop only. */
 function CodeColumn({ children }: { children: React.ReactNode }) {
   return (
     <div

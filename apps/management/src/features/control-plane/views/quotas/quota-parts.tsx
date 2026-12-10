@@ -15,7 +15,6 @@ export const QUOTA_RULES =
 export const QUOTA_LIMITATIONS =
   "Editing a policy changes it in place from the next request. Deleting one stops it for good; the audit log keeps every change.";
 
-/** The fields every quota policy has; the sheet around it adds what its scope needs. */
 export function QuotaPolicyFields({
   form,
   onChange,
@@ -110,7 +109,6 @@ function windowHint(value: string) {
   return "From 1 second to 2,678,400 (31 days).";
 }
 
-/** Quota policies as a table; `extra` adds a scope-specific column, `actions` the row's buttons. */
 export function QuotaPolicyTable({
   policies,
   extra,
@@ -119,7 +117,6 @@ export function QuotaPolicyTable({
 }: {
   policies: QuotaPolicy[];
   extra?: { label: string; render: (policy: QuotaPolicy) => ReactNode };
-  /** The policy's current-window usage. */
   usage?: (policy: QuotaPolicy) => ReactNode;
   actions?: (policy: QuotaPolicy) => ReactNode;
 }) {
@@ -166,7 +163,6 @@ export function QuotaPolicyTable({
   );
 }
 
-/** What changing a policy's status does, for its confirm dialog. */
 export function statusChangeCopy(policy: QuotaPolicy | null) {
   if (!policy) return { title: "", description: "", confirmLabel: "" };
   const limit = formatQuotaLimit(policy.maxRequests, policy.windowSeconds);

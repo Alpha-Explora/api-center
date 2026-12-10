@@ -53,7 +53,6 @@ export function PeoplePage() {
   const { organizationId, session } = useOrganization();
   const { access, error: accessError } = useAccess(organizationId);
   const members = usePagedMembers(organizationId);
-  // Mutations run only once the page has rendered for an organization (see the guards below).
   const scope = organizationId ?? "none";
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Member | null>(null);
@@ -224,7 +223,6 @@ export function PeoplePage() {
 
 const PROJECT_ROLE_LABEL: Record<string, string> = { admin: "Admin", developer: "Developer", viewer: "Viewer" };
 
-/** What a member can work on: every project for owners and admins, otherwise their own project roles. */
 export function MemberProjects({ member }: { member: Member }) {
   if (member.role === "owner" || member.role === "admin") return <span className="text-xs text-muted-foreground">Every project · Admin</span>;
   const projects = member.projects ?? [];
@@ -241,7 +239,6 @@ export function MemberProjects({ member }: { member: Member }) {
   );
 }
 
-/** Where a member stands: invited (with the days left), invite expired, suspended, or signed in. */
 export function MemberStatus({ member, now }: { member: Member; now: number }) {
   if (member.status === "invited") {
     const days = member.inviteExpiresAt ? Math.max(1, Math.ceil((Date.parse(member.inviteExpiresAt) - now) / 86_400_000)) : undefined;
@@ -271,9 +268,7 @@ function AddMemberSheet({
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<OrganizationRole>("developer");
-  // Project roles to give with the membership: project ID -> role.
   const [projectRoles, setProjectRoles] = useState<Record<string, ProjectRole>>({});
-  // A new member's invite outcome, shown in place of the form until the sheet closes.
   const [added, setAdded] = useState<MemberChange | null>(null);
   const normalized = email.trim().toLowerCase();
   const reset = () => {
@@ -285,7 +280,6 @@ function AddMemberSheet({
     if (!next) reset();
     onOpenChange(next);
   };
-  // Owners and admins already administer every project.
   const everyProject = role === "owner" || role === "admin";
   const projects = useProjectsQuery(organizationId, { enabled: open && !everyProject });
   const chosenProjects = everyProject

@@ -1,7 +1,3 @@
-// Platform operators administer organizations: list, create (with an optional first owner, who is
-// sent an invite), rename, and suspend or reactivate. An organization's owners may rename it (its name
-// only); members never reach the rest.
-
 import { Body, Controller, Get, Optional, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ForbiddenError } from "@shared/errors";
@@ -33,7 +29,6 @@ export class OrganizationAdminController {
     @Optional() private readonly access?: ConsoleAccessService,
   ) {}
 
-  /** A page of organizations by name; `meta.nextCursor` continues it (see list-page). */
   @Get("organizations")
   async list(@Req() req: ConsoleRequest, @Query() query: unknown = {}) {
     requirePlatform(actorOf(req));
@@ -57,10 +52,6 @@ export class OrganizationAdminController {
     return { success: true, data: { ...organization, owner } };
   }
 
-  /**
-   * Renames an organization. Platform operators may change its name and slug; its owners, its name only,
-   * since the slug is part of identifiers people have already copied.
-   */
   @Put("organizations/:organizationId")
   async rename(@Param("organizationId") organizationId: string, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const actor = actorOf(req);

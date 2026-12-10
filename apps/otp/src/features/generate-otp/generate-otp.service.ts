@@ -50,8 +50,6 @@ export class GenerateOtpService {
       maxAttempts: policy.maxAttempts,
     }, owner);
 
-    // Suppressed: a test OTP for an unregistered recipient. The code is returned instead of sent,
-    // so test automation can still verify it.
     try {
       if (!mock && targetVo.getChannel() === 'sms') {
         await this.senders.sms.send({ to: targetVo.getTarget(), message });

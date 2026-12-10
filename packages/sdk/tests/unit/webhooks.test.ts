@@ -28,7 +28,6 @@ const paid = {
   data: { status: 'paid', checkoutId: 'chk_1', paymentId: 'pay_1', amount: 39900, currency: 'PHP' },
 };
 
-/** Signs like APICenter's delivery service, independently of the SDK's verifier. */
 function delivery(body: string, secrets: string[], timestamp = NOW / 1000, id = 'evt_1') {
   const signature = secrets
     .map((value) => `v1,${createHmac('sha256', Buffer.from(value.slice(6), 'base64')).update(`${id}.${timestamp}.${body}`).digest('base64')}`)

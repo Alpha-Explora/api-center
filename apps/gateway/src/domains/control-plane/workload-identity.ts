@@ -1,7 +1,3 @@
-// Workload identity: a Google-signed OIDC ID token (for example a Cloud Run service account's)
-// authenticates as the application its exact (issuer, subject, audience) is bound to, so the
-// workload needs no stored key. Only Google is a trusted issuer in this release.
-
 import { Injectable, Optional } from "@nestjs/common";
 import { OAuth2Client } from "google-auth-library";
 import { UnauthorizedError } from "@shared/errors";
@@ -9,7 +5,6 @@ import { UnauthorizedError } from "@shared/errors";
 export const GOOGLE_ISSUER = "https://accounts.google.com";
 const GOOGLE_ISSUERS = new Set([GOOGLE_ISSUER, "accounts.google.com"]);
 
-/** Audiences the gateway accepts for workload tokens, from CONTROL_PLANE_WORKLOAD_AUDIENCES. */
 export function workloadAudiences(env: NodeJS.ProcessEnv = process.env): string[] {
   return (env.CONTROL_PLANE_WORKLOAD_AUDIENCES ?? "")
     .split(",")
@@ -17,10 +12,6 @@ export function workloadAudiences(env: NodeJS.ProcessEnv = process.env): string[
     .filter(Boolean);
 }
 
-/**
- * Routing hint only: whether a bearer looks like a Google-issued workload token. It reads the
- * unverified issuer to choose the path; WorkloadTokenVerifier does the actual verification.
- */
 export function isWorkloadIdentityToken(bearer: string | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
   if (!bearer || workloadAudiences(env).length === 0) return false;
   const parts = bearer.split(".");

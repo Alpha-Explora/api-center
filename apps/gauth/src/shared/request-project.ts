@@ -1,19 +1,12 @@
 import type { Request } from 'express';
 import { readRuntimeApplicationContext } from '@apicenter/runtime';
 
-/** Audience the gateway signs control-plane application contexts for. */
 export const GAUTH_RUNTIME_AUDIENCE = 'apicenter-runtime:gauth';
 
 export type RequestProject =
   | { ok: true; projectId: string | undefined; environment: string | undefined }
   | { ok: false; status: 403; code: 'CALLER_CONTEXT_REQUIRED'; message: string };
 
-/**
- * The project and environment a gauth request acts for, from the gateway's signed context. Production
- * requires that context: the gateway forwards no project headers, so a header could name any project.
- * Outside production, a request without a context may name them in X-APICenter-Project-Id and
- * X-APICenter-Environment for local development.
- */
 export function readRequestProject(req: Request, production = process.env.NODE_ENV === 'production'): RequestProject {
   let context;
   try {

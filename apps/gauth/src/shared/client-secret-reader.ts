@@ -12,10 +12,6 @@ export interface SecretVersionAccessor {
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
-/**
- * Reads a team's Google client secret from Secret Manager. Each value is cached in memory for up to five
- * minutes, so a rotated secret is picked up within that window without a redeploy.
- */
 export class SecretManagerClientSecretReader implements ClientSecretReader {
   private readonly cache = new Map<string, { value: string; expiresAt: number }>();
   private readonly cacheTtlMs: number;
@@ -48,7 +44,6 @@ export class SecretManagerClientSecretReader implements ClientSecretReader {
     return value;
   }
 
-  /** The real client is created on first use, so importing this module does not need Google credentials. */
   private client(): SecretVersionAccessor {
     if (this.injectedClient) {
       return this.injectedClient;

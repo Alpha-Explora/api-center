@@ -59,7 +59,6 @@ export async function claimPendingPaymentEvents(pool: Queryable, limit: number,
   return result.rows;
 }
 
-/** Claims one pending event by its outbox key, if it is ready and nobody else holds it. */
 export async function claimPaymentEvent(pool: Queryable, key: { environment: string; provider: string; providerEventId: string }):
   Promise<ClaimedEvent | undefined> {
   const result = await pool.query(
@@ -126,7 +125,6 @@ export async function markPaymentEventFailed(pool: Queryable, event: ClaimedEven
   if (result.rowCount !== 1) throw new Error('Payment event claim was lost before failure acknowledgement');
 }
 
-/** Publishes claimed events one by one, acknowledging each. */
 async function publishClaimed(pool: Queryable, events: ClaimedEvent[], publish: PublishFn, logger: Logger) {
   let published = 0;
   let failed = 0;
@@ -149,11 +147,6 @@ async function publishClaimed(pool: Queryable, events: ClaimedEvent[], publish: 
   return { published, failed };
 }
 
-/**
- * Claim and publish one bounded batch. A provided pool is reused and left open. `stats` reads the
- * queue counters for the metric log line; it scans the open part of the outbox, so only the scheduled
- * job asks for it.
- */
 export async function drainPaymentEventOutbox({ limit = DEFAULT_BATCH_SIZE, logger = console as Logger, pool: providedPool,
   publish = publishPaymentEvent, environment, stats = true }: {
   limit?: number;
@@ -193,10 +186,6 @@ export async function drainPaymentEventOutbox({ limit = DEFAULT_BATCH_SIZE, logg
   }
 }
 
-/**
- * Publishes the one event a request just queued, identified by its outbox key. It never claims other
- * rows and never reads queue statistics; anything it cannot publish stays for the scheduled job.
- */
 export async function publishPaymentEventByKey({ pool, key, publish = publishPaymentEvent, logger = console as Logger }: {
   pool: Pool;
   key: { environment: 'test' | 'live'; provider: string; providerEventId: string };

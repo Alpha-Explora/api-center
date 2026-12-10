@@ -48,7 +48,6 @@ const CLIENT_MODES: {
   },
 ];
 
-/** The environment's Google sign-in OAuth app: current settings from the runtime, and the form to change them. */
 export function GoogleSignInSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { project, kind } = useProjectEnvironment();
   const configuration = useGauthConfiguration({ enabled: open });
@@ -72,7 +71,6 @@ export function GoogleSignInSheet({ open, onOpenChange }: { open: boolean; onOpe
             <Skeleton className="h-40 w-full" />
           </div>
         ) : (
-          // Keyed by fetch time so the form restarts from the saved settings after each save.
           <GoogleSignInForm key={`${project.id}:${kind}`} current={configuration.data} onDone={() => onOpenChange(false)} />
         )}
       </SheetContent>

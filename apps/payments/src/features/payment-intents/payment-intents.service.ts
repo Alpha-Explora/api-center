@@ -15,10 +15,6 @@ function nextAction(attributes: Unchecked) {
     ...(typeof redirect.return_url === 'string' ? { returnUrl: redirect.return_url } : {}) };
 }
 
-/**
- * A failed attempt sends the provider's intent back to awaiting_payment_method with last_payment_error set.
- * APICenter reports that as failed with a neutral reason: the attempt the customer made did not go through.
- */
 function intentStatus(attributes: Unchecked): { status: string; lastPaymentError?: { code: DeclineReason; message: string;
   deprecatedProviderCode?: string } } {
   const error = attributes?.last_payment_error;
@@ -94,11 +90,6 @@ export class PaymentIntentsService {
     };
   }
 
-  /**
-   * Creates the intent, the wallet payment method and the attachment in one call, so the customer goes
-   * straight from the app to GCash or Maya. Each step has its own idempotency key; a retried request
-   * repeats each step once and returns the same redirect.
-   */
   async createWalletPaymentIntent(payload: Unchecked, idempotencyKey?: string, account?: PayMongoAccount) {
     const { amount, currency = 'PHP', description, referenceId, paymentMethod, returnUrl, billing } = payload || {};
     if (!Number.isSafeInteger(amount) || amount < 100) {

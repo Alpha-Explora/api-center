@@ -250,7 +250,6 @@ function DestinationRow({
 }) {
   const { project, kind } = useProjectEnvironment();
   const endpoint = destinationEndpoint(destination);
-  // Rotating and filtering both rewrite the webhook's delivery config, which a failed webhook may not have.
   const canEditConfig = destination.transport === "webhook" && destination.status !== "disabled" && destination.status !== "failed";
   const canDisable = destination.status !== "disabled";
   const events = destination.transport === "webhook" ? eventTypesSummary(destination.eventTypes ?? [], catalogue) : "All event types";

@@ -1,7 +1,3 @@
-// Signs the short-lived caller context the gateway forwards to capability runtimes for
-// control-plane applications. Runtimes verify it with packages/runtime verifyRuntimeContext.
-// Key: APICENTER_RUNTIME_CONTEXT_SIGNING_KEY, a single-line Ed25519 private JWK with a kid.
-
 import { Injectable, Optional } from "@nestjs/common";
 import { sign } from "node:crypto";
 import { ServiceUnavailableError } from "@shared/errors";
@@ -12,7 +8,6 @@ export const RUNTIME_CONTEXT_LIFETIME_SECONDS = 60;
 const CONTEXT_TYPE = "apicenter-context+jwt";
 const ISSUER = "apicenter-gateway";
 
-/** Capability runtimes verify `apicenter-runtime:<capability>`; API publishers `apicenter-api:<apiId>`. */
 export function runtimeAudience(target: string): string {
   return target.startsWith("api:") ? `apicenter-api:${target.slice(4)}` : `apicenter-runtime:${target}`;
 }
@@ -27,14 +22,11 @@ export class RuntimeContextSigner {
 
   sign(input: {
     identity: ApplicationIdentity;
-    /** Defaults to (organization, project). */
     resourceOwner?: ResourceOwner;
     capability: string;
     action: string;
     requestId: string;
-    /** "suppress": a test send to an unregistered recipient, which the runtime records but does not deliver. */
     delivery?: "suppress";
-    /** The project's display name, for messages a runtime writes on the project's behalf (OTP emails). */
     projectName?: string;
     now?: Date;
   }): string {

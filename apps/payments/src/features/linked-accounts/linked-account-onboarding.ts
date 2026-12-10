@@ -54,11 +54,6 @@ export class LinkedAccountOnboarding<Details = MerchantDetails> {
     return record ? this.view(record) : null;
   }
 
-  // PayMongo is never called while the project lock (a database transaction) is held: each step reads
-  // the record, calls the provider outside the lock, then takes the lock only to record the result if the
-  // record is still in the state the call was made for. Every provider write is keyed by the record, so a
-  // step two requests run at once is applied once at PayMongo.
-
   async start(context: LinkedAccountContext, details: Details) {
     await this.switches.assertEnabledFor(context.environment, context.projectId);
     const provider = this.requireProvider();
@@ -88,7 +83,6 @@ export class LinkedAccountOnboarding<Details = MerchantDetails> {
       const record = await this.store.open(context, query);
       if (record.status !== 'draft') return { id: record.id, action: 'continue' as const };
       if (record.createStartedAt) return { id: record.id, action: 'reconcile' as const };
-      // Commit the reference and dispatch claim before contacting PayMongo.
       await this.store.save({ ...record, createStartedAt: this.now() }, query);
       return { id: record.id, action: 'create' as const };
     });
@@ -121,7 +115,6 @@ export class LinkedAccountOnboarding<Details = MerchantDetails> {
     });
   }
 
-  /** A record a verification link may be issued for, or the error that says why not. */
   private reissuable(record: LinkedAccountRecord): LinkedAccountRecord & { providerAccountId: string } {
     if (record.status === 'manual_review') {
       throw new PayMongoError('Verification attempts are exhausted', 409, 'VERIFICATION_ATTEMPTS_EXHAUSTED');
@@ -151,7 +144,6 @@ export class LinkedAccountOnboarding<Details = MerchantDetails> {
     }
     return this.store.lock(context.environment, context.projectId, async (query) => {
       const record = await this.owned(context, id, query);
-      // Another request or a provider event moved the record on while PayMongo was called.
       if (record.providerAccountId !== accountId || nextAction(record, this.now()) !== action) return this.view(record);
       return this.view(await this.update(record, event, query));
     });

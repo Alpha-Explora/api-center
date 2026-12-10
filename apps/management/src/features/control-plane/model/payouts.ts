@@ -34,9 +34,6 @@ export type LinkedAccountAction =
   | { kind: "advance" | "close"; id: string }
   | { kind: "move"; id: string; target: "child" | "parent" };
 
-// Payouts as the payments runtime reports them through the gateway's console routes. Amounts are
-// whole centavos; payee account numbers arrive masked to their last four digits.
-
 const centavos = z.number().int();
 
 export const PAYOUT_STATUSES = ["draft", "submitting", "pending", "unknown", "paid", "failed", "needs_review"] as const;
@@ -92,7 +89,6 @@ export const featureAvailabilitySchema = z.object({ available: z.boolean(), reas
 export type FeatureAvailability = z.infer<typeof featureAvailabilitySchema>;
 
 const notYet = { available: false, reason: "not_enabled" };
-/** What the payouts area can do right now. A runtime that predates this reports nothing; assume the safe answer. */
 export const payoutAvailabilitySchema = z.object({
   transfers: featureAvailabilitySchema,
   linkedAccounts: featureAvailabilitySchema,
@@ -100,7 +96,6 @@ export const payoutAvailabilitySchema = z.object({
 });
 export type PayoutAvailability = z.infer<typeof payoutAvailabilitySchema>;
 
-/** What to tell a project about a feature that is not available yet. */
 export function availabilityMessage(feature: keyof PayoutAvailability, availability: FeatureAvailability): string | null {
   if (availability.available) return null;
   if (availability.reason === "paused") return "Paused by APICenter.";
@@ -124,7 +119,6 @@ export function availabilityMessage(feature: keyof PayoutAvailability, availabil
 
 export const payoutOverviewSchema = z.object({
   wallet: z.object({ configured: z.boolean(), available: centavos.nullable(), lowFloatAlert: centavos,
-    /** Test only: payouts are simulated and never reach the payment provider, which has no test payout wallet. */
     simulated: z.boolean().default(false) }),
   wallets: z.array(z.object({ accountId: z.string(), configured: z.boolean(), available: centavos.nullable(),
     lowFloatAlert: centavos, collectedCentavos: centavos })).default([]),
@@ -151,18 +145,15 @@ export const payoutPolicySchema = z.object({
 });
 export type PayoutPolicy = z.infer<typeof payoutPolicySchema>;
 
-/** Resolving payouts and the payout settings move the platform's money, so only platform operators change them. */
 export const PAYOUT_OPERATOR_REASON = "Only APICenter platform operators can resolve payouts or change payout settings.";
 
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** 72_500 -> "₱725.00". */
 export function formatCentavos(value: number): string {
   const sign = value < 0 ? "-" : "";
   return `${sign}₱${(Math.abs(value) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** Pesos typed into a form, as centavos; undefined when it is not a non-negative amount with at most two decimals. */
 export function parsePesos(value: string): number | undefined {
   const trimmed = value.trim().replace(/,/g, "");
   if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return undefined;
@@ -175,7 +166,6 @@ export function describeDestination(destination: Payee["destination"]): string {
   return `${where} •••• ${destination.accountNumberLast4}`;
 }
 
-/** "Friday 8:00 PM". */
 export function describeSchedule(schedule: PayoutPolicy["schedule"]): string {
   if (!schedule) return "No weekly payout";
   const hour = schedule.hour % 12 === 0 ? 12 : schedule.hour % 12;

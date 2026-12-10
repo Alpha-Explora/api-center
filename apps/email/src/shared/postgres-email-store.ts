@@ -10,12 +10,10 @@ const EMAIL_RECORD_COLUMNS = 'message_id, provider, status, recipients, recipien
 export class PostgresEmailStore implements EmailRepositoryInterface {
   private readonly pool: Pool;
 
-  /** Takes the runtime's pool, or opens one (with production TLS and an error listener) for a connection string. */
   constructor(connection: string | Pool | undefined = process.env.DATABASE_URL) {
     this.pool = typeof connection === 'object' ? connection : createPostgresPool({ connectionString: connection, name: 'email-records' });
   }
 
-  /** Records the creating caller. A later save may update only a message in the same project and environment. */
   async save(record: EmailRecord, owner: SharedServiceCaller): Promise<EmailRecord> {
     const result = await this.pool.query(
       `INSERT INTO shared_email.email_messages AS m
@@ -78,14 +76,12 @@ export class PostgresEmailStore implements EmailRepositoryInterface {
     try {
       providerMessageId = await send(reservation.fromAddress);
     } catch (error) {
-      // If this update also fails, the row stays 'pending' and keeps counting toward the limit.
       await this.markFailed(reservation.messageId, owner).catch(() => undefined);
       throw error;
     }
     return this.markQueued(reservation.messageId, providerMessageId, owner);
   }
 
-  /** Checks the sender and the UTC-day recipient limit, then inserts a 'pending' row, in one short transaction under the project lock. */
   private async reserve(owner: SharedServiceCaller, message: EmailSendReservation): Promise<{ messageId: string; fromAddress: string }> {
     const client = await this.pool.connect();
     try {
@@ -100,7 +96,6 @@ export class PostgresEmailStore implements EmailRepositoryInterface {
       const fromAddress: string = config.rows[0]?.from_address ?? message.defaultFrom;
       if (message.requestedFrom !== undefined && message.requestedFrom !== fromAddress) throw new SenderNotApprovedError();
       const dailyLimit = Number(config.rows[0]?.daily_limit ?? message.defaultDailyLimit);
-      // The limit counts recipients, so one message to many addresses uses as much as many messages.
       const usage = await client.query(
         `SELECT COALESCE(sum(recipient_count), 0)::int AS recipients
            FROM shared_email.email_messages
@@ -167,7 +162,6 @@ export class PostgresEmailStore implements EmailRepositoryInterface {
     }
   }
 
-  /** Swaps in the provider's message ID so delivery events can find the message. */
   private async markQueued(messageId: string, providerMessageId: string | undefined, owner: SharedServiceCaller): Promise<EmailRecord> {
     const result = await this.pool.query(
       `UPDATE shared_email.email_messages
@@ -204,7 +198,6 @@ export class PostgresEmailStore implements EmailRepositoryInterface {
   }
 }
 
-/** The email record columns mapEmailRecord reads, as pg returns them. */
 type EmailRecordRow = {
   message_id: string;
   provider: string;

@@ -1,10 +1,5 @@
 const DEFAULT_MAX_ENTRIES = 10_000;
 
-/**
- * A TTL cache in this process's memory with a least-recently-used cap. A read moves an entry to the
- * newest end; a write that would exceed `maxEntries` first drops expired entries, then the least
- * recently used ones, so caller-chosen keys cannot grow memory without bound.
- */
 function createMemoryCacheStore({ now = () => Date.now(), maxEntries = DEFAULT_MAX_ENTRIES } = {}) {
   const entries = new Map();
   const capacity = Math.max(1, Math.floor(Number(maxEntries) || DEFAULT_MAX_ENTRIES));

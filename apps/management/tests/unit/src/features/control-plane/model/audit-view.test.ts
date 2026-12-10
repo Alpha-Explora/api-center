@@ -43,7 +43,6 @@ describe("groupAuditEntries", () => {
     expect(days[0].rows.map((row) => [row.entry.action, row.repeats.length])).toEqual([
       ["control_plane.environment.suspended", 2],
       ["control_plane.member.set", 0],
-      // Not adjacent to the first run, so it stays its own row.
       ["control_plane.environment.suspended", 0],
     ]);
     expect(days[1].rows).toHaveLength(1);

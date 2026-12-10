@@ -213,7 +213,6 @@ function CreateProjectPolicySheet({ open, onOpenChange }: { open: boolean; onOpe
             const result = quotaFormToBody(form, kind);
             setErrors(result.ok ? {} : result.errors);
             if (!result.ok) return;
-            // An enforcing live policy can refuse live traffic on the next request.
             if (kind === "live" && result.body.mode !== "observe") setConfirming(result.body);
             else create.mutate(result.body);
           }}

@@ -4,7 +4,6 @@ import type { PrismaService } from "../../../../apps/gateway/src/database/prisma
 
 type IndicatorFn = () => Promise<Record<string, unknown>>;
 
-// Runs the indicators the way Terminus does and merges their results.
 const health = {
   check: jest.fn(async (indicators: IndicatorFn[]) => Object.assign({}, ...(await Promise.all(indicators.map((indicator) => indicator()))))),
 } as unknown as HealthCheckService;

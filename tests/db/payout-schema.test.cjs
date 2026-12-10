@@ -1,8 +1,3 @@
-// Verifies the payout ledger schema's guarantees: the parent merchant account is seeded, a payout can
-// never have two attempts that may still move money, reference numbers are unique, a payout pays a
-// positive amount, and the payments runtime cannot delete ledger rows.
-//
-//   DATABASE_URL=postgres://... node --test tests/db/payout-schema.test.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');

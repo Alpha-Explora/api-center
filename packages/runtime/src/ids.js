@@ -1,5 +1,3 @@
-// APICenter-minted public IDs (ADR-0010): `${prefix}_` + 26 lowercase Crockford base32 characters
-// (130 random bits). Provider IDs are stored beside them as data and never derived from them.
 const { randomBytes } = require('node:crypto');
 
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz';
@@ -12,7 +10,6 @@ function mintId(prefix) {
   return `${prefix}_${body}`;
 }
 
-/** A pattern matching IDs minted with one of `prefixes`. */
 function mintedIdPattern(prefixes) {
   return new RegExp(`^(${prefixes.join('|')})_${MINTED_BODY}$`);
 }

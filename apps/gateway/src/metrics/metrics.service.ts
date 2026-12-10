@@ -1,7 +1,3 @@
-// =============================================================================
-// Prometheus metrics for the gateway: request counts and latency by route.
-// =============================================================================
-
 import { Injectable } from "@nestjs/common";
 import { Counter, Histogram } from "prom-client";
 
