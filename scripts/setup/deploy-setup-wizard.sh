@@ -213,7 +213,10 @@ GATEWAY_URL="https://api-center.itsandbox.site"
 ACCOUNT_DOMAIN="${PROJECT_ID}.iam.gserviceaccount.com"
 GAUTH_SA="apicenter-gauth-runtime@${ACCOUNT_DOMAIN}"
 GATEWAY_SA="api-center-cloud-run@${ACCOUNT_DOMAIN}"
-SHARED_SA="apicenter-shared-services-runtime@${ACCOUNT_DOMAIN}"
+EMAIL_SA="apicenter-email-runtime@${ACCOUNT_DOMAIN}"
+SMS_SA="apicenter-sms-runtime@${ACCOUNT_DOMAIN}"
+OTP_SA="apicenter-otp-runtime@${ACCOUNT_DOMAIN}"
+MANIFESTS="infra/gcp/cloud-run/workspace"
 PURGE_SA="apicenter-history-purge@${ACCOUNT_DOMAIN}"
 DEPLOYER_SA="apicenter-cloudbuild-deployer@${ACCOUNT_DOMAIN}"
 IMAGE_REPOSITORY="${REGION}-docker.pkg.dev/${PROJECT_ID}/api-center"
@@ -746,7 +749,7 @@ stage_tools() {
 
 stage_gauth_account() {
   stage "gauth runtime service account"
-  say "gauth runs as its own identity (#140), set in infra/gcp/cloud-run/gauth.yaml:"
+  say "gauth runs as its own identity (#140), set in $MANIFESTS/apicenter-google-authentication-live.json:"
   say "$GAUTH_SA"
   ensure_service_account apicenter-gauth-runtime "APICenter gauth runtime"
   printf '\n'
@@ -758,19 +761,19 @@ stage_gauth_account() {
 stage_gauth_secrets() {
   local secret
   stage "gauth configuration secrets"
-  say "gauth.yaml reads six secrets. The runbook used to grant gauth only the three apicenter-gauth-*"
-  say "ones, so a revision deployed by following it could not start."
+  say "The gauth manifest reads five configuration secrets, plus the shared apicenter-database-ssl-ca."
+  say "A revision cannot start unless the gauth identity can read every one."
   ensure_random_secret apicenter-gauth-admin-token
-  ensure_random_secret apicenter-gauth-google-oauth-state-secret
-  if ! secret_exists apicenter-gauth-database-url-live; then
-    say "apicenter-gauth-database-url-live is the Postgres URL gauth connects with. Its user must be a login"
+  ensure_random_secret apicenter-gauth-oauth-state-secret
+  if ! secret_exists apicenter-gauth-database-url; then
+    say "apicenter-gauth-database-url is the Postgres URL gauth connects with. Its user must be a login"
     say "role that is a member of gauth_runtime, the role that holds the shared_gauth grants."
   fi
-  ensure_pasted_secret apicenter-gauth-database-url-live "Paste the gauth database URL (hidden):"
+  ensure_pasted_secret apicenter-gauth-database-url "Paste the gauth database URL (hidden):"
   printf '\n'
-  for secret in apicenter-gauth-admin-token apicenter-gauth-google-oauth-state-secret \
-      apicenter-gauth-database-url-live apicenter-shared-google-client-id-prod \
-      apicenter-shared-google-client-secret-prod apicenter-shared-google-redirect-uri-prod; do
+  for secret in apicenter-gauth-admin-token apicenter-gauth-oauth-state-secret \
+      apicenter-gauth-database-url apicenter-shared-google-client-id-prod \
+      apicenter-shared-google-client-secret-prod; do
     grant_secret_accessor "$secret" "$GAUTH_SA"
   done
   printf '\n'
@@ -785,7 +788,7 @@ stage_gauth_client_secrets() {
   local expression
   stage "Per-project Google client secrets"
   say "A project that uses its own Google client keeps it in a secret named apic-gauth-<projectId>-<environment>"
-  say "in $PROJECT_ID, which gauth.yaml sets as GAUTH_SECRETS_PROJECT_ID. Instead of roles/secretmanager.admin,"
+  say "in $PROJECT_ID, which the gauth manifest sets as GAUTH_SECRETS_PROJECT_ID. Instead of roles/secretmanager.admin,"
   say "which would open every secret in the project, gauth gets two custom roles:"
   step "apicenterGauthSecretCreator: secretmanager.secrets.create, bound on the project with no condition."
   say "  Secret Manager checks secret creation on the project, so a name condition cannot limit it."
@@ -826,10 +829,10 @@ stage_gauth_client_secrets() {
 
 stage_email_admin_token() {
   stage "Email admin token"
-  say "apicenter-email-admin-token (#139) is new. The email runtime (email.yaml) and the gateway"
-  say "(api-center.prod.yaml) both read it."
+  say "apicenter-email-admin-token (#139) is new. The email runtime (apicenter-email-live.json) and the"
+  say "gateway (api-center.prod.yaml) both read it."
   ensure_random_secret apicenter-email-admin-token
-  grant_secret_accessor apicenter-email-admin-token "$SHARED_SA"
+  grant_secret_accessor apicenter-email-admin-token "$EMAIL_SA"
   grant_secret_accessor apicenter-email-admin-token "$GATEWAY_SA"
   pause
 }
@@ -879,7 +882,16 @@ stage_twilio_callbacks() {
   say "The gateway checks the signature on Twilio's delivery callbacks with the account auth token."
   grant_secret_accessor apicenter-shared-twilio-auth-token-prod "$GATEWAY_SA"
   printf '\n'
-  say "No Twilio console change is needed. sms.yaml sets TWILIO_STATUS_CALLBACK_URL to"
+  say "The SMS and OTP runtimes send through APICenter's Twilio account, and OTP hashes codes with a shared secret."
+  local secret
+  for secret in apicenter-shared-twilio-account-sid-prod apicenter-shared-twilio-auth-token-prod \
+      apicenter-shared-twilio-messaging-service-sid-prod; do
+    grant_secret_accessor "$secret" "$SMS_SA"
+    grant_secret_accessor "$secret" "$OTP_SA"
+  done
+  grant_secret_accessor apicenter-shared-otp-hash-secret-prod "$OTP_SA"
+  printf '\n'
+  say "No Twilio console change is needed. apicenter-sms-live.json sets TWILIO_STATUS_CALLBACK_URL to"
   say "$GATEWAY_URL/api/v1/webhooks/twilio, and the SMS runtime sends it as StatusCallback"
   say "with every message (packages/runtime/src/delivery.js)."
   pause
@@ -1113,12 +1125,16 @@ stage_deploy_order() {
   printf '\n'
   say "To redeploy from the manifests, keep this order. The gateway goes last: it reads the new secrets"
   say "and calls the services before it."
-  step "1. gauth: $replace/gauth.yaml $flags"
-  step "2. email: $replace/email.yaml $flags"
-  step "3. sms: $replace/sms.yaml $flags"
-  step "4. payments test: $replace/apicenter-payments.test.yaml $flags"
-  step "5. payments live: $replace/apicenter-payments.live.yaml $flags"
-  step "6. gateway: $replace/api-center.prod.yaml $flags"
+  step "1. gauth: $replace/workspace/apicenter-google-authentication-live.json $flags"
+  step "2. email: $replace/workspace/apicenter-email-live.json $flags"
+  step "3. sms: $replace/workspace/apicenter-sms-live.json $flags"
+  step "4. otp: $replace/workspace/apicenter-one-time-password-live.json $flags"
+  step "5. geo: $replace/workspace/apicenter-geolocation-live.json $flags"
+  step "6. payments test: $replace/apicenter-payments.test.yaml $flags"
+  step "7. payments live: $replace/apicenter-payments.live.yaml $flags"
+  step "8. gateway: $replace/api-center.prod.yaml $flags"
+  note "    The one-time delivery-events token rollout deploys the gateway first instead"
+  note "    (docs/operations/control-plane-operations.md#audit-fixes-rollout-2026-12)."
   pause "Press Enter to finish"
 }
 

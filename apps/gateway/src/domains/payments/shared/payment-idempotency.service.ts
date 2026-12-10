@@ -45,6 +45,24 @@ export class PaymentIdempotencyService {
 
   constructor(@Optional() private readonly prisma?: PrismaService) {}
 
+  /**
+   * The stored response for a completed request with this key and body, without reserving anything.
+   * Lets a retry replay before per-request limits count it; anything else returns undefined and the
+   * request goes through lookupOrValidate as usual.
+   */
+  async peekReplay(input: {
+    principal: PaymentPrincipal;
+    method: string;
+    path: string;
+    key?: string;
+    body: unknown;
+  }): Promise<StoredResponse | undefined> {
+    const key = input.key?.trim();
+    if (!this.isMutation(input.method) || !key || key.length < 16 || key.length > 255) return undefined;
+    const stored = await this.read(this.storageKey(input.principal, input.method, input.path, key));
+    return stored?.response && stored.fingerprint === this.fingerprint(input.body) ? stored.response : undefined;
+  }
+
   async lookupOrValidate(input: {
     principal: PaymentPrincipal;
     method: string;

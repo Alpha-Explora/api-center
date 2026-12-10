@@ -1,5 +1,6 @@
 import { FeatureRequestService } from "../../../../../apps/gateway/src/domains/control-plane/features/feature-request.service";
 import { FeatureRequestsController } from "../../../../../apps/gateway/src/domains/control-plane/features/feature-requests.controller";
+import { requiredAudit } from "../required-audit";
 
 const organizationId = "9cb3f8a4-0a56-4c61-a087-6abd02a9e1f0";
 const projectId = "prj_aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -7,7 +8,7 @@ const projectId = "prj_aaaaaaaaaaaaaaaaaaaaaaaa";
 describe("feature access by environment", () => {
   it("refuses requests for payout features that are self-service in test, before touching storage", async () => {
     const prisma = { $transaction: jest.fn() };
-    const service = new FeatureRequestService(prisma as never, { record: jest.fn() } as never);
+    const service = new FeatureRequestService(prisma as never, { record: jest.fn(), recordRequired: requiredAudit() } as never);
     for (const feature of ["payouts.sending", "payouts.merchant_account", "payouts.payee_wallets", "sms.sender"] as const) {
       await expect(service.create({ organizationId, projectId, environmentKind: "test" }, { feature, change: {}, reason: "Try it" },
         "dev@example.test")).rejects.toMatchObject({ code: "FEATURE_NOT_AVAILABLE" });

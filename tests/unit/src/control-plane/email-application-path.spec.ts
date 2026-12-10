@@ -14,6 +14,7 @@ import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane
 import { ApplicationCapabilityProxy } from "../../../../apps/gateway/src/domains/gateway-proxy/shared-services/application-capability-proxy";
 import { SharedServiceRoutingService } from "../../../../apps/gateway/src/domains/gateway-proxy/shared-services/shared-service-routing.service";
 import { createFakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 process.env.NODE_ENV = "development";
@@ -45,7 +46,7 @@ function gateway() {
   process.env.DATABASE_URL = "postgresql://fixture:fixture@127.0.0.1:1/apicenter_test";
   const prisma = createFakeControlPlanePrisma();
   prisma.organization.rows.push({ id: ORG, status: "active" });
-  const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+  const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
   const admin = new ControlPlaneAdminService(prisma as unknown as PrismaService, audit);
   const signer = new RuntimeContextSigner({
     APICENTER_RUNTIME_CONTEXT_SIGNING_KEY: JSON.stringify({ ...privateKey.export({ format: "jwk" }), kid: "k1" }),

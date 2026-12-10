@@ -39,8 +39,14 @@ import type {
   Refund,
   Subscription,
 } from '@alpha-explora/apicenter-contracts';
+import { ApiCenterError } from '../internal/errors.js';
 import type { ApiCenterTransport } from '../internal/transport.js';
 import type { RequestOptions, WriteOptions } from '../types.js';
+
+/** Items per page when the SDK reads a whole list: the most the API returns at once. */
+const LIST_PAGE_SIZE = 200;
+/** Pages list() reads before giving up; a longer list is read lazily with listAll(). */
+const MAX_LIST_PAGES = 50;
 
 /**
  * True when APICenter accepted a payment write but the provider has not finished it yet. Read the
@@ -61,6 +67,40 @@ abstract class PaymentsResource {
 
   protected write<T>(path: string, body: unknown, options?: WriteOptions, method: 'POST' | 'PUT' | 'PATCH' = 'POST'): Promise<PaymentResource<T>> {
     return this.transport.request({ path: `/api/v1/payments${path}`, method, body, write: true, idempotencyKey: options?.idempotencyKey, options });
+  }
+
+  /**
+   * Every page of a list whose body is a plain array and whose next page's cursor is in the
+   * X-Next-Cursor response header. The next page is requested only when the caller asks for it.
+   */
+  protected async *pages<T>(path: string, options?: RequestOptions): AsyncGenerator<{ items: T[]; nextCursor?: string }, void, undefined> {
+    let cursor: string | undefined;
+    do {
+      const { data, headers } = await this.transport.requestWithHeaders<T[]>({
+        path: `/api/v1/payments${path}`, method: 'GET', query: { limit: LIST_PAGE_SIZE, cursor }, options,
+      });
+      if (!Array.isArray(data)) {
+        throw new ApiCenterError(`GET /api/v1/payments${path} did not return a list`, { status: 0, code: 'INVALID_RESPONSE' });
+      }
+      cursor = headers.get('x-next-cursor') ?? undefined;
+      yield { items: data, nextCursor: cursor };
+    } while (cursor);
+  }
+
+  /** The whole list, at most MAX_LIST_PAGES pages; a longer list throws instead of returning part of it. */
+  protected async readEveryPage<T>(path: string, options?: RequestOptions): Promise<T[]> {
+    const items: T[] = [];
+    let pages = 0;
+    for await (const page of this.pages<T>(path, options)) {
+      items.push(...page.items);
+      pages += 1;
+      if (page.nextCursor && pages === MAX_LIST_PAGES) {
+        throw new ApiCenterError(`GET /api/v1/payments${path} has more than ${MAX_LIST_PAGES} pages of ${LIST_PAGE_SIZE}; read it with listAll()`, {
+          status: 0, code: 'LIST_TOO_LONG',
+        });
+      }
+    }
+    return items;
   }
 }
 
@@ -142,9 +182,18 @@ class PlanClient extends PaymentsResource {
     return this.read(`/plans/${id(planId)}`, options);
   }
 
-  /** @sdk-operation listPlans GET /api/v1/payments/plans */
+  /**
+   * Every plan, reading all pages first. Throws an ApiCenterError with code LIST_TOO_LONG past 10,000 plans;
+   * use listAll() for a list that long.
+   * @sdk-operation listPlans GET /api/v1/payments/plans
+   */
   list(options?: RequestOptions): Promise<Plan[]> {
-    return this.read('/plans', options);
+    return this.readEveryPage('/plans', options);
+  }
+
+  /** Every plan, fetching pages as you iterate: `for await (const plan of plans.listAll())`. */
+  async *listAll(options?: RequestOptions): AsyncGenerator<Plan, void, undefined> {
+    for await (const page of this.pages<Plan>('/plans', options)) yield* page.items;
   }
 }
 
@@ -154,9 +203,18 @@ class PaymentLinkClient extends PaymentsResource {
     return this.write('/payment-links', input, options);
   }
 
-  /** @sdk-operation listPaymentLinks GET /api/v1/payments/payment-links */
+  /**
+   * Every payment link, reading all pages first. Throws an ApiCenterError with code LIST_TOO_LONG past
+   * 10,000 links; use listAll() for a list that long.
+   * @sdk-operation listPaymentLinks GET /api/v1/payments/payment-links
+   */
   list(options?: RequestOptions): Promise<PaymentLink[]> {
-    return this.read('/payment-links', options);
+    return this.readEveryPage('/payment-links', options);
+  }
+
+  /** Every payment link, fetching pages as you iterate: `for await (const link of paymentLinks.listAll())`. */
+  async *listAll(options?: RequestOptions): AsyncGenerator<PaymentLink, void, undefined> {
+    for await (const page of this.pages<PaymentLink>('/payment-links', options)) yield* page.items;
   }
 
   /** @sdk-operation getPaymentLink GET /api/v1/payments/payment-links/{paymentLinkId} */

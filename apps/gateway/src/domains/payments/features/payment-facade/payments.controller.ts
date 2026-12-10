@@ -19,7 +19,10 @@ import { PaymentIdempotencyService } from "../../shared/payment-idempotency.serv
 import { AuthenticatedRequest } from "../../../../types";
 import type { PaymentPrincipal } from "../../shared/payment-access.types";
 import {
+  NEXT_CURSOR_HEADER,
   enabledPaymentMethods,
+  nextCursor,
+  pageQuery,
   paymentRequestBody,
   paymentResponseBody,
   resolvePaymentOperation,
@@ -35,7 +38,10 @@ export const PROVIDER_CODE_SUNSET = "Mon, 01 Mar 2027 00:00:00 GMT";
 
 /** Whether a response still carries a deprecated value: the provider's own code, or a provider_wallet destination. */
 export function usesDeprecatedProviderCode(body: unknown): boolean {
-  const record = body && typeof body === "object" ? body as Record<string, any> : {};
+  const record: {
+    error?: { details?: { deprecatedProviderCode?: unknown } };
+    data?: { lastPaymentError?: { deprecatedProviderCode?: unknown }; destination?: { type?: unknown } };
+  } = body && typeof body === "object" ? body : {};
   return typeof record.error?.details?.deprecatedProviderCode === "string"
     || typeof record.data?.lastPaymentError?.deprecatedProviderCode === "string"
     || record.data?.destination?.type === "provider_wallet";
@@ -138,27 +144,14 @@ export class PaymentsController {
         : operation.runtimePath;
     const upstreamUrl = `${internalBaseUrl(env)}${runtimePath}`;
 
-    const amountValue =
-      runtimeBody && typeof runtimeBody === "object"
-        ? (runtimeBody as Record<string, unknown>).amount
-        : undefined;
-    await this.paymentLimits.enforce({
-      ownerTribeId: principal.ownerTribeId,
-      projectId: principal.projectId,
-      environment: env,
-      method: req.method,
-      ...(typeof amountValue === "number" ? { amountMinor: amountValue } : {}),
-    });
-
     const idempotencyKey = req.get("Idempotency-Key")?.trim() || undefined;
     if (operation.resource === "payeeOnboarding") res.setHeader("Cache-Control", "no-store");
-    const lookup = await this.idempotency.lookupOrValidate({
-      principal,
-      method: req.method,
-      path,
-      key: idempotencyKey,
-      body: req.body,
-    });
+    const idempotencyInput = { principal, method: req.method, path, key: idempotencyKey, body: req.body };
+    // A retry of a completed request replays its stored response; it is not a new payment, so it
+    // neither counts toward the rate limit nor meets a limit lowered after the original succeeded.
+    const replay = await this.idempotency.peekReplay(idempotencyInput);
+    if (!replay) await this.enforceLimits(principal, req.method, runtimeBody);
+    const lookup = replay ? { replay } : await this.idempotency.lookupOrValidate(idempotencyInput);
 
     if ("replay" in lookup) {
       if (lookup.replay.contentType) {
@@ -190,12 +183,13 @@ export class PaymentsController {
       cloudRunAuthorization = await getCloudRunAuthorizationHeader(upstreamUrl);
     } catch (error: unknown) {
       await this.preserveUnknownOutcome({ principal, method: req.method, path, key: idempotencyKey });
-      const message = error instanceof Error ? error.message : "Payment upstream authentication unavailable";
+      // The cause can name internal hosts; it goes to the log, and the caller gets a fixed message.
+      this.logger.error(`Payment upstream authentication failed: ${error instanceof Error ? error.message : String(error)}`);
       res.status(HttpStatus.BAD_GATEWAY).json({
         success: false,
         error: {
           code: "PAYMENT_UPSTREAM_UNREACHABLE",
-          message,
+          message: "Payment upstream authentication unavailable",
         },
       });
       return;
@@ -207,7 +201,8 @@ export class PaymentsController {
       method: req.method,
       url: upstreamUrl,
       headers,
-      params: req.query,
+      // A paged list sends the runtime only its page; other routes pass their query on.
+      params: operation.paged ? pageQuery(req.query) : req.query,
       data: runtimeBody,
       timeout: Number(process.env.APICENTER_PAYMENTS_TIMEOUT_MS || 15000),
       validateStatus: () => true,
@@ -292,6 +287,8 @@ export class PaymentsController {
       }
 
       res.setHeader("content-type", contentType);
+      const cursor = operation.paged ? nextCursor(response.headers[NEXT_CURSOR_HEADER.toLowerCase()]) : undefined;
+      if (cursor) res.setHeader(NEXT_CURSOR_HEADER, cursor);
       if (usesDeprecatedProviderCode(mapped)) {
         res.setHeader("Deprecation", "true");
         res.setHeader("Sunset", PROVIDER_CODE_SUNSET);
@@ -304,8 +301,7 @@ export class PaymentsController {
         path,
         key: idempotencyKey,
       });
-      const message =
-        error instanceof Error ? error.message : "Payment upstream unreachable";
+      this.logger.error(`Payment upstream request failed: ${error instanceof Error ? error.message : String(error)}`);
       res.locals.requestDiagnostic = {
         code: "PAYMENT_UPSTREAM_UNREACHABLE",
         stage: "runtime",
@@ -314,10 +310,21 @@ export class PaymentsController {
         success: false,
         error: {
           code: "PAYMENT_UPSTREAM_UNREACHABLE",
-          message,
+          message: "Payment upstream unreachable",
         },
       });
     }
+  }
+
+  private async enforceLimits(principal: PaymentPrincipal, method: string, runtimeBody: unknown): Promise<void> {
+    const amountValue = runtimeBody && typeof runtimeBody === "object" ? (runtimeBody as Record<string, unknown>).amount : undefined;
+    await this.paymentLimits.enforce({
+      ownerTribeId: principal.ownerTribeId,
+      projectId: principal.projectId,
+      environment: principal.environment,
+      method,
+      ...(typeof amountValue === "number" ? { amountMinor: amountValue } : {}),
+    });
   }
 
   private recordResource(response: Response, body: unknown): void {

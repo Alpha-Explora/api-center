@@ -280,3 +280,71 @@ describe('runPayouts', () => {
     expect(store.payouts.get(payoutId)).toMatchObject({ gross: 20_000 });
   });
 });
+
+describe('payout run isolation (audit findings)', () => {
+  // One pool's failure used to abort the scheduled run for every later payee and account.
+  it('pays the other pools and reports the failed one when a pool fails', async () => {
+    const { deps, store, payee } = await setup([20_000]);
+    const second = (await store.upsertPayee(context, { externalRef: 'ext-2', legalName: 'Maria Clara' })).payee;
+    await store.setPayeeDestination('test', 'project-1', second.id,
+      { type: 'instapay', bic: 'GXCHPHM2XXX', accountNumber: '09170000000', accountName: 'Maria Clara' }, new Date('2026-11-01T00:00:00Z'));
+    await store.insertAllocations(context, [{ payeeId: second.id, merchantAccountId: 'parent', resourceType: 'intent',
+      resourceId: 'pi_second', referenceId: 'order-2', template: false, paymentId: 'pay_2', amount: 30_000, grossAmount: 30_000,
+      status: 'released' }]);
+    const createPayout = store.createPayout.bind(store);
+    jest.spyOn(store, 'createPayout').mockImplementation(async (environment, input) => {
+      if (input.payeeId === payee.id) throw Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
+      return createPayout(environment, input);
+    });
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const report = await runPayouts(deps, 'test', schedule);
+      expect(report.paid).toHaveLength(1);
+      expect(report.failed).toEqual([{ merchantAccountId: 'parent', payeeId: payee.id, code: 'ECONNRESET', message: 'connection reset' }]);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('apicenter_payout_pool_failed'));
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('carries on with child accounts when the parent wallet balance cannot be read', async () => {
+    const { deps, store, payee, mover } = await setup([20_000]);
+    const child: MerchantAccount = { ...wallet, id: 'org_child', kind: 'child' };
+    deps.accounts = { ...accounts, listWithReleasedPools: async () => [wallet, child] };
+    await store.insertAllocations(context, [{ payeeId: payee.id, merchantAccountId: child.id, resourceType: 'checkout',
+      resourceId: 'chk_child', referenceId: 'order-child', template: false, paymentId: 'pay_child',
+      amount: 30_000, grossAmount: 30_000, status: 'released' }]);
+    const balance = mover.availableBalance.bind(mover);
+    jest.spyOn(mover, 'availableBalance').mockImplementation(async (account) => {
+      if (account.kind === 'parent') throw new Error('provider unavailable');
+      return balance(account);
+    });
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const report = await runPayouts(deps, 'test', schedule);
+      expect(report.paid).toHaveLength(1);
+      expect(report.failed).toEqual([expect.objectContaining({ merchantAccountId: 'parent', message: 'provider unavailable' })]);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('still fails a cash-out as a whole so its caller sees the error', async () => {
+    const { deps, store, payee } = await setup([20_000]);
+    jest.spyOn(store, 'createPayout').mockRejectedValue(new Error('connection reset'));
+    await expect(runPayouts(deps, 'test', { kind: 'cash_out', cashedOutToday: 0 }, { payeeId: payee.id, projectId: context.projectId }))
+      .rejects.toThrow('connection reset');
+  });
+
+  // A transfer callback used to load every open attempt in the environment to settle one payout.
+  it('reconciles one payout by its id without reading the other open attempts', async () => {
+    const { deps, store } = await setup([20_000]);
+    const [payoutId] = (await runPayouts(deps, 'test', schedule)).paid;
+    await expect(store.openAttempts('test', new Date(), 'po_other')).resolves.toEqual([]);
+    expect((await store.openAttempts('test', new Date(), payoutId)).map((attempt) => attempt.payoutId)).toEqual([payoutId]);
+    const open = jest.spyOn(store, 'openAttempts');
+    await expect(reconcileOpenAttempts(deps, 'test', { payoutId })).resolves.toMatchObject({ resolved: 1 });
+    expect(open).toHaveBeenCalledWith('test', expect.any(Date), payoutId);
+  });
+});
+

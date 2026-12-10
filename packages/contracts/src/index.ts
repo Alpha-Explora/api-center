@@ -226,12 +226,15 @@ export interface OtpVerifyRequest {
   recipient?: string;
 }
 
+/**
+ * A verified code. A code that does not verify is an error response instead (400 OTP_INVALID, OTP_EXPIRED,
+ * OTP_ALREADY_USED or OTP_ATTEMPTS_EXCEEDED; 404 OTP_NOT_FOUND), which the SDK raises as an ApiCenterError.
+ */
 export interface OtpVerifyResponse {
-  verified: boolean;
+  verified: true;
   otpId: string;
-  target?: string;
-  channel?: 'sms' | 'email';
-  reason?: string;
+  target: string;
+  channel: 'sms' | 'email';
 }
 
 export interface OtpStatusResponse {
@@ -277,8 +280,10 @@ export interface GoogleAuthorizationUrlRequest {
   accessType?: 'online' | 'offline';
   includeGrantedScopes?: boolean;
   prompt?: string;
+  /** The S256 PKCE challenge: base64url(SHA-256(code verifier)). */
   codeChallenge?: string;
-  codeChallengeMethod?: 'plain' | 'S256';
+  /** Only S256 is accepted; `plain` is refused with 400 UNSUPPORTED_PKCE_METHOD. */
+  codeChallengeMethod?: 'S256';
 }
 
 export interface GoogleAuthorizationUrlResponse {

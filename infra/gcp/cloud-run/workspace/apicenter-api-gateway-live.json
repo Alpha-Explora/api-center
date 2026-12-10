@@ -180,6 +180,15 @@
               {
                 "value": "apicenter-webhook-push@apicenter-alpha-20260623.iam.gserviceaccount.com",
                 "name": "WEBHOOK_PUSH_SERVICE_ACCOUNT"
+              },
+              {
+                "name": "APICENTER_DELIVERY_EVENTS_TOKEN",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "latest",
+                    "name": "apicenter-delivery-events-token"
+                  }
+                }
               }
             ],
             "resources": {

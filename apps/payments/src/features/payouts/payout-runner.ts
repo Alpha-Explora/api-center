@@ -31,8 +31,10 @@ export async function main(argv: string[], deps?: RunnerDeps): Promise<number> {
     const report = command === 'schedule' ? await runner.run({ kind: 'schedule' }) : undefined;
     await runner.drain();
     runner.log(JSON.stringify({ type: 'apicenter_payout_run', command, environment: runner.environment, reconciled,
-      ...(report ? { paid: report.paid.length, skipped: report.skipped.length, floatLow: report.floatLow } : {}) }));
-    return 0;
+      ...(report ? { paid: report.paid.length, skipped: report.skipped.length, floatLow: report.floatLow,
+        failed: report.failed.length } : {}) }));
+    // The other pools were still paid, but a failed pool must fail the job so it is noticed.
+    return report?.failed.length ? 1 : 0;
   } catch (error) {
     runner.log(JSON.stringify({ type: 'apicenter_payout_run_failed', command, environment: runner.environment,
       code: (error as { code?: string }).code, message: (error as Error).message }));

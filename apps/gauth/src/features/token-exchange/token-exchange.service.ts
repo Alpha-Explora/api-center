@@ -1,11 +1,11 @@
 import { GoogleOAuthCredential } from '../../shared/credential-resolver';
 import { verifySignedOAuthState } from '../../shared/oauth-state.signer';
-import { callGoogleProvider } from '../../shared/google-provider';
+import { postGoogleTokenRequest } from '../../shared/google-provider';
 
 const googleTokenUrl = process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token';
 
 function assertStateIssuedForCredential(state: unknown, credential: GoogleOAuthCredential): void {
-  let verified: any = null;
+  let verified: Record<string, unknown> | null;
   try {
     verified = verifySignedOAuthState(typeof state === 'string' ? state : undefined);
   } catch {
@@ -26,8 +26,15 @@ function assertStateIssuedForCredential(state: unknown, credential: GoogleOAuthC
   }
 }
 
+/** The request body fields the token exchange reads. */
+export interface TokenExchangeRequest {
+  code?: string;
+  codeVerifier?: unknown;
+  state?: unknown;
+}
+
 export class TokenExchangeService {
-  async execute(payload: any, credential: GoogleOAuthCredential) {
+  async execute(payload: TokenExchangeRequest, credential: GoogleOAuthCredential) {
     const { code, codeVerifier } = payload;
 
     assertStateIssuedForCredential(payload.state, credential);
@@ -48,22 +55,12 @@ export class TokenExchangeService {
       tokenPayload.set('code_verifier', codeVerifier);
     }
 
-    const response = await callGoogleProvider('token_exchange', googleTokenUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: tokenPayload.toString(),
+    const body = await postGoogleTokenRequest('token_exchange', googleTokenUrl, tokenPayload, {
+      rejectedCode: 'GOOGLE_TOKEN_EXCHANGE_REJECTED',
+      rejectedMessage: 'Google rejected the authorization code. Start a new sign-in.',
+      failedCode: 'GOOGLE_TOKEN_EXCHANGE_FAILED',
+      failedMessage: 'Google token exchange failed.',
     });
-
-    const body = await response.json();
-
-    if (!response.ok) {
-      throw {
-        status: 502,
-        code: 'GOOGLE_TOKEN_EXCHANGE_FAILED',
-        message: body.error_description || body.error || 'Google token exchange failed.',
-        details: body,
-      };
-    }
 
     return {
       accessToken: body.access_token,

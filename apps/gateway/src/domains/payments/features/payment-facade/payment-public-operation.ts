@@ -75,8 +75,12 @@ const schemas = {
 type Shape = keyof typeof schemas;
 type Resource = 'checkout' | 'intent' | 'qrph' | 'payment_link' | 'customer' | 'plan' | 'refund' | 'subscription' | 'invoice'
   | 'payee' | 'payeeOnboarding' | 'allocation' | 'payout' | 'capabilities' | 'records';
+/**
+ * `paged`: a list the runtime pages with `limit` (1-200) and `cursor`. Its body stays a plain array and
+ * the next page's cursor travels in the X-Next-Cursor response header.
+ */
 type Operation = { method: string; pattern: RegExp; scope: string; target: (match: RegExpMatchArray) => string;
-  resource: Resource; shape?: Shape };
+  resource: Resource; shape?: Shape; paged?: true };
 
 const operations: Operation[] = [
   { method: 'GET', pattern: /^\/records$/, scope: 'payments:read', target: () => '/payments/records', resource: 'records' },
@@ -92,10 +96,10 @@ const operations: Operation[] = [
   { method: 'POST', pattern: /^\/customers$/, scope: 'payments:customers:write', target: () => '/customers', resource: 'customer', shape: 'customer' },
   { method: 'GET', pattern: /^\/customers\/([^/]+)$/, scope: 'payments:customers:read', target: (m) => `/customers/${m[1]}`, resource: 'customer' },
   { method: 'POST', pattern: /^\/plans$/, scope: 'payments:subscriptions:write', target: () => '/plans', resource: 'plan', shape: 'plan' },
-  { method: 'GET', pattern: /^\/plans$/, scope: 'payments:subscriptions:read', target: () => '/plans', resource: 'plan' },
+  { method: 'GET', pattern: /^\/plans$/, scope: 'payments:subscriptions:read', target: () => '/plans', resource: 'plan', paged: true },
   { method: 'GET', pattern: /^\/plans\/([^/]+)$/, scope: 'payments:subscriptions:read', target: (m) => `/plans/${m[1]}`, resource: 'plan' },
   { method: 'POST', pattern: /^\/payment-links$/, scope: 'payments:payment-links:write', target: () => '/payment-links', resource: 'payment_link', shape: 'paymentLink' },
-  { method: 'GET', pattern: /^\/payment-links$/, scope: 'payments:payment-links:read', target: () => '/payment-links', resource: 'payment_link' },
+  { method: 'GET', pattern: /^\/payment-links$/, scope: 'payments:payment-links:read', target: () => '/payment-links', resource: 'payment_link', paged: true },
   { method: 'GET', pattern: /^\/payment-links\/([^/]+)$/, scope: 'payments:payment-links:read', target: (m) => `/payment-links/${m[1]}`, resource: 'payment_link' },
   { method: 'PATCH', pattern: /^\/payment-links\/([^/]+)$/, scope: 'payments:payment-links:write', target: (m) => `/payment-links/${m[1]}`, resource: 'payment_link', shape: 'archive' },
   { method: 'POST', pattern: /^\/refunds$/, scope: 'payments:refunds:write', target: () => '/refunds', resource: 'refund', shape: 'refund' },
@@ -120,6 +124,22 @@ const operations: Operation[] = [
   { method: 'GET', pattern: /^\/payouts\/([^/]+)$/, scope: 'payments:payouts:read', target: (m) => `/payouts/${m[1]}`, resource: 'payout' },
   { method: 'GET', pattern: /^\/capabilities$/, scope: 'payments:read', target: () => '', resource: 'capabilities' },
 ];
+
+export const NEXT_CURSOR_HEADER = 'X-Next-Cursor';
+const PAGE_QUERY = ['limit', 'cursor'] as const;
+// Runtime cursors are base64url; anything else is not passed on as a response header.
+const CURSOR = /^[A-Za-z0-9_-]{1,2048}$/;
+
+/** The page a paged list asks the runtime for: `limit` and `cursor` when given as single values. */
+export function pageQuery(query: unknown): Partial<Record<(typeof PAGE_QUERY)[number], string>> {
+  const values = query && typeof query === 'object' ? (query as Record<string, unknown>) : {};
+  return Object.fromEntries(PAGE_QUERY.flatMap((name) => (typeof values[name] === 'string' ? [[name, values[name]]] : [])));
+}
+
+/** The runtime's cursor for the next page, when it sent a well-formed one. */
+export function nextCursor(header: unknown): string | undefined {
+  return typeof header === 'string' && CURSOR.test(header) ? header : undefined;
+}
 
 /** Resolve a public payment route to its authorized runtime operation. */
 export function resolvePaymentOperation(method: string, path: string) {

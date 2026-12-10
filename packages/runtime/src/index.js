@@ -6,11 +6,16 @@ const { ProviderGuardError, createCircuitBreaker, withProviderTimeout } = requir
 const { createMemoryRateLimitStore, recipientRateLimitKey } = require('./rateLimitStore');
 const { createSharedIdempotencyStore, createSharedRateLimitStore } = require('./sharedStores');
 const { formatSender } = require('./delivery');
-const { MessagingProviderError, createSmsSender, createEmailSender } = require('./messaging');
+const { MessagingProviderError, createSmsSender, createEmailSender, messagingOutcome, logMessagingProviderError } = require('./messaging');
+const { createPostgresPool, postgresSsl } = require('./postgres');
+const { tokenMatches, requireAdminToken, createAdminTokenGate } = require('./adminToken');
+const { idempotencyKeyFor, runIdempotentWrite, sendIdempotentResult } = require('./idempotentWrite');
+const { createDeliveryEventsHandler, DELIVERY_EVENTS_TOKEN_HEADER, DELIVERY_EVENTS_TOKEN_ENV } = require('./deliveryEvents');
 const { mintId, mintedIdPattern } = require('./ids');
 const {
   SharedServiceCallerError,
   readSharedServiceCaller,
+  requireSharedServiceCaller,
   readRuntimeApplicationContext,
   callerIdempotencyScope,
   createRuntimeContextGate,
@@ -28,6 +33,7 @@ module.exports = {
   SharedServiceCallerError,
   createCircuitBreaker,
   readSharedServiceCaller,
+  requireSharedServiceCaller,
   readRuntimeApplicationContext,
   callerIdempotencyScope,
   createRuntimeContextGate,
@@ -46,6 +52,19 @@ module.exports = {
   MessagingProviderError,
   createSmsSender,
   createEmailSender,
+  messagingOutcome,
+  logMessagingProviderError,
+  createPostgresPool,
+  postgresSsl,
+  tokenMatches,
+  requireAdminToken,
+  createAdminTokenGate,
+  idempotencyKeyFor,
+  runIdempotentWrite,
+  sendIdempotentResult,
+  createDeliveryEventsHandler,
+  DELIVERY_EVENTS_TOKEN_HEADER,
+  DELIVERY_EVENTS_TOKEN_ENV,
   formatSender,
   createSharedServiceApp,
   createSuccessResponse,

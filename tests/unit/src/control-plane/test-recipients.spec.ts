@@ -16,6 +16,7 @@ import {
 import type { ConsoleActor } from "../../../../apps/gateway/src/domains/control-plane/console-access.policy";
 import type { ConsoleRequest } from "../../../../apps/gateway/src/domains/control-plane/console-actor.guard";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000f1";
 const actor = "admin@example.test";
@@ -61,7 +62,7 @@ describe("test sends on the request path", () => {
     prisma = createFakeControlPlanePrisma();
     prisma.organization.rows.push({ id: ORG, status: "active" });
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     admin = new ControlPlaneAdminService(db, audit);
     recipients = new TestRecipientsService(db, audit);
     access = new ApplicationAccessService(
@@ -130,7 +131,7 @@ describe("TestRecipientsController", () => {
       { organizationId: ORG, email: "viewer@example.test", role: "viewer", status: "active", subject: null },
     );
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     const project = await new ControlPlaneAdminService(db, audit).createProject(ORG, { slug: "shop", name: "Shop" }, actor);
     for (const email of ["dev@example.test", "viewer@example.test"]) {
       prisma.cpProjectRoleAssignment.rows.push({

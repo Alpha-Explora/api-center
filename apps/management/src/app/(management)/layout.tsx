@@ -13,15 +13,15 @@ export default async function ManagementLayout({
   // including whether local-dev sign-in must be blocked.
   await connection();
   const deployment = getDeploymentConfigCheck();
-  const managementAuthMode = deployment.authMode;
 
-  if (deployment.deployedLocalDevBlocked) {
+  if (deployment.blocked) {
     return <DeployedLocalDevBlocker deployment={deployment} />;
   }
 
+  const authMode = deployment.authMode === "google" ? "google" : "local-dev";
   return (
-    <Providers authMode={managementAuthMode} googleClientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID}>
-      <AppShell authMode={managementAuthMode}>{children}</AppShell>
+    <Providers authMode={authMode} googleClientId={deployment.googleClientId}>
+      <AppShell authMode={authMode}>{children}</AppShell>
     </Providers>
   );
 }

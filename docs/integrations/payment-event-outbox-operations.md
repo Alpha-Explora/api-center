@@ -10,7 +10,7 @@ sources: ["packages/contracts/src/index.ts","apps/payments/src/server.ts"]
 ---
 # Payment event outbox operations
 
-Payment events are published from `shared_payment.payment_event_outbox` in two ways. The payment runtime publishes the events a verified webhook just queued before it acknowledges the webhook, so consumers usually hear about a payment within seconds. A scheduled Cloud Run Job claims bounded batches of anything still pending (a failed publish, or an event queued while publishing was unavailable) and publishes it to Pub/Sub; it is the retry path, and it must run in every environment that takes payments. This document covers running and operating that job. The job only drains the outbox; rows are added by the payment runtime. The consumer must deduplicate the stable `eventId`; Pub/Sub can redeliver a message after APICenter publishes but before its database acknowledgement.
+Payment events are published from `shared_payment.payment_event_outbox` in two ways. The payment runtime publishes the one event a verified webhook just queued, claimed by its provider event ID, before it acknowledges the webhook, so consumers usually hear about a payment within seconds. That inline publish does not claim other rows or read queue statistics. A scheduled Cloud Run Job claims bounded batches of anything still pending (a failed publish, an event queued while publishing was unavailable, or a follow-on event such as `allocation.held` that the same webhook queued) and publishes it to Pub/Sub; it is the retry path, and it must run in every environment that takes payments. This document covers running and operating that job. The job only drains the outbox; rows are added by the payment runtime. The consumer must deduplicate the stable `eventId`; Pub/Sub can redeliver a message after APICenter publishes but before its database acknowledgement.
 
 ## Deploy order
 
@@ -65,3 +65,8 @@ The quarantine query intentionally omits the event payload. Review each row agai
 - Publish attempts use exponential delay capped at five minutes. Rows move to quarantine after `max_attempts` (default 8). A lost job is reclaimable after the lease expires.
 - Publication is at least once. Consumers must persist and deduplicate `eventId` and use `aggregateVersion` to reject stale state changes.
 - Runbook-level repair is required for quarantined rows and old receipts without outbox records. The dispatcher does not discard or silently reset them.
+- The job logs `apicenter_payment_outbox_metric` with pending, processing, and quarantined counts after each run. The count reads only unpublished rows.
+
+## Retention
+
+Published outbox rows are kept for 90 days after `published_at`, then purged by the history retention job (`retention=90d; purged by published_at`, from migration `20261210001000_payment_outbox_retention`). Rows that were never published (pending, processing, or quarantined) have no `published_at` and are never purged; repair them through the runbook above.

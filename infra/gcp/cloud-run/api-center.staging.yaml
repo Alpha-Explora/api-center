@@ -93,6 +93,11 @@ spec:
                   key: latest
             - name: TWILIO_STATUS_CALLBACK_URL
               value: https://api-center.itsandbox.site/api/v1/webhooks/twilio
+            - name: APICENTER_DELIVERY_EVENTS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: apicenter-delivery-events-token
+                  key: latest
             - name: APICENTER_RUNTIME_TARGET
               value: cloud-run-staging
           resources:

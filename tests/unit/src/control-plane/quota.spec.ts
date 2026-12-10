@@ -7,6 +7,7 @@ import { RuntimeContextSigner } from "../../../../apps/gateway/src/domains/contr
 import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane/quota.service";
 import { composeBudgets, windowStart } from "../../../../apps/gateway/src/domains/control-plane/quota-budgets";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000d1";
 const actor = "admin@example.test";
@@ -65,7 +66,7 @@ describe("request budgets on the application path", () => {
     prisma = createFakeControlPlanePrisma();
     prisma.organization.rows.push({ id: ORG, status: "active" });
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     admin = new ControlPlaneAdminService(db, audit);
     quotas = new QuotaService(db, audit);
     access = new ApplicationAccessService(

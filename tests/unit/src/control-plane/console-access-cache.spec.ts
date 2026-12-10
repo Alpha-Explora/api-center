@@ -5,6 +5,7 @@ import { ConsoleAccessService } from "../../../../apps/gateway/src/domains/contr
 import { OrganizationPeopleService } from "../../../../apps/gateway/src/domains/control-plane/organization-people.service";
 import type { ConsoleActor, MemberAccess } from "../../../../apps/gateway/src/domains/control-plane/console-access.policy";
 import { createFakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000e1";
 const OTHER_ORG = "6f1c1d1e-0000-4000-8000-0000000000e2";
@@ -48,7 +49,7 @@ describe("cached console access", () => {
     );
     prisma.cpProject.rows.push({ id: "prj_1", organizationId: ORG, slug: "shop", name: "Shop", status: "active" });
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     const transactions = jest.spyOn(prisma, "$transaction");
     return { access: new ConsoleAccessService(db), people: new OrganizationPeopleService(db, audit), transactions };
   }

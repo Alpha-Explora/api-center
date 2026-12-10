@@ -3,7 +3,6 @@ import { BrandMark } from "@/components/brand-mark";
 import Link from "next/link";
 import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import {
   ActivityIcon,
   AppWindowIcon,
@@ -35,10 +34,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/patterns/form";
-import { controlPlane } from "@/features/control-plane/data/control-plane-repository";
+import { EnvironmentSwitch } from "@/components/patterns/environment-switch";
 import { EXPIRY_WARNING_DAYS, keysNeedingReplacement } from "@/features/control-plane/model/environment-inventory";
 import { useEnvironmentCredentials } from "@/features/control-plane/view-models/environment-inventory";
-import { cpKeys } from "@/features/control-plane/view-models/query-keys";
+import { useProjectQuery, useProjectsQuery } from "@/features/control-plane/view-models/projects";
 import { awaitingYou } from "@/features/control-plane/model/approvals";
 import { useApprovals } from "@/features/control-plane/view-models/approvals";
 import { useAccess, useOrganization } from "@/features/control-plane/view-models/use-organization";
@@ -104,7 +103,7 @@ export function Sidebar({ authMode, onNavigate }: { authMode: "local-dev" | "goo
 
       <nav aria-label="Console" className="sidebar-scroll flex flex-1 flex-col gap-5 overflow-y-auto px-3 pb-3">
         <ul className="flex flex-col gap-px">
-          {visibleOrganizationNav(platformAdmin, access.canManageQuotas).map((item) => (
+          {visibleOrganizationNav(platformAdmin, access?.canManageQuotas ?? false).map((item) => (
             <li key={item.id}>
               <NavLink
                 href={item.href}
@@ -236,11 +235,7 @@ function ProjectNav({
   const { organizationId } = useOrganization();
   const pathname = usePathname();
   const router = useRouter();
-  const project = useQuery({
-    queryKey: cpKeys.project(organizationId ?? "none", projectId),
-    queryFn: () => controlPlane.project(organizationId as string, projectId),
-    enabled: Boolean(organizationId),
-  });
+  const project = useProjectQuery(organizationId, projectId);
   const credentials = useEnvironmentCredentials({
     organizationId,
     projectId,
@@ -248,11 +243,7 @@ function ProjectNav({
     enabled: Boolean(project.data?.environments.some((entry) => entry.kind === environment)),
   });
   const expiringKeys = keysNeedingReplacement(credentials.data ?? []).length;
-  const projects = useQuery({
-    queryKey: cpKeys.projects(organizationId ?? "none"),
-    queryFn: () => controlPlane.listProjects(organizationId as string),
-    enabled: Boolean(organizationId),
-  });
+  const projects = useProjectsQuery(organizationId);
 
   return (
     <div className="flex flex-col gap-2">
@@ -285,6 +276,7 @@ function ProjectNav({
       </DropdownMenu>
 
       <EnvironmentSwitch
+        className="bg-sidebar-accent"
         value={environment}
         onChange={(next) => {
           const href = switchEnvironmentPath(pathname, next);
@@ -333,34 +325,6 @@ function ProjectNav({
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-/** Test and live are separate; live is marked red wherever it is selected. */
-export function EnvironmentSwitch({ value, onChange }: { value: EnvironmentKind; onChange: (value: EnvironmentKind) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Environment" className="grid grid-cols-2 gap-0.5 rounded-md bg-sidebar-accent p-0.5">
-      {(["test", "live"] as const).map((kind) => {
-        const selected = value === kind;
-        return (
-          <button
-            key={kind}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => !selected && onChange(kind)}
-            className={cn(
-              "flex h-7 items-center justify-center gap-1.5 rounded-[5px] text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
-              selected && "bg-card text-foreground shadow-xs dark:bg-input/40",
-              selected && kind === "live" && "text-live",
-            )}
-          >
-            <span aria-hidden className={cn("size-1.5 rounded-full", kind === "live" ? "bg-live" : "bg-muted-foreground/60")} />
-            {kind === "test" ? "Test" : "Live"}
-          </button>
-        );
-      })}
     </div>
   );
 }

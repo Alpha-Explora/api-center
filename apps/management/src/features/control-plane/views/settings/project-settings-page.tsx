@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, ShieldIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
@@ -22,14 +22,23 @@ import { ApiError } from "@/lib/api-center/client-core";
 import { projectHref } from "@/lib/app-navigation";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { controlPlane } from "../../data/control-plane-repository";
-import { lifecycle } from "../../data/lifecycle";
-import { projectSettings, type TestRecipient } from "../../data/project-settings";
 import { PROJECT_ADMIN_REASON, type ProjectRole } from "../../model/access";
 import type { EnvironmentKind, ProjectEnvironment, Team } from "../../model/control-plane";
 import { PROJECT_ROLES, removesLastExplicitAdmin, type ProjectRoleAssignment, type ProjectRoleInput } from "../../model/project-roles";
+import { useMembersQuery, useTeamsQuery } from "../../view-models/people";
 import { useProject } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import {
+  useAddTestRecipient,
+  useChangeProjectRole,
+  useProjectRoles,
+  useRemoveProjectRole,
+  useRemoveTestRecipient,
+  useRenameProject,
+  useSetEnvironmentStatus,
+  useSetProjectRole,
+  useSetProjectStatus,
+  useTestRecipients,
+} from "../../view-models/project-settings";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
 export function ProjectSettingsPage() {
@@ -59,19 +68,18 @@ export function ProjectSettingsPage() {
 /** The project's name, slug and ID. Admins rename it; the slug stays, as it appears in copied identifiers. */
 function GeneralPanel() {
   const { organizationId, project, canManage } = useProject();
-  const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(project.name);
-  const rename = useMutation({
-    mutationFn: () => controlPlane.renameProject(organizationId, project.id, name.trim()),
-    onSuccess: () => {
-      toast.success(`Renamed to ${name.trim()}`);
-      setEditing(false);
-      void client.invalidateQueries({ queryKey: cpKeys.project(organizationId, project.id) });
-      void client.invalidateQueries({ queryKey: cpKeys.projects(organizationId) });
+  const rename = useRenameProject(
+    { organizationId, projectId: project.id },
+    {
+      onSuccess: (_, saved) => {
+        toast.success(`Renamed to ${saved}`);
+        setEditing(false);
+      },
+      onError: (error) => toast.error(error.message),
     },
-    onError: (error: Error) => toast.error(error.message),
-  });
+  );
   return (
     <Panel
       title="General"
@@ -97,7 +105,7 @@ function GeneralPanel() {
           className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim() && name.trim() !== project.name) rename.mutate();
+            if (name.trim() && name.trim() !== project.name) rename.mutate(name.trim());
           }}
         >
           <Input aria-label="Project name" autoFocus className="sm:max-w-sm" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} />
@@ -133,26 +141,19 @@ const TEST_DEVELOPER_REASON = "You need the developer role on this project to ch
 function TestRecipientsPanel() {
   const { organizationId, project, access } = useProject();
   const canWrite = access.canWriteEnvironment(project.id, "test");
-  const client = useQueryClient();
-  const key = cpKeys.testRecipients(organizationId, project.id);
+  const scope = { organizationId, projectId: project.id };
   const [draft, setDraft] = useState("");
-  const recipients = useQuery({ queryKey: key, queryFn: () => projectSettings.testRecipients(organizationId, project.id) });
-  const add = useMutation({
-    mutationFn: (recipient: string) => projectSettings.addTestRecipient(organizationId, project.id, recipient),
+  const recipients = useTestRecipients(scope);
+  const add = useAddTestRecipient(scope, {
     onSuccess: (saved) => {
       toast.success(`${saved.recipient} receives test messages`);
       setDraft("");
-      client.setQueryData<TestRecipient[]>(key, (current) => [...(current ?? []), saved]);
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
-  const remove = useMutation({
-    mutationFn: (recipient: string) => projectSettings.removeTestRecipient(organizationId, project.id, recipient),
-    onSuccess: (_, recipient) => {
-      toast.success(`${recipient} no longer receives test messages`);
-      client.setQueryData<TestRecipient[]>(key, (current) => (current ?? []).filter((entry) => entry.recipient !== recipient));
-    },
-    onError: (error: Error) => toast.error(error.message),
+  const remove = useRemoveTestRecipient(scope, {
+    onSuccess: (_, recipient) => toast.success(`${recipient} no longer receives test messages`),
+    onError: (error) => toast.error(error.message),
   });
 
   return (
@@ -215,18 +216,14 @@ function TestRecipientsPanel() {
 /** Archiving stops every request in test and live but deletes nothing, so it can be undone. */
 function ArchivePanel() {
   const { organizationId, project, canManage } = useProject();
-  const client = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const archived = project.status === "archived";
-  const update = useMutation({
-    mutationFn: (status: "active" | "archived") => lifecycle.setProjectStatus(organizationId, project.id, status),
+  const update = useSetProjectStatus({ organizationId, projectId: project.id }, {
     onSuccess: (_, status) => {
       toast.success(status === "archived" ? `Archived ${project.name}` : `Restored ${project.name}`);
       setConfirming(false);
-      void client.invalidateQueries({ queryKey: cpKeys.project(organizationId, project.id) });
-      void client.invalidateQueries({ queryKey: cpKeys.projects(organizationId) });
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       setConfirming(false);
       toast.error(error.message);
     },
@@ -271,43 +268,33 @@ function ArchivePanel() {
 
 function RolesPanel() {
   const { organizationId, project, canManage } = useProject();
-  const client = useQueryClient();
-  const rolesKey = [...cpKeys.project(organizationId, project.id), "roles"];
-  const roles = useQuery({ queryKey: rolesKey, queryFn: () => projectSettings.roles(organizationId, project.id) });
-  const teams = useQuery({ queryKey: cpKeys.teams(organizationId), queryFn: () => controlPlane.teams(organizationId) });
+  const scope = { organizationId, projectId: project.id };
+  const roles = useProjectRoles(scope);
+  const teams = useTeamsQuery(organizationId);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<ProjectRoleAssignment | null>(null);
   const [demoting, setDemoting] = useState<{ assignment: ProjectRoleAssignment; role: ProjectRole } | null>(null);
-  const refresh = () => {
-    void client.invalidateQueries({ queryKey: rolesKey });
-    // The signed-in person's own project role may have changed.
-    void client.invalidateQueries({ queryKey: cpKeys.me(organizationId) });
-  };
   const teamsById = new Map((teams.data ?? []).map((team) => [team.id, team]));
   const rows = roles.data ?? [];
   const nameOf = (assignment: ProjectRoleAssignment) =>
     assignment.memberEmail ?? (assignment.teamId ? (teamsById.get(assignment.teamId)?.name ?? assignment.teamId) : assignment.id);
 
-  const change = useMutation({
-    mutationFn: (input: { assignment: ProjectRoleAssignment; role: ProjectRole }) => projectSettings.setRole(organizationId, project.id, assigneeOf(input.assignment, input.role)),
+  const change = useChangeProjectRole(scope, {
     onSuccess: (_, input) => {
       toast.success(`${nameOf(input.assignment)} is now ${input.role} on ${project.name}`);
       setDemoting(null);
-      refresh();
     },
     // A refusal for the last admin is shown in the open dialog instead; it explains what to do.
-    onError: (error: Error) => {
+    onError: (error) => {
       if (!(demoting && isLastAdminRefusal(error))) toast.error(error.message);
     },
   });
-  const remove = useMutation({
-    mutationFn: (assignment: ProjectRoleAssignment) => projectSettings.removeRole(organizationId, project.id, assignment.id),
+  const remove = useRemoveProjectRole(scope, {
     onSuccess: (_, assignment) => {
       toast.success(`Removed ${nameOf(assignment)} from ${project.name}`);
       setRemoving(null);
-      refresh();
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       if (!isLastAdminRefusal(error)) toast.error(error.message);
     },
   });
@@ -411,7 +398,7 @@ function RolesPanel() {
         )}
       </Panel>
 
-      <AddRoleSheet open={adding} onOpenChange={setAdding} assignments={rows} teams={teams.data ?? []} teamsError={teams.error} onSaved={refresh} />
+      <AddRoleSheet open={adding} onOpenChange={setAdding} assignments={rows} teams={teams.data ?? []} teamsError={teams.error} />
 
       <ConfirmDialog
         open={removing !== null}
@@ -474,11 +461,12 @@ function LastAdminRefusal({ error }: { error: ApiError }) {
   return <ErrorPanel title="The gateway kept this admin" error={error} />;
 }
 
-function assigneeOf(assignment: ProjectRoleAssignment, role: ProjectRole): ProjectRoleInput {
-  return assignment.memberEmail ? { memberEmail: assignment.memberEmail, role } : { teamId: assignment.teamId as string, role };
-}
-
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const ASSIGNEE_KINDS = [
+  { value: "member", label: "Member" },
+  { value: "team", label: "Team" },
+] as const;
 
 function AddRoleSheet({
   open,
@@ -486,33 +474,29 @@ function AddRoleSheet({
   assignments,
   teams,
   teamsError,
-  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   assignments: ProjectRoleAssignment[];
   teams: Team[];
   teamsError: unknown;
-  onSaved: () => void;
 }) {
   const { organizationId, project } = useProject();
   const [kind, setKind] = useState<"member" | "team">("member");
   const [email, setEmail] = useState("");
   const [teamId, setTeamId] = useState("");
   const [role, setRole] = useState<ProjectRole>("developer");
-  const members = useQuery({ queryKey: cpKeys.members(organizationId), queryFn: () => controlPlane.members(organizationId), enabled: open });
+  const members = useMembersQuery(organizationId, { enabled: open });
   const normalized = email.trim().toLowerCase();
   const input: ProjectRoleInput | undefined =
     kind === "member" ? (EMAIL.test(normalized) ? { memberEmail: normalized, role } : undefined) : teamId ? { teamId, role } : undefined;
   const existing = input
     ? assignments.find((entry) => ("memberEmail" in input ? entry.memberEmail?.toLowerCase() === input.memberEmail : entry.teamId === input.teamId))
     : undefined;
-  const save = useMutation({
-    mutationFn: (value: ProjectRoleInput) => projectSettings.setRole(organizationId, project.id, value),
+  const save = useSetProjectRole({ organizationId, projectId: project.id }, {
     onSuccess: () => {
       toast.success(`${kind === "member" ? normalized : (teams.find((team) => team.id === teamId)?.name ?? "The team")} is ${role} on ${project.name}`);
       close(false);
-      onSaved();
     },
   });
   const notAMember = save.error instanceof ApiError && save.error.code === "NOT_A_MEMBER";
@@ -543,26 +527,17 @@ function AddRoleSheet({
             <SheetDescription>For {project.name}, in test and live. The person must already be a member of the organization.</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-4 overflow-y-auto px-4">
-            <div role="radiogroup" aria-label="Assign to" className="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5">
-              {(["member", "team"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={kind === value}
-                  onClick={() => {
-                    setKind(value);
-                    save.reset();
-                  }}
-                  className={cn(
-                    "h-7 rounded-[5px] text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
-                    kind === value && "bg-card text-foreground shadow-xs dark:bg-input/40",
-                  )}
-                >
-                  {value === "member" ? "Member" : "Team"}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label="Assign to"
+              value={kind}
+              onValueChange={(value) => {
+                setKind(value);
+                save.reset();
+              }}
+              options={ASSIGNEE_KINDS}
+              className="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5"
+              itemClassName="flex h-7 items-center justify-center rounded-[5px] text-xs font-medium text-muted-foreground transition-colors hover:text-foreground data-checked:bg-card data-checked:text-foreground data-checked:shadow-xs dark:data-checked:bg-input/40"
+            />
 
             {kind === "member" ? (
               <FormRow label="Member email" htmlFor="role-email" hint="An organization member. Their organization role does not change.">
@@ -668,17 +643,13 @@ const STATUS_COPY: Record<string, string> = {
 
 function EnvironmentStatusPanel() {
   const { organizationId, project, canManage } = useProject();
-  const client = useQueryClient();
   const [pending, setPending] = useState<{ kind: EnvironmentKind; status: "active" | "suspended" } | null>(null);
-  const update = useMutation({
-    mutationFn: (input: { kind: EnvironmentKind; status: "active" | "suspended" }) => projectSettings.setEnvironmentStatus(organizationId, project.id, input.kind, input.status),
+  const update = useSetEnvironmentStatus({ organizationId, projectId: project.id }, {
     onSuccess: (_, input) => {
       toast.success(`${input.status === "suspended" ? "Suspended" : "Resumed"} ${input.kind}`);
       setPending(null);
-      void client.invalidateQueries({ queryKey: cpKeys.project(organizationId, project.id) });
-      void client.invalidateQueries({ queryKey: cpKeys.projects(organizationId) });
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       setPending(null);
       toast.error(error.message);
     },

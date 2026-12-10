@@ -1,7 +1,9 @@
-import { Pool, type PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+import { createPostgresPool } from '@apicenter/runtime';
 import { isDeepStrictEqual } from 'node:util';
 import { PayMongoError } from './payment-errors';
 import { mintPublicId, PAYMENT_PROVIDER, type PaymentResourceType } from './payment-id-map';
+import type { Unchecked } from './unchecked';
 
 /** Trusted tenant identity used to scope payment resources. */
 export type PaymentContext = {
@@ -53,6 +55,12 @@ export type VerifiedWebhook = {
   outbox?: WebhookOutboxEvent;
   receiptStatus: 'processed' | 'needs_reconciliation';
   receiptNote?: string;
+  /**
+   * Applies nothing (only the receipt is kept, as 'superseded') when the named resource already has one
+   * of these statuses. It is checked under a row lock inside the webhook's transaction, so a concurrent
+   * webhook cannot change the status between the check and the write.
+   */
+  unlessCurrentStatus?: { resourceType: string; resourceId: string; statuses: string[]; note: string };
   /** The resource this webhook confirmed as paid, so payee shares attached to it can be held. */
   paidResource?: { resourceType: 'intent' | 'checkout' | 'payment_link'; resourceId: string; paymentId: string };
   /** Refunds this webhook confirmed as succeeded, so payee shares of the payment can be cancelled or clawed back. */
@@ -67,7 +75,34 @@ export interface WebhookEffects {
   apply(webhook: VerifiedWebhook, client?: PoolClient): Promise<void>;
 }
 
-export type AppliedWebhook = { duplicate: boolean; queued: boolean };
+/** `superseded`: the resource already had a status named in `unlessCurrentStatus`; nothing was applied. */
+export type AppliedWebhook = { duplicate: boolean; queued: boolean; superseded?: boolean };
+
+/**
+ * Statuses an owner record never leaves once reached: money moved. A write that would replace them
+ * (a stale provider read, a late failure, a cancel racing a payment) is skipped.
+ */
+export const FINAL_OWNER_STATUSES: Readonly<Record<string, string>> = { intent: 'succeeded', checkout: 'paid' };
+
+function isFinalOwnerStatus(resourceType: string, status: unknown): boolean {
+  const final = FINAL_OWNER_STATUSES[resourceType];
+  return Boolean(final) && typeof status === 'string' && status.toLowerCase() === final;
+}
+
+/** The pool settings for the payment database. Every query and every wait for a connection is bounded. */
+export function paymentPoolConfig(connectionString: string) {
+  const bounded = (name: string, fallback: number) => {
+    const value = Number(process.env[name]);
+    return Number.isInteger(value) && value > 0 ? value : fallback;
+  };
+  return {
+    connectionString,
+    max: bounded('PAYMENT_DATABASE_POOL_MAX', 5),
+    connectionTimeoutMillis: bounded('PAYMENT_DATABASE_CONNECT_TIMEOUT_MS', 5000),
+    statement_timeout: bounded('PAYMENT_DATABASE_STATEMENT_TIMEOUT_MS', 15000),
+    idle_in_transaction_session_timeout: bounded('PAYMENT_DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS', 30000),
+  };
+}
 
 const UPSERT_OWNER = `INSERT INTO shared_payment.resource_owners
     (resource_type, resource_id, environment, tribe_id, project_id, consumer_service_id, reference_id, snapshot,
@@ -89,6 +124,12 @@ const UPSERT_OWNER = `INSERT INTO shared_payment.resource_owners
      AND NOT (EXCLUDED.resource_type = 'refund'
        AND (COALESCE(shared_payment.resource_owners.snapshot->>'status' IN ('succeeded', 'failed'), false)
          OR COALESCE(shared_payment.resource_owners.status IN ('succeeded', 'failed'), false)))
+     -- A succeeded intent or a paid checkout keeps that status (FINAL_OWNER_STATUSES).
+     AND NOT (EXCLUDED.resource_type IN ('intent', 'checkout')
+       AND (CASE EXCLUDED.resource_type WHEN 'intent' THEN 'succeeded' ELSE 'paid' END)
+         IN (lower(COALESCE(shared_payment.resource_owners.status, '')),
+             lower(COALESCE(shared_payment.resource_owners.snapshot->>'status', '')))
+       AND lower(COALESCE(EXCLUDED.status, '')) <> (CASE EXCLUDED.resource_type WHEN 'intent' THEN 'succeeded' ELSE 'paid' END))
    RETURNING aggregate_version`;
 
 const TERMINAL_READ_STATUSES: Record<string, string[]> = {
@@ -198,7 +239,7 @@ export class PaymentOwnerStore {
   private effects?: WebhookEffects;
 
   constructor(connectionString = process.env.SHARED_SERVICES_DATABASE_URL || process.env.PAYMENT_DATABASE_URL || process.env.DATABASE_URL) {
-    if (connectionString) this.pool = new Pool({ connectionString, max: 5 });
+    if (connectionString) this.pool = createPostgresPool({ ...paymentPoolConfig(connectionString), name: 'payments' });
     else if (process.env.NODE_ENV === 'production') throw new Error('Payment database URL is required in production');
   }
 
@@ -454,6 +495,24 @@ export class PaymentOwnerStore {
         return { duplicate: true, queued: false };
       }
 
+      const guard = webhook.unlessCurrentStatus;
+      if (guard) {
+        const current = await client.query(
+          `SELECT status, snapshot->>'status' AS snapshot_status FROM shared_payment.resource_owners
+            WHERE environment = $1 AND resource_type = $2 AND resource_id = $3 FOR UPDATE`,
+          [webhook.environment, guard.resourceType, guard.resourceId]);
+        const row = current.rows[0];
+        const statuses = guard.statuses.map((status) => status.toLowerCase());
+        if (row && [row.status, row.snapshot_status].some((status) => typeof status === 'string'
+          && statuses.includes(status.toLowerCase()))) {
+          await client.query(
+            `UPDATE shared_payment.payment_webhook_events SET status = 'superseded', error_message = $2 WHERE id = $1`,
+            [receipt.rows[0].id, guard.note]);
+          await client.query('COMMIT');
+          return { duplicate: false, queued: false, superseded: true };
+        }
+      }
+
       let aggregateVersion: number | undefined;
       for (const record of webhook.updates) {
         const saved = await client.query(UPSERT_OWNER,
@@ -469,7 +528,7 @@ export class PaymentOwnerStore {
             throw new PayMongoError('Payment resource belongs to another tribe', 403, 'FORBIDDEN');
           }
         }
-        if (this.isAggregate(webhook.outbox, record)) aggregateVersion = Number(saved.rows[0].aggregate_version);
+        if (saved.rowCount && this.isAggregate(webhook.outbox, record)) aggregateVersion = Number(saved.rows[0].aggregate_version);
       }
 
       const outbox = webhook.outbox;
@@ -518,6 +577,16 @@ export class PaymentOwnerStore {
     if (webhook.updates.some((record) => this.foreignOwner(record))) {
       throw new PayMongoError('Payment resource belongs to another tribe', 403, 'FORBIDDEN');
     }
+    const guard = webhook.unlessCurrentStatus;
+    if (guard) {
+      const current = this.memory.get(this.key(webhook.environment, guard.resourceType, guard.resourceId));
+      const statuses = guard.statuses.map((status) => status.toLowerCase());
+      if (current && [current.status, current.snapshot.status].some((status) => typeof status === 'string'
+        && statuses.includes(status.toLowerCase()))) {
+        this.memoryReceipts.set(receiptKey, webhook.payloadHash);
+        return { duplicate: false, queued: false, superseded: true };
+      }
+    }
     let aggregateVersion = 0;
     for (const record of webhook.updates) {
       const version = this.saveInMemory(record);
@@ -539,6 +608,10 @@ export class PaymentOwnerStore {
     if (record.resourceType === 'refund'
       && ['succeeded', 'failed'].includes(String(existing?.snapshot.status ?? existing?.status))) {
       return existing!.aggregateVersion ?? 1;
+    }
+    if (existing && (isFinalOwnerStatus(record.resourceType, existing.status) || isFinalOwnerStatus(record.resourceType, existing.snapshot.status))
+      && !isFinalOwnerStatus(record.resourceType, ownerFacts(record).status)) {
+      return existing.aggregateVersion ?? 1;
     }
     const aggregateVersion = (existing?.aggregateVersion ?? 0) + 1;
     const facts = ownerFacts(record);
@@ -667,7 +740,7 @@ export class PaymentOwnerStore {
         to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at
       FROM shared_payment.resource_owners WHERE ${conditions.join(' AND ')}
       ORDER BY created_at DESC, resource_type DESC, resource_id DESC LIMIT $${values.length}`;
-    let rows: any[];
+    let rows: Unchecked[];
     if (this.pool) {
       rows = (await this.pool.query(sql, values)).rows;
     } else {
@@ -703,22 +776,47 @@ export class PaymentOwnerStore {
       : {}) };
   }
 
-  /** Lists snapshots owned by one project, used for provider resources that are created outside APICenter. */
-  async listOwned(context: PaymentContext, resourceType: string): Promise<Array<Record<string, unknown>>> {
+  /**
+   * One page of the snapshots of one resource type a project owns, newest first. Used for provider
+   * resources created outside APICenter. A page holds at most 200; `nextCursor` continues it.
+   */
+  async listOwned(context: PaymentContext, resourceType: string, page: { limit?: number; cursor?: string } = {}):
+    Promise<{ records: Array<Record<string, unknown>>; nextCursor?: string }> {
+    const limit = Math.min(Math.max(Math.trunc(page.limit ?? 100), 1), 200);
+    const cursor = decodeCursor(page.cursor);
+    if (cursor && cursor.type !== resourceType) throw new PayMongoError('Invalid payment records cursor', 400, 'INVALID_CURSOR');
+    let rows: Array<{ snapshot: Record<string, unknown>; createdAt: string; id: string }>;
     if (this.pool) {
+      const values: unknown[] = [context.environment, context.tribeId, context.projectId, resourceType];
+      let after = '';
+      if (cursor) {
+        values.push(cursor.createdAt, cursor.id);
+        after = 'AND (created_at, resource_id) < ($5::timestamptz, $6)';
+      }
+      values.push(limit + 1);
       const result = await this.pool.query(
-        `SELECT snapshot FROM shared_payment.resource_owners
-         WHERE environment = $1 AND tribe_id = $2 AND project_id = $3 AND resource_type = $4
-         ORDER BY created_at DESC, resource_id DESC`,
-        [context.environment, context.tribeId, context.projectId, resourceType],
+        `SELECT snapshot, resource_id,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at
+         FROM shared_payment.resource_owners
+         WHERE environment = $1 AND tribe_id = $2 AND project_id = $3 AND resource_type = $4 ${after}
+         ORDER BY created_at DESC, resource_id DESC
+         LIMIT $${values.length}`,
+        values,
       );
-      return result.rows.map((row) => row.snapshot);
+      rows = result.rows.map((row) => ({ snapshot: row.snapshot, createdAt: row.cursor_created_at, id: row.resource_id }));
+    } else {
+      rows = [...this.memory.values()]
+        .filter((record) => record.environment === context.environment && record.tribeId === context.tribeId
+          && record.projectId === context.projectId && record.resourceType === resourceType)
+        .map((record) => ({ snapshot: record.snapshot, createdAt: record.createdAt || '', id: record.resourceId }))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .filter((row) => !cursor || row.createdAt < cursor.createdAt || (row.createdAt === cursor.createdAt && row.id < cursor.id))
+        .slice(0, limit + 1);
     }
-    return [...this.memory.values()]
-      .filter((record) => record.environment === context.environment && record.tribeId === context.tribeId
-        && record.projectId === context.projectId && record.resourceType === resourceType)
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || b.resourceId.localeCompare(a.resourceId))
-      .map((record) => record.snapshot);
+    const pageRows = rows.slice(0, limit);
+    const last = pageRows[pageRows.length - 1];
+    return { records: pageRows.map((row) => row.snapshot),
+      ...(rows.length > limit && last ? { nextCursor: encodeCursor(last.createdAt, resourceType, last.id) } : {}) };
   }
 
   private async find(type: string, id: string, environment: string): Promise<OwnerRecord | undefined> {
@@ -733,7 +831,7 @@ export class PaymentOwnerStore {
     return result.rows[0] ? this.fromRow(result.rows[0]) : undefined;
   }
 
-  private fromRow(row: any): OwnerRecord {
+  private fromRow(row: Unchecked): OwnerRecord {
     return { resourceType: row.resource_type, resourceId: row.resource_id,
       environment: row.environment, tribeId: row.tribe_id,
       projectId: row.project_id,

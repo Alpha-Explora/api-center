@@ -80,6 +80,8 @@ async function bootstrap() {
       "X-Correlation-ID",
       "Retry-After",
       "x-idempotency-replayed",
+      // The next page of a paged payments list (plans, payment links).
+      "X-Next-Cursor",
     ],
     credentials: true, // allow Authorization header from browsers
     maxAge: 86_400, // cache preflight for 24 h — reduces OPTIONS volume

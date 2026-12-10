@@ -2,7 +2,6 @@
 import type { ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { GuardedButton } from "@/components/patterns/guarded-button";
@@ -12,11 +11,9 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { ErrorPanel } from "@/components/patterns/notices";
 import { PageHeader } from "@/components/patterns/page-header";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { controlPlane } from "../../data/control-plane-repository";
-import { lifecycle } from "../../data/lifecycle";
 import type { Application } from "../../model/control-plane";
 import { PageSkeleton, RequireEnvironment, useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useEnvironmentApplications, useSetApplicationStatus } from "../../view-models/applications";
 import { AccessTab } from "./access-tab";
 import { RequestLogPanel } from "../requests/request-log-panel";
 import { KeysTab } from "./keys-tab";
@@ -41,17 +38,14 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
 }
 
 function ApplicationDetail({ applicationId }: { applicationId: string }) {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
+  const { kind, canWrite } = useProjectEnvironment();
   const [suspending, setSuspending] = useState(false);
-  const setStatus = useMutation({
-    mutationFn: (status: "active" | "suspended") => lifecycle.setApplicationStatus(organizationId, project.id, kind, applicationId, status),
+  const setStatus = useSetApplicationStatus(applicationId, {
     onSuccess: (_, status) => {
       toast.success(status === "suspended" ? "Application suspended" : "Application resumed");
       setSuspending(false);
-      void client.invalidateQueries({ queryKey: cpKeys.applications(organizationId, project.id, kind) });
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       setSuspending(false);
       toast.error(error.message);
     },
@@ -59,10 +53,7 @@ function ApplicationDetail({ applicationId }: { applicationId: string }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const applications = useQuery({
-    queryKey: cpKeys.applications(organizationId, project.id, kind),
-    queryFn: () => controlPlane.applications(organizationId, project.id, kind),
-  });
+  const applications = useEnvironmentApplications();
   const tab = TABS.some((entry) => entry.id === searchParams.get("tab")) ? (searchParams.get("tab") as string) : TABS[0].id;
 
   if (applications.error) return <ErrorPanel title="The application could not be loaded" error={applications.error} />;

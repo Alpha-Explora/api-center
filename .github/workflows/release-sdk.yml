@@ -12,16 +12,36 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      # Publishing needs packages: write, so only a release tag may publish, never a branch.
+      - name: Require an sdk-v tag that matches the SDK version
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/tags/sdk-v*) ;;
+            *) echo "::error::Run this workflow on an sdk-vX.Y.Z tag (got $REF): gh workflow run release-sdk.yml --ref sdk-vX.Y.Z"; exit 1 ;;
+          esac
+
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           registry-url: https://npm.pkg.github.com
           cache: npm
           cache-dependency-path: package-lock.json
+
+      - name: Check the tag names the SDK version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION=$(node -p "require('./packages/sdk/package.json').version")
+          if [ "$REF_NAME" != "sdk-v$VERSION" ]; then
+            echo "::error::Tag $REF_NAME does not match packages/sdk/package.json version $VERSION"
+            exit 1
+          fi
 
       - name: Install
         run: npm ci

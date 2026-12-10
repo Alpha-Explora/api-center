@@ -9,6 +9,7 @@ import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane
 import { WorkloadBindingService } from "../../../../apps/gateway/src/domains/control-plane/workload-binding.service";
 import { isWorkloadIdentityToken, WorkloadTokenVerifier } from "../../../../apps/gateway/src/domains/control-plane/workload-identity";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000501";
 const AUDIENCE = "https://api.apicenter.example";
@@ -64,14 +65,14 @@ describe("workload identity on the request path", () => {
   let admin: ControlPlaneAdminService;
   let bindings: WorkloadBindingService;
   let access: ApplicationAccessService;
-  let audit: { record: jest.Mock };
+  let audit: { record: jest.Mock; recordRequired: jest.Mock };
   const { privateKey } = generateKeyPairSync("ed25519");
 
   beforeEach(() => {
     prisma = createFakeControlPlanePrisma();
     prisma.organization.rows.push({ id: ORG, status: "active" });
     const db = prisma as unknown as PrismaService;
-    audit = { record: jest.fn().mockResolvedValue(undefined) };
+    audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() };
     const auditEvents = audit as unknown as AuditEventsService;
     admin = new ControlPlaneAdminService(db, auditEvents);
     bindings = new WorkloadBindingService(db, auditEvents);
@@ -104,7 +105,7 @@ describe("workload identity on the request path", () => {
     await bindings.revoke(scope, app.id, binding.id, actor);
     await expect(send()).rejects.toMatchObject({ status: 401 });
 
-    const workloadEvents = audit.record.mock.calls.map(([event]) => event).filter((event) => event.resourceType === "cp_workload_binding");
+    const workloadEvents = audit.recordRequired.mock.calls.map(([event]) => event).filter((event) => event.resourceType === "cp_workload_binding");
     expect(workloadEvents.map((event) => [event.type, event.organizationId, event.projectId, event.environment])).toEqual([
       ["control_plane.workload.bound", ORG, scope.projectId, "test"],
       ["control_plane.workload.revoked", ORG, scope.projectId, "test"],

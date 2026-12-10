@@ -1347,9 +1347,22 @@
         "tags": [
           "Payments"
         ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ListPageLimit"
+          },
+          {
+            "$ref": "#/components/parameters/ListPageCursor"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Payment links owned by the calling project",
+            "description": "Payment links owned by the calling project. The body is one page; follow X-Next-Cursor for the next.",
+            "headers": {
+              "X-Next-Cursor": {
+                "$ref": "#/components/headers/NextCursor"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1372,6 +1385,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -1599,9 +1615,22 @@
         "tags": [
           "Payments"
         ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ListPageLimit"
+          },
+          {
+            "$ref": "#/components/parameters/ListPageCursor"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Plans owned by the calling project",
+            "description": "Plans owned by the calling project. The body is one page; follow X-Next-Cursor for the next.",
+            "headers": {
+              "X-Next-Cursor": {
+                "$ref": "#/components/headers/NextCursor"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1624,6 +1653,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -4901,7 +4933,34 @@
         "description": "An application key (ak_test_… or ak_live_…). The key alone identifies the application, its project and its environment; each call needs a grant for its action."
       }
     },
+    "headers": {
+      "NextCursor": {
+        "description": "Cursor for the next page. Send it as the cursor query parameter to read the next page. Absent on the last page.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
     "parameters": {
+      "ListPageLimit": {
+        "name": "limit",
+        "in": "query",
+        "description": "Most items to return in one page. A value outside 1-200 returns HTTP 400 with code INVALID_LIMIT.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 100
+        }
+      },
+      "ListPageCursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "The X-Next-Cursor header of the previous page. Omit it for the first page.",
+        "schema": {
+          "type": "string"
+        }
+      },
       "IdempotencyKey": {
         "name": "Idempotency-Key",
         "in": "header",
@@ -6825,10 +6884,11 @@
                     ]
                   }
                 ],
-                "description": "A nonempty address string. Legacy recipient objects containing email are also accepted; syntax is not validated by the runtime."
+                "description": "One email address (local part, @, and a domain with a dot; at most 320 characters). Legacy recipient objects containing email are also accepted."
               },
               {
                 "type": "array",
+                "description": "At most 50 recipients. Each recipient counts toward the project's daily email limit.",
                 "items": {
                   "anyOf": [
                     {
@@ -6848,9 +6908,10 @@
                       ]
                     }
                   ],
-                  "description": "A nonempty address string. Legacy recipient objects containing email are also accepted; syntax is not validated by the runtime."
+                  "description": "One email address (local part, @, and a domain with a dot; at most 320 characters). Legacy recipient objects containing email are also accepted."
                 },
-                "minItems": 1
+                "minItems": 1,
+                "maxItems": 50
               }
             ]
           },
@@ -7512,8 +7573,8 @@
           },
           "codeChallengeMethod": {
             "type": "string",
+            "description": "Only S256 is accepted; plain is refused with 400 UNSUPPORTED_PKCE_METHOD.",
             "enum": [
-              "plain",
               "S256"
             ],
             "default": "S256"

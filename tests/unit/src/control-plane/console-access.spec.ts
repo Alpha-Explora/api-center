@@ -3,7 +3,7 @@ import type { PrismaService } from "../../../../apps/gateway/src/database/prisma
 import type { AuditEventsService } from "../../../../apps/gateway/src/domains/compliance/audit/audit-events.service";
 import type { ConfigService } from "../../../../apps/gateway/src/config/config.service";
 import type { ScopedAdminGuard } from "../../../../apps/gateway/src/domains/auth-security/auth/guards/scoped-admin.guard";
-import { ControlPlaneAdminController } from "../../../../apps/gateway/src/domains/control-plane/control-plane-admin.controller";
+import { consoleRoutes, type ConsoleRoutes } from "./console-routes";
 import { ControlPlaneAdminService } from "../../../../apps/gateway/src/domains/control-plane/control-plane-admin.service";
 import { ConsoleAccessService } from "../../../../apps/gateway/src/domains/control-plane/console-access.service";
 import { OrganizationPeopleService } from "../../../../apps/gateway/src/domains/control-plane/organization-people.service";
@@ -11,6 +11,7 @@ import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane
 import { ConsoleActorGuard, type ConsoleRequest } from "../../../../apps/gateway/src/domains/control-plane/console-actor.guard";
 import { canPerform, type ConsoleActor, type MemberAccess } from "../../../../apps/gateway/src/domains/control-plane/console-access.policy";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const APPROVAL_ID = "3f2b8c1e-7a4d-4e6f-9b0a-1c2d3e4f5a6b";
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000c1";
@@ -19,7 +20,7 @@ const platform: ConsoleActor = { kind: "platform", id: "platform" };
 const member = (email: string, subject = `sub-${email}`): ConsoleActor => ({ kind: "member", email, subject, platformAdmin: false });
 
 let prisma: FakeControlPlanePrisma;
-let controller: ControlPlaneAdminController;
+let controller: ConsoleRoutes;
 
 function req(actor: ConsoleActor): ConsoleRequest {
   return { consoleActor: actor } as ConsoleRequest;
@@ -42,17 +43,13 @@ beforeEach(() => {
     prisma.organizationMember.rows.push({ organizationId: ORG, email, role, status: "active", subject: null });
   }
   const db = prisma as unknown as PrismaService;
-  const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
-  controller = new ControlPlaneAdminController(
-    new ControlPlaneAdminService(db, audit),
-    new ConsoleAccessService(db),
-    new OrganizationPeopleService(db, audit),
-    new QuotaService(db, audit),
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-  );
+  const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
+  controller = consoleRoutes({
+    controlPlane: new ControlPlaneAdminService(db, audit),
+    access: new ConsoleAccessService(db),
+    people: new OrganizationPeopleService(db, audit),
+    quotas: new QuotaService(db, audit),
+  });
 });
 
 async function createProject(actor: ConsoleActor, slug = "serbizio") {
@@ -149,17 +146,14 @@ describe("console access through the control plane API", () => {
     await controller.setProjectRole({ organizationId: ORG, projectId: project.id }, { memberEmail: "dev2@example.test", role: "developer" }, req(member("owner@example.test")));
     const configure = jest.fn(async (_scope: unknown, _capability: string, method: string) => (method === "GET" ? { messageTemplate: "Acme code: {{code}}" } : { saved: true }));
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
-    const withConfig = new ControlPlaneAdminController(
-      new ControlPlaneAdminService(db, audit),
-      new ConsoleAccessService(db),
-      new OrganizationPeopleService(db, audit),
-      new QuotaService(db, audit),
-      {} as never,
-      { configure } as never,
-      {} as never,
-      {} as never,
-    );
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
+    const withConfig = consoleRoutes({
+      controlPlane: new ControlPlaneAdminService(db, audit),
+      access: new ConsoleAccessService(db),
+      people: new OrganizationPeopleService(db, audit),
+      quotas: new QuotaService(db, audit),
+      configuration: { configure } as never,
+    });
     const params = { ...env(project.id), capability: "otp" };
     const developer = req(member("dev2@example.test"));
     const puts = () => configure.mock.calls.filter(([, , method]) => method === "PUT").length;
@@ -181,17 +175,14 @@ describe("console access through the control plane API", () => {
     const project = await createProject(member("owner@example.test"));
     const decideActivation = jest.fn().mockResolvedValue({ id: "apr_1", status: "approved" });
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
-    const withLive = new ControlPlaneAdminController(
-      new ControlPlaneAdminService(db, audit),
-      new ConsoleAccessService(db),
-      new OrganizationPeopleService(db, audit),
-      new QuotaService(db, audit),
-      { decideActivation } as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
+    const withLive = consoleRoutes({
+      controlPlane: new ControlPlaneAdminService(db, audit),
+      access: new ConsoleAccessService(db),
+      people: new OrganizationPeopleService(db, audit),
+      quotas: new QuotaService(db, audit),
+      live: { decideActivation } as never,
+    });
     const params = (decision: string) => ({ organizationId: ORG, projectId: project.id, approvalRequestId: APPROVAL_ID, decision });
 
     await expect(withLive.decideActivation(params("approve"), {}, req(platform))).rejects.toMatchObject({ code: "APPROVER_NOT_A_PERSON" });

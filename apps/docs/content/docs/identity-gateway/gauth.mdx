@@ -27,7 +27,9 @@ const authorization = await api.auth.google.getAuthorizationUrl({
 
 ## Exchange the authorization code
 
-After Google redirects to an allowed URL, exchange the code with the saved state. The optional `codeVerifier` supports PKCE when the flow uses a code challenge.
+After Google redirects to an allowed URL, exchange the code with the saved state within 10 minutes: the state stops verifying at the authorization response's `expiresAt`, and an expired state returns `400 INVALID_OAUTH_STATE`. The optional `codeVerifier` supports PKCE when the flow uses a code challenge; only `codeChallengeMethod: 'S256'` is accepted (`plain` returns `400 UNSUPPORTED_PKCE_METHOD`).
+
+The SDK sends the exchange once and never retries it, because Google accepts an authorization code only once. When Google refuses the code (already used, expired, or issued to another client), the exchange returns `400 GOOGLE_TOKEN_EXCHANGE_REJECTED` with Google's short error code in `details.providerError` (for example `invalid_grant`); start a new sign-in. A refused refresh token returns `400 GOOGLE_TOKEN_REFRESH_REJECTED`. Google outages return `502`.
 
 ```ts
 const tokens = await api.auth.google.exchangeCode({
@@ -55,11 +57,11 @@ await api.auth.google.logout({ token: refreshed.accessToken });
 
 ## Verify an OIDC ID token
 
-The SDK currently does not wrap token verification. Call the REST endpoint with a service bearer token:
+The SDK currently does not wrap token verification. Call the REST endpoint with the application key; the project and environment come from that key, never from the request:
 
 ```http
 POST /api/v1/shared/gauth/verify-token
-Authorization: Bearer <service-token>
+Authorization: Bearer <application key>
 Content-Type: application/json
 
 {"idToken":"<google-id-token>"}

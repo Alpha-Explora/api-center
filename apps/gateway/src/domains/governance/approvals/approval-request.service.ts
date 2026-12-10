@@ -48,9 +48,12 @@ export class ApprovalRequestService {
     this.approvalPrisma = prisma as unknown as ApprovalPrisma;
   }
 
+  /** `transaction`: create it in the caller's transaction, so it commits with whatever else that writes. */
   async createRequest(
     input: CreateApprovalRequestInput,
+    transaction?: Prisma.TransactionClient,
   ): Promise<ApprovalRequest> {
+    if (transaction) return new ApprovalRequestService(transaction).createRequest(input);
     this.validateCreate(input);
     return this.approvalPrisma.approvalRequest.create({
       data: {
@@ -136,7 +139,9 @@ export class ApprovalRequestService {
   async approveRequest(
     approvalRequestId: string,
     approvedBy: string,
+    transaction?: Prisma.TransactionClient,
   ): Promise<ApprovalRequest> {
+    if (transaction) return new ApprovalRequestService(transaction).approveRequest(approvalRequestId, approvedBy);
     const request = await this.getRequired(approvalRequestId);
     this.assertStatus(request, "pending");
     if (request.requestedBy === approvedBy) {
@@ -155,7 +160,9 @@ export class ApprovalRequestService {
     approvalRequestId: string,
     rejectedBy: string,
     rejectionReason: string,
+    transaction?: Prisma.TransactionClient,
   ): Promise<ApprovalRequest> {
+    if (transaction) return new ApprovalRequestService(transaction).rejectRequest(approvalRequestId, rejectedBy, rejectionReason);
     return this.transition(approvalRequestId, "pending", {
       status: "rejected",
       rejectedBy,

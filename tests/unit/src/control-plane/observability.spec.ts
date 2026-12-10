@@ -16,6 +16,7 @@ import { buildUsageSeries, usageWindow } from "../../../../apps/gateway/src/doma
 import { buildQuotaMeters } from "../../../../apps/gateway/src/domains/control-plane/observability/quota-meters";
 import { redactAuditDetails, toAuditLogEntry } from "../../../../apps/gateway/src/domains/control-plane/observability/audit-log";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000e1";
 const NOW = new Date("2026-11-20T10:17:30Z");
@@ -214,7 +215,7 @@ describe("quota meters and usage from the request path", () => {
     prisma = createFakeControlPlanePrisma();
     prisma.organization.rows.push({ id: ORG, status: "active" });
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     admin = new ControlPlaneAdminService(db, audit);
     quotas = new QuotaService(db, audit);
     observability = new ObservabilityService(db, {} as never, audit);

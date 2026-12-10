@@ -7,9 +7,10 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { Client, Pool } from 'pg';
+import { describeWithDatabase } from './support/database';
 
 const adminUrl = process.env.MIGRATION_TEST_DATABASE_URL;
-const testDatabase = adminUrl ? describe : describe.skip;
+const testDatabase = describeWithDatabase('MIGRATION_TEST_DATABASE_URL');
 const MIGRATION = '20261124001700_owned_payment_ids.sql';
 const MINTED = /^(chk|pi|pay|ref|cus|plan|pl|sub|inv)_[0-9a-hjkmnp-tv-z]{26}$/;
 const migrations = join(__dirname, '../../supabase/migrations');
@@ -71,6 +72,10 @@ testDatabase('APICenter-owned payment IDs', () => {
       VALUES ('stored', 'f', '{"status":201,"body":"{\\"checkoutId\\":\\"chk_OldCheckout1\\"}"}', now() + interval '1 day'),
              ('unresolved', 'f', NULL, NULL)`);
     await pool.query(readFileSync(join(migrations, MIGRATION), 'utf8'));
+    // The runtime under test is the current one, so bring the schema up to date after the migration.
+    for (const file of readdirSync(migrations).filter((name) => name.endsWith('.sql') && name > MIGRATION).sort()) {
+      await pool.query(readFileSync(join(migrations, file), 'utf8'));
+    }
   }, 120_000);
 
   afterAll(async () => {

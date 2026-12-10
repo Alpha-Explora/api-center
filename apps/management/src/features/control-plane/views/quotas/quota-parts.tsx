@@ -1,14 +1,12 @@
 "use client";
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FormRow, NativeSelect } from "@/components/patterns/form";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
 import { formatQuotaLimit, formatWindow, WINDOW_PRESETS, type QuotaForm, type QuotaFormErrors, type QuotaPolicy } from "../../model/quotas";
-import { cpKeys } from "../../view-models/query-keys";
+import { useCapabilityCatalog } from "../../view-models/catalog";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
 export const QUOTA_RULES =
@@ -29,7 +27,7 @@ export function QuotaPolicyFields({
   errors: QuotaFormErrors;
   idPrefix: string;
 }) {
-  const catalog = useQuery({ queryKey: cpKeys.catalog, queryFn: controlPlane.capabilities, staleTime: 5 * 60_000 });
+  const catalog = useCapabilityCatalog();
   const set = (patch: Partial<QuotaForm>) => onChange({ ...form, ...patch });
   return (
     <>

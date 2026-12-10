@@ -28,6 +28,16 @@ The response includes `paymentLinkId`, the hosted `url`, and `referenceNumber`, 
 
 Payment links are scoped to the project that created them. The payment provider reports `status` as `active` or `archived`, and the `active` and `archived` fields follow it. When the payment provider reports a paid payment for a link, APICenter finds the link by its reference number or the provider's link ID, and sets `status` to `paid`. Your `referenceId` is never used for that match, so projects can reuse reference values safely. Archiving a link changes whether it accepts payments; it does not mean a payment completed.
 
+### Reading a long list
+
+The plan and payment link lists come one page at a time. `limit` sets the page size, from 1 to 200 (default 100); any other value returns HTTP 400 with code `INVALID_LIMIT`. The body is still a plain array. When more items follow, the response carries an `X-Next-Cursor` header: send its value as `cursor` to read the next page, and stop when a response has no `X-Next-Cursor`.
+
+```http
+GET /api/v1/payments/payment-links?limit=200&cursor=<X-Next-Cursor from the previous page>
+```
+
+The SDK follows the cursor for you. `list()` returns every item, and throws an `ApiCenterError` with code `LIST_TOO_LONG` instead of returning part of a list longer than 50 pages of 200. `listAll()` fetches pages as you iterate, with no limit: `for await (const link of api.payments.paymentLinks.listAll())`.
+
 ## QR Ph
 
 Create a payment intent, QR Ph payment method, and attachment in one APICenter call:

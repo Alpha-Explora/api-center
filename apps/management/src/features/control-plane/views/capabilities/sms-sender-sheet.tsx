@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,21 +12,16 @@ import { FormRow } from "@/components/patterns/form";
 import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { DescriptionList } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { capabilityConfiguration } from "../../data/capability-configuration";
 import { environmentWriteReason } from "../../model/access";
 import { fieldErrors } from "../../model/form-errors";
 import { smsSenderBody, smsSenderFormSchema, smsSenderSummary, type SmsSender, type SmsSenderForm } from "../../model/sms-sender";
-import { configurationKey } from "../../view-models/configuration-key";
+import { useClearSmsSender, useSaveSmsSender, useSmsSender } from "../../view-models/capabilities";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 
 /** The environment's pinned SMS sender ID, from the SMS runtime, and the form to pin or clear it. */
 export function SmsSenderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const settings = useQuery({
-    queryKey: configurationKey(organizationId, project.id, kind, "sms"),
-    queryFn: () => capabilityConfiguration.smsSender({ organizationId, projectId: project.id, kind }),
-    enabled: open,
-  });
+  const { project, kind } = useProjectEnvironment();
+  const settings = useSmsSender({ enabled: open });
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -57,25 +51,20 @@ export function SmsSenderSheet({ open, onOpenChange }: { open: boolean; onOpenCh
 
 function SmsSenderForm({ current, onDone }: { current: SmsSender; onDone: () => void }) {
   const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
-  const scope = { organizationId, projectId: project.id, kind };
-  const featurePrompt = useFeaturePrompt(scope);
+  const featurePrompt = useFeaturePrompt({ organizationId, projectId: project.id, kind });
   const [form, setForm] = useState<SmsSenderForm>({ senderId: current.senderId ?? "" });
   const [submitted, setSubmitted] = useState(false);
   const [confirm, setConfirm] = useState<"save" | "clear" | null>(null);
   const finish = (message: string) => {
     toast.success(message);
-    void client.invalidateQueries({ queryKey: configurationKey(organizationId, project.id, kind, "sms") });
     onDone();
   };
-  const save = useMutation({
-    mutationFn: () => capabilityConfiguration.saveSmsSender(scope, smsSenderBody(form)),
+  const save = useSaveSmsSender({
     onSettled: () => setConfirm(null),
-    onError: (error) => { if (featurePrompt.handle(error, smsSenderBody(form))) save.reset(); },
+    onError: (error, body) => { if (featurePrompt.handle(error, body)) save.reset(); },
     onSuccess: (sender) => finish(`SMS in ${kind} now sends as ${sender.senderId}`),
   });
-  const clear = useMutation({
-    mutationFn: () => capabilityConfiguration.clearSmsSender(scope),
+  const clear = useClearSmsSender({
     onSettled: () => setConfirm(null),
     onSuccess: () => finish(`SMS in ${kind} uses the platform sender again`),
   });
@@ -94,7 +83,7 @@ function SmsSenderForm({ current, onDone }: { current: SmsSender; onDone: () => 
           setSubmitted(true);
           if (!parsed.success) return;
           if (kind === "live") setConfirm("save");
-          else save.mutate();
+          else save.mutate(smsSenderBody(form));
         }}
       >
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
@@ -176,7 +165,7 @@ function SmsSenderForm({ current, onDone }: { current: SmsSender; onDone: () => 
         }
         confirmLabel="Pin sender"
         busy={save.isPending}
-        onConfirm={() => save.mutate()}
+        onConfirm={() => save.mutate(smsSenderBody(form))}
       />
       <ConfirmDialog
         open={confirm === "clear"}

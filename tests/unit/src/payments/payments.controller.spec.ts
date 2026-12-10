@@ -180,6 +180,39 @@ describe('PaymentsController', () => {
     }
   });
 
+  it.each(['/plans', '/payment-links'])('pages GET %s with limit and cursor and passes the next cursor on', async (path) => {
+    const controller = createController();
+    const records = [{ id: 'rec_1' }];
+    mockedAxios.request.mockResolvedValueOnce({
+      status: 200,
+      headers: { 'content-type': 'application/json', 'x-next-cursor': 'eyJpZCI6InJlY18xIn0' },
+      data: JSON.stringify({ success: true, data: records }),
+    } as any);
+    const { res, state } = response();
+
+    await controller.proxy({ ...request(path, 'GET'), query: { limit: '50', cursor: 'eyJpZCI6InJlY18wIn0', tribeId: 'other' } }, res);
+
+    // Only the page reaches the runtime; the body stays a plain array and the cursor travels in a header.
+    expect(mockedAxios.request.mock.calls[0][0].params).toEqual({ limit: '50', cursor: 'eyJpZCI6InJlY18wIn0' });
+    expect(state.status).toBe(200);
+    expect(state.headers['X-Next-Cursor']).toBe('eyJpZCI6InJlY18xIn0');
+    expect(Array.isArray(JSON.parse(String(state.body)).data)).toBe(true);
+  });
+
+  it('sends no X-Next-Cursor on the last page or for a malformed cursor', async () => {
+    const controller = createController();
+    for (const header of [undefined, 'bad cursor; Set-Cookie: x=1']) {
+      mockedAxios.request.mockResolvedValueOnce({
+        status: 200,
+        headers: { 'content-type': 'application/json', ...(header ? { 'x-next-cursor': header } : {}) },
+        data: JSON.stringify({ success: true, data: [] }),
+      } as any);
+      const { res, state } = response();
+      await controller.proxy({ ...request('/plans', 'GET'), query: {} }, res);
+      expect(state.headers).not.toHaveProperty('X-Next-Cursor');
+    }
+  });
+
   it('uses the authenticated principal for tenant/environment and normalizes provider resources', async () => {
     const controller = createController();
     const { res, state } = response();
@@ -454,9 +487,51 @@ describe('PaymentsController', () => {
     expect(state.status).toBe(502);
     expect(state.body).toEqual({
       success: false,
-      error: { code: 'PAYMENT_UPSTREAM_UNREACHABLE', message: 'identity token unavailable' },
+      // The cause stays in the log; the caller never sees internal detail.
+      error: { code: 'PAYMENT_UPSTREAM_UNREACHABLE', message: 'Payment upstream authentication unavailable' },
     });
     expect(mockedAxios.request).not.toHaveBeenCalled();
+  });
+
+  it('returns a fixed message when the payment runtime cannot be reached', async () => {
+    mockedAxios.request.mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.8.0.9:8080'));
+    const { res, state } = response();
+    await createController().proxy(request('/checkouts', 'POST', {
+      referenceId: 'order-unreachable', amount: { amountMinor: 100, currency: 'PHP' },
+      successUrl: 'https://app.test/success', cancelUrl: 'https://app.test/cancel',
+    }), res);
+
+    expect(state.status).toBe(502);
+    expect(state.body).toEqual({ success: false, error: { code: 'PAYMENT_UPSTREAM_UNREACHABLE', message: 'Payment upstream unreachable' } });
+  });
+
+  it('replays a completed request without counting it toward payment limits', async () => {
+    const controller = createController();
+    const body = { referenceId: 'order-replay', amount: { amountMinor: 39900, currency: 'PHP' },
+      successUrl: 'https://app.test/success', cancelUrl: 'https://app.test/cancel' };
+    const first = response();
+    await controller.proxy(request('/checkouts', 'POST', body), first.res);
+    expect(first.state.status).toBe(200);
+    expect(paymentLimits.enforce).toHaveBeenCalledTimes(1);
+
+    // The project's per-minute budget is now spent: a new payment is refused, but the retry replays.
+    paymentLimits.enforce.mockRejectedValue({ status: 429, response: { code: 'PAYMENT_RATE_LIMIT_EXCEEDED' } });
+    try {
+      const retry = response();
+      await controller.proxy(request('/checkouts', 'POST', body), retry.res);
+      expect(retry.state.status).toBe(200);
+      expect(retry.state.headers['x-idempotency-replayed']).toBe('true');
+      expect(retry.state.body).toBe(first.state.body);
+      expect(paymentLimits.enforce).toHaveBeenCalledTimes(1);
+      expect(mockedAxios.request).toHaveBeenCalledTimes(1);
+
+      const other = request('/checkouts', 'POST', { ...body, referenceId: 'order-new' });
+      other.headers['idempotency-key'] = 'idempotency-key-other-1';
+      await expect(controller.proxy(other, response().res)).rejects.toMatchObject({ status: 429 });
+    } finally {
+      paymentLimits.enforce.mockReset();
+      paymentLimits.enforce.mockResolvedValue(undefined);
+    }
   });
 
   it('reports a non-JSON runtime rejection with its HTTP status', async () => {

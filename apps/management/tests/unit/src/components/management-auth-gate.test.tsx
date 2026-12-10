@@ -115,7 +115,7 @@ describe("ManagementAuthGate", () => {
   });
 
   it("shows why a denied account cannot sign in, and keeps the console closed", async () => {
-    signInWithGoogleMock.mockRejectedValue(new Error(NON_MEMBER_MESSAGE));
+    signInWithGoogleMock.mockRejectedValue(new ApiError(NON_MEMBER_MESSAGE, 403, "NO_ORGANIZATION_ACCESS"));
     const google = googleStub();
     renderGate();
 
@@ -125,6 +125,18 @@ describe("ManagementAuthGate", () => {
     expect(screen.getByText("No access to APICenter")).toBeTruthy();
     expect(screen.getByText(NON_MEMBER_MESSAGE)).toBeTruthy();
     expect(screen.queryByText("Management app")).toBeNull();
+  });
+
+  it("says sign-in is not set up when the console's settings are broken, instead of asking to sign in again", async () => {
+    signInWithGoogleMock.mockRejectedValue(new ApiError("Sign-in is not set up correctly on this console.", 500, "AUTH_NOT_CONFIGURED"));
+    const google = googleStub();
+    renderGate();
+
+    await google.ready();
+    await google.signIn("token");
+
+    expect(screen.getByText("Sign-in is not set up")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("tells a failed access lookup apart from a denied account", async () => {

@@ -45,13 +45,15 @@ npm run test                                    # gateway and runtimes (Jest)
 npm run test --workspace @apicenter/management  # console (Vitest)
 ```
 
-Pull requests run typecheck, lint, boundaries and both suites automatically (`.github/workflows/pr-checks.yml`). The full CI with the Docker build is manual: `gh workflow run ci.yml --ref <branch>`.
+Pull requests run typecheck, lint, boundaries, the deployment-config tests and both suites automatically (`.github/workflows/pr-checks.yml`). When a pull request changes `supabase/`, `prisma/`, `apps/payments`, `apps/webhooks`, `tests/db` or `tests/integration`, a second job replays the migrations onto an empty Postgres and runs `npm run db:test:ci` and `npm run test:integration` against it. Database integration suites skip locally without their database variable (see `tests/integration/support/database.ts`) and fail in CI. The full CI with the Docker build is manual: `gh workflow run ci.yml --ref <branch>`.
 
 ### Boundary & Monorepo Validation
 
 ```bash
-npm run check:boundaries
-npm run check:monorepo
+npm run check:boundaries       # gateway bounded contexts, schema ownership, and the workspace import rules
+npm run check:boundaries:test  # tests for the boundary checker
+npm run check:monorepo         # workspace layout and workspace import rules only
+npm run test:infra             # Cloud Build and Cloud Run config tests
 ```
 
 ### Lint and Format
@@ -72,7 +74,7 @@ npm run typecheck
 - Gateway Entry point: `apps/gateway/src/main.ts`
 - Gateway Root module: `apps/gateway/src/app.module.ts`
 - Gateway domain modules: Organized under `apps/gateway/src/domains/` (`auth-security`, `compliance`, `control-plane`, `gateway-proxy`, `governance`, `payments`, `runtime-ops`)
-- Boundary rules: Strictly enforced by `scripts/check-boundaries.js` and `scripts/check-monorepo-boundary.js`
+- Boundary rules: `scripts/check-boundaries.js` checks gateway bounded-context imports, schema and Prisma model ownership. `scripts/check-monorepo-boundary.js` checks workspace imports: a workspace under `apps/*` or `packages/*` imports another only by its package name, only when its `package.json` declares it, and never by a relative path out of its own directory or a deep `/src/` import. Both resolve imports with the TypeScript scanner (static, type-only, `import()` and `require()`). TypeScript `rootDir` settings are a second line of defense.
 - Tests live under `tests/`: unit specs mirror source paths under `tests/unit/`, integration script tests live under `tests/integration/`, and e2e specs/config live under `tests/e2e/`
 
 ## Conventions

@@ -38,7 +38,7 @@ Options, all optional: `apiKey` (instead of the variable), `timeoutMs` per attem
 
 ## Retries and idempotency
 
-The SDK retries network errors, timeouts, 408, 429 and 5xx, with backoff and respecting `Retry-After`. Every write carries an `Idempotency-Key`, generated per call and reused across those retries, so a retry never repeats the write.
+The SDK retries network errors, timeouts, 408, 429 and 5xx, with backoff and respecting `Retry-After`. Every write carries an `Idempotency-Key`, generated per call and reused across those retries, so a retry never repeats the write. When a retried write only learns that the first attempt's outcome is unsettled (409 `IDEMPOTENCY_OUTCOME_UNKNOWN` or `IDEMPOTENCY_KEY_IN_PROGRESS`), the SDK throws the first attempt's error, which says what went wrong. `auth.google.exchangeCode` is never retried, because Google accepts an authorization code once.
 
 Pass your own key when the write belongs to a business operation that may be retried later, for example after your process restarts. Store it with the operation:
 
@@ -65,6 +65,8 @@ for await (const record of api.payments.records.listAll({ status: 'paid' })) {
   // every matching record, fetched page by page
 }
 ```
+
+`plans.list()` and `paymentLinks.list()` read every page and return the whole list; past 50 pages of 200 they throw an `ApiCenterError` with code `LIST_TOO_LONG` rather than return part of it. Their `listAll()` fetches pages as you iterate, with no limit.
 
 A checkout is paid when your webhook receives `payment.checkout.paid` (or `checkouts.getByReference` says so). A browser redirect to your success URL is not proof of payment.
 

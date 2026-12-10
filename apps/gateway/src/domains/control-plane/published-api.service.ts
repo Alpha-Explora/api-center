@@ -5,19 +5,21 @@
 // Grants never cross organizations or environment kinds.
 
 import { Injectable } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
-import { AuditEventsService, type AuditOwner } from "@audit/audit-events.service";
-import { AppError, ConflictError, NotFoundError, ValidationError } from "@shared/errors";
+import { AuditEventsService } from "@audit/audit-events.service";
+import { AppError, NotFoundError, ValidationError } from "@shared/errors";
 import { assertPublicUpstream, upstreamGuardOptions } from "@shared/proxy/upstream-guard";
 import { newResourceId } from "./application-credential";
 import { isValidPathPattern } from "./api-operations";
 import { withTenant, type TenantDb } from "./tenant-transaction";
+import { recordControlPlaneAudit, uniqueOrConflict } from "./control-plane-audit";
 import type { EnvironmentScope } from "./control-plane-admin.service";
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const ACTION_PATTERN = /^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)+$/;
+/** The newest access requests a project list shows, incoming or outgoing; older ones are decided history. */
+export const ACCESS_REQUEST_LIST_LIMIT = 200;
 
 function newId(prefix: "api" | "acr"): string {
   if (prefix === "api") return newResourceId("api");
@@ -55,10 +57,9 @@ export class PublishedApiService {
   async publish(scope: EnvironmentScope, input: PublishInput, actor: string) {
     validateOperations(input.operations);
     await assertPublicUpstream(input.upstreamUrl, upstreamGuardOptions());
-    const api = await this.tenant(scope.organizationId, async (db) => {
+    const api = await uniqueOrConflict(`API slug '${input.slug}' is already used in this environment`, () => this.tenant(scope.organizationId, async (db) => {
       const environment = await requireEnvironment(db, scope);
-      try {
-        const created = await db.cpPublishedApi.create({
+      const created = await db.cpPublishedApi.create({
           data: {
             id: newId("api"),
             organizationId: scope.organizationId,
@@ -71,19 +72,13 @@ export class PublishedApiService {
             createdBy: actor,
           },
         });
-        await db.cpPublishedApiOperation.createMany({ data: operationRows(scope.organizationId, created.id, input.operations) });
-        return created;
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-          throw new ConflictError(`API slug '${input.slug}' is already used in this environment`);
-        }
-        throw error;
-      }
-    });
-    await this.recordAudit(scope, "control_plane.api.published", actor, api.id, scope.environmentKind, {
-      projectId: scope.projectId,
-      operations: input.operations.length,
-    });
+      await db.cpPublishedApiOperation.createMany({ data: operationRows(scope.organizationId, created.id, input.operations) });
+      await this.recordAudit(db, scope, "control_plane.api.published", actor, created.id, scope.environmentKind, {
+        projectId: scope.projectId,
+        operations: input.operations.length,
+      });
+      return created;
+    }));
     return this.get(scope.organizationId, api.id);
   }
 
@@ -97,13 +92,20 @@ export class PublishedApiService {
   }
 
   async listForEnvironment(scope: EnvironmentScope) {
-    const ids = await this.tenant(scope.organizationId, async (db) => {
+    // One transaction for the list and every API's operations, not one per API.
+    return this.tenant(scope.organizationId, async (db) => {
       const environment = await requireEnvironment(db, scope);
-      return (await db.cpPublishedApi.findMany({ where: { organizationId: scope.organizationId, environmentId: environment.id }, select: { id: true } })).map(
-        (row) => row.id,
-      );
+      const apis = await db.cpPublishedApi.findMany({ where: { organizationId: scope.organizationId, environmentId: environment.id } });
+      const operations = apis.length
+        ? await db.cpPublishedApiOperation.findMany({ where: { organizationId: scope.organizationId, apiId: { in: apis.map((api) => api.id) } } })
+        : [];
+      return apis.map((api) => ({
+        ...api,
+        operations: operations
+          .filter((operation) => operation.apiId === api.id)
+          .map(({ method, pathPattern, action, description }) => ({ method, path: pathPattern, action, description })),
+      }));
     });
-    return Promise.all(ids.map((id) => this.get(scope.organizationId, id)));
   }
 
   /** The organization's API catalogue for consumers: no upstream URLs. */
@@ -129,7 +131,7 @@ export class PublishedApiService {
     if (change.operations) validateOperations(change.operations);
     if (change.upstreamUrl) await assertPublicUpstream(change.upstreamUrl, upstreamGuardOptions());
     const { organizationId } = scope;
-    const api = await this.tenant(organizationId, async (db) => {
+    await this.tenant(organizationId, async (db) => {
       const existing = await db.cpPublishedApi.findFirst({
         where: { id: apiId, organizationId, projectId: scope.projectId, environmentKind: scope.environmentKind },
       });
@@ -138,15 +140,15 @@ export class PublishedApiService {
         await db.cpPublishedApiOperation.deleteMany({ where: { apiId, organizationId } });
         await db.cpPublishedApiOperation.createMany({ data: operationRows(organizationId, apiId, change.operations) });
       }
-      return db.cpPublishedApi.update({
+      const updated = await db.cpPublishedApi.update({
         where: { id: apiId },
         data: { ...(change.status ? { status: change.status } : {}), ...(change.upstreamUrl ? { upstreamUrl: change.upstreamUrl } : {}) },
       });
-    });
-    await this.recordAudit(scope, "control_plane.api.updated", actor, apiId, api.environmentKind, {
-      ...(change.status ? { status: change.status } : {}),
-      upstreamChanged: Boolean(change.upstreamUrl),
-      ...(change.operations ? { operations: change.operations.length } : {}),
+      await this.recordAudit(db, scope, "control_plane.api.updated", actor, apiId, updated.environmentKind, {
+        ...(change.status ? { status: change.status } : {}),
+        upstreamChanged: Boolean(change.upstreamUrl),
+        ...(change.operations ? { operations: change.operations.length } : {}),
+      });
     });
     return this.get(organizationId, apiId);
   }
@@ -169,14 +171,20 @@ export class PublishedApiService {
       const declared = await db.cpPublishedApiOperation.count({ where: { apiId, organizationId: consumer.organizationId, action } });
       if (declared === 0) throw new ValidationError(`'${action}' is not an action of API '${apiId}'`);
 
+      const audit = (kind: "granted" | "requested") =>
+        this.recordAudit(db, consumer, `control_plane.api_access.${kind}`, actor, apiId, consumer.environmentKind, { applicationId, action });
       if (api.projectId === consumer.projectId) {
         const grant = await createApiGrant(db, application, apiId, action, actor);
+        await audit("granted");
         return { kind: "granted" as const, grant };
       }
       const pending = await db.cpApiAccessRequest.findFirst({
         where: { organizationId: consumer.organizationId, apiId, action, consumerApplicationId: applicationId, status: "pending" },
       });
-      if (pending) return { kind: "requested" as const, request: pending };
+      if (pending) {
+        await audit("requested");
+        return { kind: "requested" as const, request: pending };
+      }
       const request = await db.cpApiAccessRequest.create({
         data: {
           id: newId("acr"),
@@ -189,9 +197,9 @@ export class PublishedApiService {
           requestedBy: actor,
         },
       });
+      await audit("requested");
       return { kind: "requested" as const, request };
     });
-    await this.recordAudit(consumer, `control_plane.api_access.${outcome.kind}`, actor, apiId, consumer.environmentKind, { applicationId, action });
     return outcome;
   }
 
@@ -199,7 +207,11 @@ export class PublishedApiService {
     return this.tenant(organizationId, async (db) => {
       const apiIds = (await db.cpPublishedApi.findMany({ where: { organizationId, projectId: apiProjectId }, select: { id: true } })).map((row) => row.id);
       if (apiIds.length === 0) return [];
-      return db.cpApiAccessRequest.findMany({ where: { organizationId, apiId: { in: apiIds } }, orderBy: { createdAt: "desc" } });
+      return db.cpApiAccessRequest.findMany({
+        where: { organizationId, apiId: { in: apiIds } },
+        orderBy: { createdAt: "desc" },
+        take: ACCESS_REQUEST_LIST_LIMIT,
+      });
     });
   }
 
@@ -219,7 +231,7 @@ export class PublishedApiService {
    */
   async listOutgoingRequests(organizationId: string, consumerProjectId: string) {
     return this.tenant(organizationId, async (db) => {
-      const requests = await db.cpApiAccessRequest.findMany({ where: { organizationId, consumerProjectId }, orderBy: { createdAt: "desc" }, take: 200 });
+      const requests = await db.cpApiAccessRequest.findMany({ where: { organizationId, consumerProjectId }, orderBy: { createdAt: "desc" }, take: ACCESS_REQUEST_LIST_LIMIT });
       if (requests.length === 0) return [];
       const apis = await db.cpPublishedApi.findMany({
         where: { organizationId, id: { in: [...new Set(requests.map((request) => request.apiId))] } },
@@ -256,38 +268,36 @@ export class PublishedApiService {
         await db.cpApiAccessRequest.update({ where: { id: requestId }, data: { grantId: grant.id } });
       }
       const api = await db.cpPublishedApi.findFirst({ where: { id: request.apiId, organizationId }, select: { projectId: true } });
-      const updated = await db.cpApiAccessRequest.findFirst({ where: { id: requestId, organizationId } });
-      return { request: updated!, apiProjectId: api?.projectId };
+      const updated = (await db.cpApiAccessRequest.findFirst({ where: { id: requestId, organizationId } }))!;
+      await this.recordAudit(db, { organizationId, projectId: api?.projectId }, `control_plane.api_access.${updated.status}`, actor, updated.apiId, "", {
+        requestId,
+        action: updated.action,
+        consumerProjectId: updated.consumerProjectId,
+        ...(updated.rejectionReason ? { reason: updated.rejectionReason } : {}),
+      });
+      return updated;
     });
-    const { request, apiProjectId } = decided;
-    await this.recordAudit({ organizationId, projectId: apiProjectId }, `control_plane.api_access.${request.status}`, actor, request.apiId, "", {
-      requestId,
-      action: request.action,
-      consumerProjectId: request.consumerProjectId,
-      ...(request.rejectionReason ? { reason: request.rejectionReason } : {}),
-    });
-    return request;
+    return decided;
   }
 
   private tenant<T>(organizationId: string, work: (db: TenantDb) => Promise<T>): Promise<T> {
     return withTenant(this.prisma, { organizationId }, work);
   }
 
-  private async recordAudit(owner: AuditOwner, type: string, actor: string, resourceId: string, environment: string, payload: Record<string, unknown>) {
-    await this.audit.record({
+  private recordAudit(db: TenantDb, owner: { organizationId: string; projectId?: string }, type: string, actor: string, resourceId: string, environment: string, payload: Record<string, unknown>) {
+    return recordControlPlaneAudit(this.audit, db, {
       type,
+      actor,
+      actionFamily: "registration",
       organizationId: owner.organizationId,
       projectId: owner.projectId,
-      actionFamily: "registration",
-      actor,
       resourceType: "cp_published_api",
       resourceId,
-      ...(environment ? { environment } : {}),
-      severity: "info",
-      message: type.replaceAll(".", " "),
+      environment,
       payload,
     });
   }
+
 }
 
 function validateOperations(operations: OperationInput[]) {

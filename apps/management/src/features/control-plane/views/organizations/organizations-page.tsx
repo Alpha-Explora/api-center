@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2Icon, MoreHorizontalIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,9 +21,14 @@ import { PlatformAdminOnly } from "@/components/platform-admin-only";
 import { ApiError } from "@/lib/api-center/client-core";
 import { matchesQuery } from "@/lib/app-navigation";
 import { formatNumber, SLUG_PATTERN, toSlug } from "@/lib/format";
-import { organizationsAdmin } from "../../data/organizations";
+import {
+  useCreateOrganization,
+  useOrganizationsList,
+  useRenameOrganization,
+  useSetOrganizationStatus,
+  type CreatedOrganization,
+} from "../../view-models/organizations";
 import type { OrganizationSummary } from "../../model/organizations";
-import { cpKeys } from "../../view-models/query-keys";
 import { useOrganization } from "../../view-models/use-organization";
 import { InviteResult } from "../people/invite-result";
 import { RelativeTime } from "@/components/patterns/relative-time";
@@ -55,21 +59,14 @@ function Organizations() {
   const [renaming, setRenaming] = useState<OrganizationSummary | null>(null);
   const [suspending, setSuspending] = useState<OrganizationSummary | null>(null);
   const [filter, setFilter] = useState("");
-  const client = useQueryClient();
-  const organizations = useQuery({ queryKey: cpKeys.organizations, queryFn: organizationsAdmin.list });
+  const organizations = useOrganizationsList();
   const visible = (organizations.data ?? []).filter((entry) => matchesQuery(filter, entry.name, entry.slug, entry.id));
-  const refresh = () => {
-    void client.invalidateQueries({ queryKey: cpKeys.organizations });
-    void client.invalidateQueries({ queryKey: cpKeys.session });
-  };
-  const setStatus = useMutation({
-    mutationFn: (input: { organization: OrganizationSummary; status: "active" | "suspended" }) => organizationsAdmin.setStatus(input.organization.id, input.status),
+  const setStatus = useSetOrganizationStatus({
     onSuccess: (organization) => {
       toast.success(organization.status === "suspended" ? `Suspended ${organization.name}` : `Reactivated ${organization.name}`);
       setSuspending(null);
-      refresh();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
   const open = (organization: OrganizationSummary) => {
     setOrganizationId(organization.id);
@@ -167,7 +164,7 @@ function Organizations() {
                             </DropdownMenuItem>
                           ) : null}
                           {organization.status === "suspended" ? (
-                            <DropdownMenuItem onClick={() => setStatus.mutate({ organization, status: "active" })}>Reactivate</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setStatus.mutate({ organizationId: organization.id, status: "active" })}>Reactivate</DropdownMenuItem>
                           ) : null}
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -180,8 +177,8 @@ function Organizations() {
         </Panel>
       ) : null}
 
-      <CreateOrganizationSheet open={creating} onOpenChange={setCreating} onCreated={refresh} />
-      <RenameOrganizationSheet organization={renaming} onClose={() => setRenaming(null)} onRenamed={refresh} />
+      <CreateOrganizationSheet open={creating} onOpenChange={setCreating} />
+      <RenameOrganizationSheet organization={renaming} onClose={() => setRenaming(null)} />
       <ConfirmDialog
         open={suspending !== null}
         onOpenChange={(next) => !next && setSuspending(null)}
@@ -190,19 +187,19 @@ function Organizations() {
         confirmLabel={`Suspend ${suspending?.name ?? ""}`}
         destructive
         busy={setStatus.isPending}
-        onConfirm={() => suspending && setStatus.mutate({ organization: suspending, status: "suspended" })}
+        onConfirm={() => suspending && setStatus.mutate({ organizationId: suspending.id, status: "suspended" })}
       />
     </>
   );
 }
 
-function CreateOrganizationSheet({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: () => void }) {
+function CreateOrganizationSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { setOrganizationId } = useOrganization();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState("");
-  const [created, setCreated] = useState<Awaited<ReturnType<typeof organizationsAdmin.create>> | null>(null);
+  const [created, setCreated] = useState<CreatedOrganization | null>(null);
   const owner = ownerEmail.trim().toLowerCase();
   const close = (next: boolean) => {
     if (!next) {
@@ -214,12 +211,10 @@ function CreateOrganizationSheet({ open, onOpenChange, onCreated }: { open: bool
     }
     onOpenChange(next);
   };
-  const create = useMutation({
-    mutationFn: () => organizationsAdmin.create({ name: name.trim(), slug, ...(owner ? { ownerEmail: owner } : {}) }),
+  const create = useCreateOrganization({
     onSuccess: (organization) => {
       // Act in the new organization at once; the switcher lists it once the session and list refetch.
       setOrganizationId(organization.id);
-      onCreated();
       // With an owner, the sheet shows how their invite went; a toast would cover its footer.
       if (organization.owner) setCreated(organization);
       else {
@@ -255,7 +250,7 @@ function CreateOrganizationSheet({ open, onOpenChange, onCreated }: { open: bool
             className="flex h-full flex-col"
             onSubmit={(event) => {
               event.preventDefault();
-              create.mutate();
+              create.mutate({ name: name.trim(), slug, ...(owner ? { ownerEmail: owner } : {}) });
             }}
           >
             <SheetHeader>
@@ -327,24 +322,22 @@ function CreateOrganizationSheet({ open, onOpenChange, onCreated }: { open: bool
   );
 }
 
-function RenameOrganizationSheet({ organization, onClose, onRenamed }: { organization: OrganizationSummary | null; onClose: () => void; onRenamed: () => void }) {
+function RenameOrganizationSheet({ organization, onClose }: { organization: OrganizationSummary | null; onClose: () => void }) {
   return (
     <Sheet open={organization !== null} onOpenChange={(next) => !next && onClose()}>
       <SheetContent className="sm:max-w-md">
-        {organization ? <RenameForm key={organization.id} organization={organization} onClose={onClose} onRenamed={onRenamed} /> : null}
+        {organization ? <RenameForm key={organization.id} organization={organization} onClose={onClose} /> : null}
       </SheetContent>
     </Sheet>
   );
 }
 
-function RenameForm({ organization, onClose, onRenamed }: { organization: OrganizationSummary; onClose: () => void; onRenamed: () => void }) {
+function RenameForm({ organization, onClose }: { organization: OrganizationSummary; onClose: () => void }) {
   const [name, setName] = useState(organization.name);
   const [slug, setSlug] = useState(organization.slug);
-  const rename = useMutation({
-    mutationFn: () => organizationsAdmin.rename(organization.id, { name: name.trim(), slug }),
+  const rename = useRenameOrganization(organization.id, {
     onSuccess: (renamed) => {
       toast.success(`Renamed to ${renamed.name}`);
-      onRenamed();
       onClose();
     },
     onError: toastUnlessConflict,
@@ -357,7 +350,7 @@ function RenameForm({ organization, onClose, onRenamed }: { organization: Organi
       className="flex h-full flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        rename.mutate();
+        rename.mutate({ name: name.trim(), slug });
       }}
     >
       <SheetHeader>

@@ -71,8 +71,9 @@ describe('linked account onboarding', () => {
         data: { id: record.verificationSessionId, account_id: record.providerAccountId } } } };
       expect(parseAccountEvent(payload)).toMatchObject({ event: { type: 'verification_failed' } });
       const rawBody = Buffer.from(JSON.stringify(payload));
-      const te = createHmac('sha256', process.env.PAYMONGO_TEST_WEBHOOK_SECRET).update(`1.${rawBody}`).digest('hex');
-      const options = { rawBody, signatureHeader: `t=1,te=${te}`, environment: 'test' };
+      const signedAt = Math.floor(Date.now() / 1000);
+      const te = createHmac('sha256', process.env.PAYMONGO_TEST_WEBHOOK_SECRET).update(`${signedAt}.${rawBody}`).digest('hex');
+      const options = { rawBody, signatureHeader: `t=${signedAt},te=${te}`, environment: 'test' };
       await expect(webhooks.processWebhook(payload, { ...options, signatureHeader: 'wrong' })).rejects.toMatchObject({ statusCode: 401 });
       await expect(webhooks.processWebhook(payload, options)).resolves.toMatchObject({ event: 'applied' });
       await expect(webhooks.processWebhook(payload, options)).resolves.toMatchObject({ event: 'duplicate' });
@@ -104,5 +105,47 @@ describe('linked account onboarding', () => {
     await expect(onboarding.applyProviderEvent('test', update)).resolves.toBe('duplicate');
     await onboarding.applyProviderEvent('test', { providerEventId: 'evt_late_failure', providerAccountId, sessionId: currentSession, event: failure });
     await expect(onboarding.current(context)).resolves.toMatchObject({ status: 'activation_pending', attempts: 0 });
+  });
+  // Audit finding: PayMongo was called while the project lock held a database transaction, so slow
+  // provider calls could hold every pooled connection.
+  it('never calls the provider while it holds the project lock', async () => {
+    const { store, switches, provider, onboarding } = setup();
+    await switches.setProject('test', context.projectId, true, 'operator');
+    let held = 0;
+    const lock = store.lock.bind(store);
+    jest.spyOn(store, 'lock').mockImplementation((environment, projectId, work) => lock(environment, projectId, async (query) => {
+      held += 1;
+      try { return await work(query); } finally { held -= 1; }
+    }));
+    const calledUnderLock: string[] = [];
+    for (const method of ['create', 'findByReference', 'submitDetails', 'issueVerificationLink', 'activate', 'requestPaymentMethods'] as const) {
+      const original = (provider[method] as (...args: unknown[]) => Promise<unknown>).bind(provider);
+      jest.spyOn(provider, method).mockImplementation((async (...args: unknown[]) => {
+        if (held > 0) calledUnderLock.push(method);
+        return original(...args);
+      }) as never);
+    }
+
+    const started = await onboarding.start(context, details);
+    expect(started).toMatchObject({ status: 'verification_pending' });
+    await onboarding.reissueVerificationLink(context, started.id, randomUUID());
+    const record = (await store.current(context))!;
+    await onboarding.applyProviderEvent('test', { providerEventId: 'evt_pass', providerAccountId: record.providerAccountId!,
+      sessionId: record.verificationSessionId!, event: { type: 'verification_passed' } });
+    await expect(onboarding.advance(context, started.id)).resolves.toMatchObject({ id: started.id });
+
+    expect(provider.submitDetails).toHaveBeenCalledTimes(1);
+    expect(provider.issueVerificationLink).toHaveBeenCalledTimes(2);
+    expect(provider.activate).toHaveBeenCalledTimes(1);
+    expect(calledUnderLock).toEqual([]);
+  });
+
+  it('records a provider step once when two requests run it at the same time', async () => {
+    const { switches, provider, onboarding } = setup();
+    await switches.setProject('test', context.projectId, true, 'operator');
+    const [first, second] = await Promise.all([onboarding.start(context, details), onboarding.start(context, details)]);
+    expect(first.id).toBe(second.id);
+    await expect(onboarding.current(context)).resolves.toMatchObject({ status: 'verification_pending', attempts: 0 });
+    expect(await provider.findByReference(first.id)).toMatchObject({ kind: 'ok' });
   });
 });

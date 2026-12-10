@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormRow } from "@/components/patterns/form";
 import { ErrorPanel } from "@/components/patterns/notices";
 import { FeatureAccess, useFeaturePrompt } from "@/components/patterns/feature-access";
-import { capabilityConfiguration } from "../../data/capability-configuration";
-import { configurationKey } from "../../view-models/configuration-key";
+import { useSaveSmsDeliverySettings } from "../../view-models/capabilities";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 
 type Policy = { dailyLimit?: number | null; allowedPrefixes?: string[] | null };
@@ -18,7 +16,6 @@ export function SmsDeliverySettings({ current, capability }: {
 }) {
   const { organizationId, project, kind, canWrite } = useProjectEnvironment();
   const scope = { organizationId, projectId: project.id, kind };
-  const client = useQueryClient();
   const prompt = useFeaturePrompt(scope);
   const savedLimit = current.dailyLimit ?? current.defaults?.dailyLimit ?? 500;
   const savedPrefixes = (current.allowedPrefixes ?? current.defaults?.allowedPrefixes ?? ["+63"]).join(", ");
@@ -27,14 +24,8 @@ export function SmsDeliverySettings({ current, capability }: {
   const codes = prefixes.split(",").map((prefix) => prefix.trim()).filter(Boolean);
   const validLimit = /^\d+$/.test(limit) && Number(limit) > 0 && Number(limit) <= 2_147_483_647;
   const validCodes = codes.length > 0 && codes.length <= 100 && codes.every((prefix) => /^\+[1-9]\d{0,3}$/.test(prefix));
-  const save = useMutation({
-    mutationFn: (policy: Policy) => capabilityConfiguration.saveSmsDeliverySettings(scope, capability, policy),
-    onSuccess: () => {
-      toast.success("SMS delivery settings saved");
-      for (const service of ["sms", "otp"] as const) {
-        void client.invalidateQueries({ queryKey: configurationKey(organizationId, project.id, kind, service) });
-      }
-    },
+  const save = useSaveSmsDeliverySettings(capability, {
+    onSuccess: () => toast.success("SMS delivery settings saved"),
     onError: (error, policy) => { if (prompt.handle(error, policy)) save.reset(); },
   });
 

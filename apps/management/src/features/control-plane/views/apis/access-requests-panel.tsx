@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { InboxIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,14 +14,14 @@ import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { ApiError } from "@/lib/api-center/client-core";
 import { formatDateTime } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
-import { publishedApis } from "../../data/published-apis";
 import { PROJECT_ADMIN_REASON } from "../../model/access";
 import { actorLabelOf, sortAccessRequests, type AccessRequest, type PublishedApi } from "../../model/published-apis";
 import { MAX_REJECTION_REASON, rejectionReasonBody } from "../../model/outgoing-requests";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { apiKeys } from "../../view-models/published-apis";
-import { cpKeys } from "../../view-models/query-keys";
+import { useApplicationNames } from "../../view-models/applications";
+import { useProjectsQuery } from "../../view-models/projects";
+import { useAccessRequests, useDecideAccessRequest } from "../../view-models/published-apis";
+import { useMe } from "../../view-models/use-organization";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
 const SELF_REASON = "You made this request; another project admin has to decide it.";
@@ -34,12 +33,10 @@ type Decision = { request: AccessRequest; approve: boolean };
  * decide them, and never the person who asked.
  */
 export function AccessRequestsPanel({ apis, title = "Access requests" }: { apis: PublishedApi[]; title?: string }) {
-  const { organizationId, project, kind, canManage } = useProjectEnvironment();
-  const client = useQueryClient();
-  const key = apiKeys.accessRequests(organizationId, project.id);
-  const requests = useQuery({ queryKey: key, queryFn: () => publishedApis.accessRequests(organizationId, project.id) });
-  const me = useQuery({ queryKey: cpKeys.me(organizationId), queryFn: () => controlPlane.me(organizationId), staleTime: 60_000 });
-  const projects = useQuery({ queryKey: cpKeys.projects(organizationId), queryFn: () => controlPlane.listProjects(organizationId), staleTime: 60_000 });
+  const { organizationId, kind, canManage } = useProjectEnvironment();
+  const requests = useAccessRequests();
+  const me = useMe(organizationId);
+  const projects = useProjectsQuery(organizationId);
   const [deciding, setDeciding] = useState<Decision | null>(null);
   const [reason, setReason] = useState("");
 
@@ -50,24 +47,16 @@ export function AccessRequestsPanel({ apis, title = "Access requests" }: { apis:
 
   // Application names live in the consumer projects; resolve the ones this person can read, else show IDs.
   const consumerProjects = [...new Set(mine.map((request) => request.consumerProjectId))];
-  const consumerApplications = useQueries({
-    queries: consumerProjects.map((projectId) => ({
-      queryKey: cpKeys.applications(organizationId, projectId, kind),
-      queryFn: () => controlPlane.applications(organizationId, projectId, kind),
-      staleTime: 60_000,
-    })),
-  });
-  const applicationNames = new Map(consumerApplications.flatMap((query) => (query.data ?? []).map((application) => [application.id, application.name] as const)));
+  const applicationNames = useApplicationNames(organizationId, consumerProjects, kind);
   const projectNames = new Map((projects.data ?? []).map((entry) => [entry.id, entry.name]));
 
-  const decide = useMutation({
-    mutationFn: ({ request, approve }: Decision) => publishedApis.decide(organizationId, request.id, approve, approve ? undefined : rejectionReasonBody(reason).reason),
+  const decide = useDecideAccessRequest({
     onSuccess: (request) => {
       toast.success(request.status === "approved" ? `Approved ${request.action}` : `Rejected ${request.action}`);
       setDeciding(null);
       setReason("");
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       if (error instanceof ApiError && error.code === "ACCESS_REQUEST_DECIDED") {
         toast.error("Someone else decided this request already");
         setDeciding(null);
@@ -75,12 +64,6 @@ export function AccessRequestsPanel({ apis, title = "Access requests" }: { apis:
         toast.error(SELF_REASON);
         setDeciding(null);
       } else toast.error(error.message);
-    },
-    onSettled: (_, __, { request }) => {
-      void client.invalidateQueries({ queryKey: key });
-      // An approval adds a grant to the requesting application, in its own project.
-      void client.invalidateQueries({ queryKey: cpKeys.project(organizationId, request.consumerProjectId) });
-      void client.invalidateQueries({ queryKey: cpKeys.approvalsRoot });
     },
   });
 
@@ -228,7 +211,7 @@ export function AccessRequestsPanel({ apis, title = "Access requests" }: { apis:
         confirmLabel={deciding?.approve ? "Approve" : "Reject"}
         destructive={deciding?.approve === false}
         busy={decide.isPending}
-        onConfirm={() => deciding && decide.mutate(deciding)}
+        onConfirm={() => deciding && decide.mutate({ ...deciding, reason: rejectionReasonBody(reason).reason })}
       >
         {deciding && !deciding.approve ? (
           <label className="flex flex-col gap-1.5 text-[13px]">

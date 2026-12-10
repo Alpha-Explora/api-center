@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { createPostgresPool } from '@apicenter/runtime';
 import { reserveDailySmsSend } from '@apicenter/runtime';
 import type { SharedServiceCaller } from '@apicenter/runtime';
 import type { OtpRecord } from './otp-store';
@@ -8,11 +9,9 @@ import type { OtpProjectSettings, OtpSettingsUpdate } from './project-settings';
 export class PostgresOtpStore implements OtpRepositoryInterface {
   private readonly pool: Pool;
 
-  constructor(connectionString = process.env.DATABASE_URL) {
-    this.pool = new Pool({
-      connectionString,
-      ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
-    });
+  /** Takes the runtime's pool, or opens one (with production TLS and an error listener) for a connection string. */
+  constructor(connection: string | Pool | undefined = process.env.DATABASE_URL) {
+    this.pool = typeof connection === 'object' ? connection : createPostgresPool({ connectionString: connection, name: 'otp-records' });
   }
 
   /** Records the creating caller. A later save may update only a challenge in the same project and environment. */

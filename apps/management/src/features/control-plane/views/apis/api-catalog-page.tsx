@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { SearchIcon, WaypointsIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,12 +13,10 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { projectHref } from "@/lib/app-navigation";
-import { controlPlane } from "../../data/control-plane-repository";
-import { publishedApis } from "../../data/published-apis";
 import type { EnvironmentKind } from "../../model/control-plane";
 import { catalogMatches, type CatalogApi } from "../../model/published-apis";
-import { cpKeys } from "../../view-models/query-keys";
-import { apiKeys } from "../../view-models/published-apis";
+import { useApiCatalog } from "../../view-models/applications";
+import { useProjectsQuery } from "../../view-models/projects";
 import { useAccess, useOrganization } from "../../view-models/use-organization";
 
 type EnvironmentFilter = "all" | EnvironmentKind;
@@ -27,17 +24,9 @@ type EnvironmentFilter = "all" | EnvironmentKind;
 /** Every active API in the organization, for people deciding what their applications can call. */
 export function ApiCatalogPage() {
   const { organizationId } = useOrganization();
-  const { access } = useAccess(organizationId);
-  const catalog = useQuery({
-    queryKey: apiKeys.catalog(organizationId ?? "none"),
-    queryFn: () => publishedApis.catalog(organizationId as string),
-    enabled: Boolean(organizationId),
-  });
-  const projects = useQuery({
-    queryKey: cpKeys.projects(organizationId ?? "none"),
-    queryFn: () => controlPlane.listProjects(organizationId as string),
-    enabled: Boolean(organizationId),
-  });
+  const { access, error: accessError } = useAccess(organizationId);
+  const catalog = useApiCatalog(organizationId);
+  const projects = useProjectsQuery(organizationId);
   const [query, setQuery] = useState("");
   const [environment, setEnvironment] = useState<EnvironmentFilter>("all");
   const [projectId, setProjectId] = useState("all");
@@ -64,6 +53,7 @@ export function ApiCatalogPage() {
         title="API catalog"
         description="Active APIs that projects in this organization publish. To call one, request access from an application's Access tab in the same environment."
       />
+      {accessError ? <ErrorPanel title="Your roles in this organization could not be loaded; links to API pages are hidden" error={accessError} /> : null}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -110,7 +100,7 @@ export function ApiCatalogPage() {
           <section key={group.id} className="flex flex-col gap-3" aria-label={projectName(group.id)}>
             <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{projectName(group.id)}</h2>
             {group.apis.map((api) => (
-              <CatalogEntry key={api.id} api={api} href={access.projectRole(api.projectId) ? projectHref(api.projectId, api.environmentKind, `/apis/${api.id}`) : undefined} />
+              <CatalogEntry key={api.id} api={api} href={access?.projectRole(api.projectId) ? projectHref(api.projectId, api.environmentKind, `/apis/${api.id}`) : undefined} />
             ))}
           </section>
         ))

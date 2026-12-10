@@ -3,13 +3,14 @@
 import type { PrismaService } from "../../../../apps/gateway/src/database/prisma.service";
 import type { AuditEventsService } from "../../../../apps/gateway/src/domains/compliance/audit/audit-events.service";
 import { ConsoleAccessService } from "../../../../apps/gateway/src/domains/control-plane/console-access.service";
-import { ControlPlaneAdminController } from "../../../../apps/gateway/src/domains/control-plane/control-plane-admin.controller";
+import { consoleRoutes } from "./console-routes";
 import { ControlPlaneAdminService } from "../../../../apps/gateway/src/domains/control-plane/control-plane-admin.service";
 import { OrganizationPeopleService } from "../../../../apps/gateway/src/domains/control-plane/organization-people.service";
 import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane/quota.service";
 import type { ConsoleRequest } from "../../../../apps/gateway/src/domains/control-plane/console-actor.guard";
 import type { ConsoleAction, ConsoleActor } from "../../../../apps/gateway/src/domains/control-plane/console-access.policy";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000d1";
 const OTHER_ORG = "6f1c1d1e-0000-4000-8000-0000000000d2";
@@ -116,17 +117,13 @@ describe("ConsoleAccessService.require with a project", () => {
 describe("control-plane routes with another organization's project", () => {
   function controller() {
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
-    return new ControlPlaneAdminController(
-      new ControlPlaneAdminService(db, audit),
-      new ConsoleAccessService(db),
-      new OrganizationPeopleService(db, audit),
-      new QuotaService(db, audit),
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
+    return consoleRoutes({
+      controlPlane: new ControlPlaneAdminService(db, audit),
+      access: new ConsoleAccessService(db),
+      people: new OrganizationPeopleService(db, audit),
+      quotas: new QuotaService(db, audit),
+    });
   }
   const req = (actor: ConsoleActor) => ({ consoleActor: actor }) as ConsoleRequest;
   const foreign = { organizationId: ORG, projectId: FOREIGN_PROJECT };

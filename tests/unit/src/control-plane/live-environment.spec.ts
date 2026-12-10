@@ -9,6 +9,7 @@ import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane
 import { LiveEnvironmentService } from "../../../../apps/gateway/src/domains/control-plane/live-environment.service";
 import { CapabilityConfigurationService } from "../../../../apps/gateway/src/domains/control-plane/capability-configuration.service";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000e1";
 const actor = "admin@example.test";
@@ -26,7 +27,7 @@ beforeEach(() => {
   prisma = createFakeControlPlanePrisma();
   prisma.organization.rows.push({ id: ORG, status: "active" });
   const db = prisma as unknown as PrismaService;
-  const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+  const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
   approvals = { assertApprovedForAction: jest.fn().mockResolvedValue({ status: "applied" }) };
   admin = new ControlPlaneAdminService(db, audit);
   quotas = new QuotaService(db, audit);
@@ -125,16 +126,16 @@ describe("live environments", () => {
   });
 
   it("records suspend and resume against the environment they changed", async () => {
-    const record = jest.fn().mockResolvedValue(undefined);
+    const recordRequired = jest.fn().mockResolvedValue(undefined);
     const audited = new LiveEnvironmentService(prisma as unknown as PrismaService, approvals as unknown as ApprovalRequestService, {
-      record,
+      recordRequired,
     } as unknown as AuditEventsService);
     const project = await admin.createProject(ORG, { slug: "audited", name: "Audited" }, actor);
     await audited.provision(ORG, project.id, actor);
     await audited.setStatus(ORG, project.id, "test", "suspended", actor);
     await audited.setStatus(ORG, project.id, "test", "active", actor);
 
-    expect(record.mock.calls.map(([event]) => [event.type, event.environment])).toEqual([
+    expect(recordRequired.mock.calls.map(([event]) => [event.type, event.environment])).toEqual([
       ["control_plane.live.provisioned", "live"],
       ["control_plane.environment.suspended", "test"],
       ["control_plane.environment.active", "test"],
@@ -163,6 +164,8 @@ describe("live activation requests", () => {
         return { count: row ? 1 : 0 };
       },
     };
+    // The approval_requests table lives in the same database, so a tenant transaction reaches it too.
+    Object.assign(prisma, { approvalRequest: delegate });
     const { ApprovalRequestService: Service } = jest.requireActual(
       "../../../../apps/gateway/src/domains/governance/approvals/approval-request.service",
     ) as typeof import("../../../../apps/gateway/src/domains/governance/approvals/approval-request.service");
@@ -181,7 +184,7 @@ describe("live activation requests", () => {
   }
 
   it("needs a second person to approve an activation request", async () => {
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     const service = new LiveEnvironmentService(prisma as unknown as PrismaService, realApprovals(), audit);
     const project = await readyLive(service);
 
@@ -198,7 +201,7 @@ describe("live activation requests", () => {
   });
 
   it("only decides requests for its own project, and records a rejection reason", async () => {
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     const service = new LiveEnvironmentService(prisma as unknown as PrismaService, realApprovals(), audit);
     const project = await readyLive(service);
     const other = await admin.createProject(ORG, { slug: "other", name: "Other" }, actor);
@@ -212,7 +215,7 @@ describe("live activation requests", () => {
   });
 
   it("takes an activation request only from a ready environment with no request open", async () => {
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     const service = new LiveEnvironmentService(prisma as unknown as PrismaService, realApprovals(), audit);
     const unready = await admin.createProject(ORG, { slug: "unready", name: "Unready" }, actor);
     await service.provision(ORG, unready.id, actor);
@@ -258,7 +261,7 @@ describe("environment suspension by APICenter operators", () => {
 
 describe("capability configuration", () => {
   it("forwards the email sender for a control-plane project with the admin token, auditing only safe fields", async () => {
-    const audit = { record: jest.fn().mockResolvedValue(undefined) };
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() };
     const service = new CapabilityConfigurationService(prisma as unknown as PrismaService, audit as unknown as AuditEventsService);
     const fetchImpl = jest.fn().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
     service.useFetch(fetchImpl);
@@ -281,7 +284,7 @@ describe("capability configuration", () => {
   });
 
   it("reads the email sender without auditing and proxies SMS and OTP settings with their own tokens", async () => {
-    const audit = { record: jest.fn().mockResolvedValue(undefined) };
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() };
     const service = new CapabilityConfigurationService(prisma as unknown as PrismaService, audit as unknown as AuditEventsService);
     const fetchImpl = jest.fn().mockImplementation(async () => new Response(JSON.stringify({ configured: true }), { status: 200 }));
     service.useFetch(fetchImpl);

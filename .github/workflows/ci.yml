@@ -36,7 +36,7 @@ jobs:
     permissions:
       statuses: write
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             await github.rest.repos.createCommitStatus({
@@ -57,10 +57,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -107,10 +107,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -125,7 +125,7 @@ jobs:
         run: npm run build
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dist
           path: |
@@ -144,10 +144,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -170,12 +170,6 @@ jobs:
       - name: Build SDK for integration and HTTP smoke tests
         run: npm run sdk:build
 
-      - name: Run integration tests
-        run: npm run test:integration
-        env:
-          NODE_ENV: test
-          ALLOW_MISSING_EXTERNAL_MANIFESTS: 'true'
-
       - name: Run HTTP E2E tests
         run: npm run test:e2e -- --runInBand
         env:
@@ -183,10 +177,11 @@ jobs:
           ALLOW_MISSING_EXTERNAL_MANIFESTS: 'true'
 
   # ---------------------------------------------------------------------------
-  # Job 4: Migration replay (the Supabase chain must build an empty database)
+  # Job 4: Migration replay, database suites and integration tests (the Supabase chain must build an empty database)
   # ---------------------------------------------------------------------------
   migrations:
     name: Migration Replay
+    timeout-minutes: 40
     runs-on: ubuntu-latest
 
     services:
@@ -205,10 +200,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -216,43 +211,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Replay migrations onto an empty database and verify the schema
-        run: npm run db:verify:replay
-        env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/replay
-
-      - name: Test the Postgres SMS and OTP stores against the replayed database
-        run: npm run db:test:shared-stores
-        env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/replay
-
-      - name: Test the history retention purge against the replayed database
-        run: npm run db:test:retention
-        env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/replay
-
-      - name: Check shared-runtime role boundaries against the replayed database
-        run: npm run db:test:runtime-roles
-        env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/replay
-
       - name: Generate Prisma client
         run: npm run db:generate
 
-      - name: Test idempotency, send limits and refresh tokens against the replayed database
-        run: npm run db:test:shared-state
+      # Replays the migration chain, verifies the schema, then runs the shared-service, retention, role,
+      # shared-state, payment and payout schema, payment outbox and payment webhook suites (package.json).
+      - name: Replay migrations and run the database suites
+        run: npm run db:test:ci
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/replay
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/replay
 
-      - name: Test the payment event dispatcher against the replayed database
-        run: npm run db:test:payment-outbox
+      - name: Run integration tests against the replayed database
+        run: npm run test:integration
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/replay
-
-      - name: Test payment webhook handling against the replayed database
-        run: npm run db:test:payment-webhook
-        env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/replay
+          NODE_ENV: test
+          ALLOW_MISSING_EXTERNAL_MANIFESTS: 'true'
+          # tests/integration/support/database.ts fails these suites in CI when a variable is missing.
+          LINKED_ACCOUNTS_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/replay
+          APICENTER_CONTROL_PLANE_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/replay
+          MIGRATION_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
 
   # ---------------------------------------------------------------------------
   # Job 5: Docker Build (verify Dockerfile works)
@@ -264,7 +241,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Eight images, each with a full monorepo dependency install, do not fit on the default runner disk.
       - name: Free runner disk space
@@ -353,7 +330,7 @@ jobs:
     permissions:
       statuses: write
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         env:
           CI_NEEDS_JSON: ${{ toJSON(needs) }}
         with:

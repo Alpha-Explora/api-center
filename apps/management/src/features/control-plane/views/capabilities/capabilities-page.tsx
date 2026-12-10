@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,14 +11,15 @@ import { ErrorPanel } from "@/components/patterns/notices";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { controlPlane } from "../../data/control-plane-repository";
 import { environmentWriteReason } from "../../model/access";
 import { UNCONFIGURABLE_REASONS, isConfigurable, type ConfigurableCapability } from "../../model/capability-configuration";
 import { MERCHANT_UNBOUND_REASON, paymentsMerchantState } from "../../model/payments-merchant";
-import { paymentsMerchant, paymentsMerchantKey } from "../../data/payments-merchant";
 import type { Capability } from "../../model/control-plane";
 import { RequireEnvironment, useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useApplicationsQuery } from "../../view-models/applications";
+import { usePaymentsMerchant, useSetCapability } from "../../view-models/capabilities";
+import { useCapabilityCatalog } from "../../view-models/catalog";
+import { useEnvironmentUsage } from "../../view-models/environment";
 import { EmailSenderSheet } from "./email-sender-sheet";
 import { GoogleSignInSheet } from "./google-sign-in-sheet";
 import { OtpSettingsSheet } from "./otp-settings-sheet";
@@ -36,27 +36,18 @@ export function CapabilitiesPage() {
 
 function CapabilitiesList() {
   const { organizationId, project, kind, environment, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
-  const catalog = useQuery({ queryKey: cpKeys.catalog, queryFn: controlPlane.capabilities, staleTime: 5 * 60_000 });
+  const catalog = useCapabilityCatalog();
   const offersPayments = (catalog.data ?? []).some((capability) => capability.id === "payments");
-  // Read-only and best effort: if it fails, the toggle still works and the gateway explains a refusal.
-  const merchant = useQuery({
-    queryKey: paymentsMerchantKey(organizationId),
-    queryFn: () => paymentsMerchant.binding(organizationId),
-    enabled: offersPayments,
-    staleTime: 5 * 60_000,
-  });
+  const merchant = usePaymentsMerchant({ enabled: offersPayments });
   const [pending, setPending] = useState<{ capability: Capability; on: boolean } | null>(null);
   const [configuring, setConfiguring] = useState<ConfigurableCapability | null>(null);
   const featurePrompt = useFeaturePrompt({ organizationId, projectId: project.id, kind });
-  const toggle = useMutation({
-    mutationFn: (input: { capability: string; on: boolean }) => controlPlane.setCapability(organizationId, project.id, kind, input.capability, input.on),
+  const toggle = useSetCapability({
     onSuccess: (_, input) => {
       toast.success(`${input.on ? "Enabled" : "Disabled"} ${input.capability} in ${kind}`);
       setPending(null);
-      void client.invalidateQueries({ queryKey: cpKeys.project(organizationId, project.id) });
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       setPending(null);
       if (!featurePrompt.handle(error, {})) toast.error(error.message);
     },
@@ -64,16 +55,8 @@ function CapabilitiesList() {
   const enabled = new Set(environment?.capabilities.filter((entry) => entry.status === "enabled").map((entry) => entry.capability));
   // Who uses each capability, and how much, for the row's summary line. Best effort: without them the row
   // still shows its actions.
-  const applications = useQuery({
-    queryKey: cpKeys.applications(organizationId, project.id, kind),
-    queryFn: () => controlPlane.applications(organizationId, project.id, kind),
-    enabled: Boolean(environment),
-  });
-  const usage = useQuery({
-    queryKey: cpKeys.usage(organizationId, project.id, kind),
-    queryFn: () => controlPlane.usage(organizationId, project.id, kind),
-    enabled: Boolean(environment),
-  });
+  const applications = useApplicationsQuery(organizationId, project.id, kind, { enabled: Boolean(environment) });
+  const usage = useEnvironmentUsage({ enabled: Boolean(environment) });
   const [showingActions, setShowingActions] = useState<string | null>(null);
   const usedBy = (capability: string) => (applications.data ?? []).filter((application) => application.capabilities?.includes(capability)).length;
   const requestsFor = (capability: string) =>

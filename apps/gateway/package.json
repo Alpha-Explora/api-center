@@ -7,10 +7,10 @@
     "build": "nest build",
     "typecheck": "tsc --noEmit --incremental false -p tsconfig.json",
     "test": "npm --prefix ../.. run test",
-    "lint": "npm --prefix ../.. run lint:gateway"
+    "lint": "eslint --max-warnings 0 src"
   },
   "dependencies": {
-    "@alpha-explora/apicenter-contracts": "1.6.0",
+    "@alpha-explora/apicenter-contracts": "2.0.0",
     "standardwebhooks": "^1.1.1",
     "twilio": "^6.1.2"
   }

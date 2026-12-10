@@ -1,19 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ComingSoonBadge } from "@/components/patterns/coming-soon";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { ErrorPanel, Notice } from "@/components/patterns/notices";
-import { featureAccess } from "@/features/control-plane/data/features";
 import { approvalChange, featureAccessState, type FeatureChange, type FeatureKey, type FeatureScope } from "@/features/control-plane/model/features";
-import { cpKeys } from "@/features/control-plane/view-models/query-keys";
+import { useCancelFeatureRequest, useFeatures, useRequestFeature } from "@/features/control-plane/view-models/features";
 import { useOrganization } from "@/features/control-plane/view-models/use-organization";
 import { useProjectEnvironment } from "@/features/control-plane/view-models/project-environment";
-
-const featureQueryKey = (scope: FeatureScope) => ["features", scope.organizationId, scope.projectId, scope.kind];
 
 export function useFeaturePrompt(scope: FeatureScope) {
   const [requested, setRequested] = useState<FeatureChange | null>(null);
@@ -30,12 +26,8 @@ export function useFeaturePrompt(scope: FeatureScope) {
 function FeatureRequestDialog({ scope, change, title, close }: {
   scope: FeatureScope; change: FeatureChange; title?: string; close: () => void;
 }) {
-  const client = useQueryClient();
-  const request = useMutation({
-    mutationFn: (reason: string) => featureAccess.request(scope, { ...change, reason }),
+  const request = useRequestFeature(scope, change, {
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: featureQueryKey(scope) });
-      void client.invalidateQueries({ queryKey: cpKeys.approvalsRoot });
       toast.success("Request sent to APICenter");
       close();
     },
@@ -54,17 +46,9 @@ export function FeatureAccess({ feature, fallback, requestAccess = true }: {
   const { organizationId, project, kind, canWrite } = useProjectEnvironment();
   const { session } = useOrganization();
   const scope = { organizationId, projectId: project.id, kind };
-  const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const queryKey = featureQueryKey(scope);
-  const query = useQuery({ queryKey, queryFn: () => featureAccess.list(scope), staleTime: 30_000 });
-  const cancel = useMutation({
-    mutationFn: (id: string) => featureAccess.cancel(scope, id),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey });
-      void client.invalidateQueries({ queryKey: cpKeys.approvalsRoot });
-    },
-  });
+  const query = useFeatures(scope);
+  const cancel = useCancelFeatureRequest(scope);
   const view = query.data?.find((row) => row.key === feature);
   if (!view) return fallback ? <ComingSoonBadge live={kind === "live"} /> : null;
   const state = featureAccessState(view);

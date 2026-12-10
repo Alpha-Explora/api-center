@@ -2,13 +2,14 @@
 // sent an invite), rename, and suspend or reactivate. An organization's owners may rename it (its name
 // only); members never reach the rest.
 
-import { Body, Controller, Get, Optional, Param, Post, Put, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Optional, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ForbiddenError } from "@shared/errors";
 import { ConsoleActorGuard, actorLabel, type ConsoleRequest } from "./console-actor.guard";
 import { hasPlatformAccess, type ConsoleActor } from "./console-access.policy";
 import { actorOf, emailSchema, nameSchema, organizationIdSchema, parse, slugSchema } from "./console-request";
 import { ConsoleAccessService } from "./console-access.service";
+import { parsePageQuery } from "./list-page";
 import { MemberInviteService } from "./member-invite.service";
 import { OrganizationAdminService } from "./organization-admin.service";
 
@@ -32,10 +33,12 @@ export class OrganizationAdminController {
     @Optional() private readonly access?: ConsoleAccessService,
   ) {}
 
+  /** A page of organizations by name; `meta.nextCursor` continues it (see list-page). */
   @Get("organizations")
-  async list(@Req() req: ConsoleRequest) {
+  async list(@Req() req: ConsoleRequest, @Query() query: unknown = {}) {
     requirePlatform(actorOf(req));
-    return { success: true, data: await this.organizations.list() };
+    const { items, nextCursor } = await this.organizations.list(parsePageQuery(query, 2));
+    return { success: true, data: items, meta: { nextCursor } };
   }
 
   @Post("organizations")

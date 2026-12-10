@@ -17,15 +17,15 @@ import {
   type EnvironmentKind,
 } from "../model/control-plane";
 
-import { app, callPage, call, env, org, send } from "./http";
+import { app, callAll, callPage, call, env, org, send } from "./http";
 
 export const controlPlane = {
   me: (organizationId: string) => call(meSchema, `${org(organizationId)}/me`),
   capabilities: () => call(z.array(capabilitySchema), "capabilities"),
   plans: () => call(z.array(planSchema), "plans"),
 
-  /** The first 200 projects, for pickers and navigation. The Projects page pages through all of them. */
-  listProjects: (organizationId: string) => call(z.array(projectSummarySchema), `${org(organizationId)}/projects?limit=200`),
+  /** Every project the person can see, for pickers and navigation, read page by page. */
+  listProjects: (organizationId: string) => callAll(projectSummarySchema, `${org(organizationId)}/projects?limit=200`),
   projectsPage: (organizationId: string, cursor?: string) => callPage(projectSummarySchema, `${org(organizationId)}/projects?limit=100`, cursor),
   createProject: (organizationId: string, input: { slug: string; name: string }) =>
     call(projectSchema, `${org(organizationId)}/projects`, send("POST", input)),
@@ -85,8 +85,8 @@ export const controlPlane = {
   activateLive: (organizationId: string, projectId: string, approvalRequestId: string) =>
     call(z.unknown(), `${org(organizationId)}/projects/${encodeURIComponent(projectId)}/environments/live/activate`, send("POST", { approvalRequestId })),
 
-  /** The first 200 members, for pickers. The People page pages through all of them. */
-  members: (organizationId: string) => call(z.array(memberSchema), `${org(organizationId)}/members?limit=200`),
+  /** Every member, for pickers, read page by page. The People page shows them a page at a time. */
+  members: (organizationId: string) => callAll(memberSchema, `${org(organizationId)}/members?limit=200`),
   membersPage: (organizationId: string, cursor?: string) => callPage(memberSchema, `${org(organizationId)}/members?limit=100`, cursor),
   setMember: (organizationId: string, email: string, role: string) =>
     call(z.unknown(), `${org(organizationId)}/members/${encodeURIComponent(email)}`, send("PUT", { role })),

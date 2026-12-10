@@ -15,6 +15,19 @@
       "dependsOn": ["^test"],
       "outputs": ["coverage/**"]
     },
+    "@apicenter/gateway#test": {
+      "dependsOn": ["^test"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/**",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/tsconfig.spec.json"
+      ],
+      "outputs": ["coverage/**"]
+    },
     "lint": {
       "dependsOn": ["^build"],
       "outputs": []

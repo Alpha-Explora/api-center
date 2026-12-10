@@ -1,3 +1,6 @@
+import "server-only";
+import { AccessCheckUnavailableError, ManagementAccessError, ManagementAuthError, ManagementConfigError } from "./management-errors";
+
 export type ManagementAuthMode = "local-dev" | "google";
 export type ManagementEnvironment = "test" | "live";
 export type ManagementRole = "admin" | "operator" | "observer";
@@ -38,23 +41,6 @@ export type MembershipLookup = {
 
 export type MembershipLookupFn = (email: string) => Promise<MembershipLookup>;
 
-export const NO_ORGANIZATION_ACCESS_MESSAGE =
-  "This Google account does not have APICenter access. Ask an organization admin to add your email, then sign in again.";
-
-/** The membership lookup failed, so access is unknown rather than denied. Worth retrying. */
-export class AccessCheckUnavailableError extends Error {
-  readonly code = "ACCESS_CHECK_UNAVAILABLE";
-
-  constructor(
-    email: string,
-    /** Why the lookup failed, for server logs; not shown to people. */
-    readonly reason: string,
-  ) {
-    super(`Could not confirm APICenter access for ${email}. APICenter may be starting up or busy; try again in a few seconds.`);
-    this.name = "AccessCheckUnavailableError";
-  }
-}
-
 const ROLE_RANK: Record<ManagementRole, number> = {
   observer: 1,
   operator: 2,
@@ -77,53 +63,58 @@ export type GoogleClaims = {
   name?: string;
 };
 
-export function getManagementAuthConfig(env: EnvLike = process.env): ManagementAuthConfig {
-  const mode = resolveManagementAuthMode(env);
-  const environment = (env.MANAGEMENT_ENVIRONMENT ?? "test") as ManagementEnvironment;
+/** The console's sign-in settings, or why they are refused. The one place that decides the auth mode. */
+export type ManagementAuthConfigCheck =
+  | { ok: true; config: ManagementAuthConfig }
+  | { ok: false; requestedMode: string; error: string };
 
-  if (mode !== "local-dev" && mode !== "google") {
-    throw new Error(`Unsupported MANAGEMENT_AUTH_MODE: ${mode}`);
-  }
+export function checkManagementAuthConfig(env: EnvLike = process.env): ManagementAuthConfigCheck {
+  const environment = (env.MANAGEMENT_ENVIRONMENT ?? "test") as ManagementEnvironment;
+  const rawMode = env.MANAGEMENT_AUTH_MODE?.trim();
+  const refuse = (error: string) => ({ ok: false as const, requestedMode: rawMode || "unset", error });
 
   if (environment !== "test" && environment !== "live") {
-    throw new Error(`Unsupported MANAGEMENT_ENVIRONMENT: ${environment}`);
+    return refuse(`Unsupported MANAGEMENT_ENVIRONMENT: ${environment}`);
   }
-
-  if (mode === "local-dev" && isDeployedOrLive(env, environment)) {
-    throw new Error("local-dev management auth is not allowed outside local test development");
+  if (!rawMode && isDeployedOrLive(env)) {
+    return refuse("MANAGEMENT_AUTH_MODE is required outside local test development");
   }
-
-  if (mode === "google") {
-    if (!env.GOOGLE_CLIENT_ID && !env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) {
-      throw new Error("GOOGLE_CLIENT_ID or NEXT_PUBLIC_GOOGLE_CLIENT_ID is required");
-    }
+  const mode = (rawMode || "local-dev") as ManagementAuthMode;
+  if (mode !== "local-dev" && mode !== "google") {
+    return refuse(`Unsupported MANAGEMENT_AUTH_MODE: ${mode}`);
+  }
+  if (mode === "local-dev" && isDeployedOrLive(env)) {
+    return refuse("local-dev management auth is not allowed outside local test development");
+  }
+  const googleClientId = env.GOOGLE_CLIENT_ID || env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || undefined;
+  if (mode === "google" && !googleClientId) {
+    return refuse("GOOGLE_CLIENT_ID or NEXT_PUBLIC_GOOGLE_CLIENT_ID is required");
   }
 
   return {
-    mode,
-    environment,
-    publicBaseUrl: env.MANAGEMENT_PUBLIC_BASE_URL ?? "http://localhost:3000",
-    googleClientId: env.GOOGLE_CLIENT_ID ?? env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+    ok: true,
+    config: {
+      mode,
+      environment,
+      publicBaseUrl: env.MANAGEMENT_PUBLIC_BASE_URL ?? "http://localhost:3000",
+      googleClientId,
+    },
   };
 }
 
-function resolveManagementAuthMode(env: EnvLike): ManagementAuthMode {
-  const rawMode = env.MANAGEMENT_AUTH_MODE?.trim();
-  if (rawMode) {
-    return rawMode as ManagementAuthMode;
-  }
-
-  const environment = env.MANAGEMENT_ENVIRONMENT ?? "test";
-  if (isDeployedOrLive(env, environment as ManagementEnvironment)) {
-    throw new Error("MANAGEMENT_AUTH_MODE is required outside local test development");
-  }
-
-  return "local-dev";
+/** The console's sign-in settings; throws ManagementConfigError when they are refused. */
+export function getManagementAuthConfig(env: EnvLike = process.env): ManagementAuthConfig {
+  const check = checkManagementAuthConfig(env);
+  if (!check.ok) throw new ManagementConfigError(check.error);
+  return check.config;
 }
 
-function isDeployedOrLive(env: EnvLike, environment: ManagementEnvironment) {
-  // Cloud Run always sets K_SERVICE; local-dev sign-in must never run there.
-  if (environment === "live" || Boolean(env.K_SERVICE?.trim())) {
+/**
+ * Whether this runtime must sign people in with Google: the live environment, Cloud Run (which always
+ * sets K_SERVICE), or any public base URL that is not localhost.
+ */
+export function isDeployedOrLive(env: EnvLike = process.env) {
+  if ((env.MANAGEMENT_ENVIRONMENT ?? "test") === "live" || Boolean(env.K_SERVICE?.trim())) {
     return true;
   }
 
@@ -159,7 +150,7 @@ export async function resolveManagementSessionFromGoogleClaims(
   lookupMemberships: MembershipLookupFn,
 ): Promise<ManagementSession> {
   if (!claims.email || claims.email_verified !== true) {
-    throw new Error("Verified Google email is required");
+    throw new ManagementAuthError("Verified Google email is required");
   }
 
   const email = claims.email.trim().toLowerCase();
@@ -209,7 +200,7 @@ export function sessionFromMembershipLookup(
 
   const role = highestRole(lookup.memberships.map((membership) => membership.role));
   if (!role) {
-    throw new Error(NO_ORGANIZATION_ACCESS_MESSAGE);
+    throw ManagementAccessError.noOrganizationAccess();
   }
 
   return { ...identity, role, source: "google", platformAdmin: false, organizationIds, organizationRoles, organizations };

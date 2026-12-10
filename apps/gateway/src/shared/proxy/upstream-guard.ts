@@ -1,6 +1,7 @@
 // Guards upstream URLs that tenants control (published APIs) against server-side request forgery:
 // HTTPS only, no credentials in the URL, and every resolved address must be publicly routable.
-// The check runs at registration and again before each forward, because DNS can change.
+// The check runs at registration and again before each forward, because DNS can change; the
+// forward itself connects through createPinnedFetch, which connects only to the addresses it checked.
 
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -10,7 +11,7 @@ const BLOCKED_HOSTNAMES = new Set(["localhost", "metadata.google.internal", "met
 
 export type AddressResolver = (hostname: string) => Promise<string[]>;
 
-const defaultResolver: AddressResolver = async (hostname) => (await lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address);
+export const defaultAddressResolver: AddressResolver = async (hostname) => (await lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address);
 
 export function isPrivateAddress(address: string): boolean {
   if (isIP(address) === 4) {
@@ -85,7 +86,7 @@ export async function assertPublicUpstream(
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   let addresses: string[];
   try {
-    addresses = isIP(hostname) ? [hostname] : await (options.resolve ?? defaultResolver)(hostname);
+    addresses = isIP(hostname) ? [hostname] : await (options.resolve ?? defaultAddressResolver)(hostname);
   } catch {
     reject("Upstream host does not resolve");
   }

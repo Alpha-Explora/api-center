@@ -2,12 +2,12 @@
 // unique numeric ID (the `sub` of its ID tokens), never an email pattern or a domain.
 
 import { Injectable } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
 import { AuditEventsService } from "@audit/audit-events.service";
-import { ConflictError, NotFoundError, ValidationError } from "@shared/errors";
+import { NotFoundError, ValidationError } from "@shared/errors";
 import { withTenant, type TenantDb } from "./tenant-transaction";
+import { recordControlPlaneAudit, uniqueOrConflict } from "./control-plane-audit";
 import { GOOGLE_ISSUER, workloadAudiences } from "./workload-identity";
 import type { EnvironmentScope } from "./control-plane-admin.service";
 
@@ -42,8 +42,8 @@ export class WorkloadBindingService {
       const environmentId = await this.environmentId(db, scope);
       const application = await db.cpApplication.findFirst({ where: { id: applicationId, organizationId: scope.organizationId, environmentId } });
       if (!application) throw new NotFoundError(`Application '${applicationId}' was not found in this environment`);
-      try {
-        return await db.cpWorkloadBinding.create({
+      const created = await uniqueOrConflict("This workload identity is already bound to an application", () =>
+        db.cpWorkloadBinding.create({
           data: {
             id: bindingId(),
             organizationId: scope.organizationId,
@@ -56,15 +56,11 @@ export class WorkloadBindingService {
             description: input.description ?? null,
             createdBy: actor,
           },
-        });
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-          throw new ConflictError("This workload identity is already bound to an application");
-        }
-        throw error;
-      }
+        }),
+      );
+      await this.recordAudit(db, scope, "control_plane.workload.bound", actor, created.id, { applicationId, subject: input.subject });
+      return created;
     });
-    await this.recordAudit(scope, "control_plane.workload.bound", actor, binding.id, { applicationId, subject: input.subject });
     return binding;
   }
 
@@ -86,10 +82,12 @@ export class WorkloadBindingService {
         where: { id, organizationId: scope.organizationId, projectId: scope.projectId, environmentId, applicationId },
       });
       if (!found) throw new NotFoundError(`Workload binding '${id}' was not found`);
-      if (found.status === "revoked") return found;
-      return db.cpWorkloadBinding.update({ where: { id }, data: { status: "revoked", revokedAt: new Date(), revokedBy: actor } });
+      const revoked = found.status === "revoked"
+        ? found
+        : await db.cpWorkloadBinding.update({ where: { id }, data: { status: "revoked", revokedAt: new Date(), revokedBy: actor } });
+      await this.recordAudit(db, scope, "control_plane.workload.revoked", actor, id, { applicationId });
+      return revoked;
     });
-    await this.recordAudit(scope, "control_plane.workload.revoked", actor, id, { applicationId });
     return binding;
   }
 
@@ -102,19 +100,18 @@ export class WorkloadBindingService {
     return environment.id;
   }
 
-  private async recordAudit(scope: EnvironmentScope, type: string, actor: string, resourceId: string, payload: Record<string, unknown>) {
-    await this.audit.record({
+  private recordAudit(db: TenantDb, scope: EnvironmentScope, type: string, actor: string, resourceId: string, payload: Record<string, unknown>) {
+    return recordControlPlaneAudit(this.audit, db, {
       type,
-      actionFamily: "secret",
       actor,
+      actionFamily: "secret",
       organizationId: scope.organizationId,
       projectId: scope.projectId,
       resourceType: "cp_workload_binding",
       resourceId,
       environment: scope.environmentKind,
-      severity: "info",
-      message: type.replaceAll(".", " "),
       payload,
     });
   }
+
 }

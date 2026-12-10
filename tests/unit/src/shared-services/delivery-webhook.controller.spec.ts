@@ -15,7 +15,8 @@ describe('DeliveryWebhookController', () => {
     resolve: jest.fn((serviceId: string, environment: string) => ({ sharedServiceId: serviceId, environment, targetUrl: `https://${serviceId}.example.test/` })),
   };
   const config = {
-    deliveryWebhooks: { resendWebhookSecret: resendSecret, twilioAuthToken, twilioStatusCallbackUrl: callbackUrl },
+    deliveryWebhooks: { resendWebhookSecret: resendSecret, twilioAuthToken, twilioStatusCallbackUrl: callbackUrl, deliveryEventsToken: 'delivery-events-token' },
+    isProduction: false,
   };
   let controller: DeliveryWebhookController;
   let fetchMock: jest.Mock;
@@ -56,6 +57,39 @@ describe('DeliveryWebhookController', () => {
         payload: { type: 'email.delivered', data: { email_id: 're_123' } },
       }),
     }));
+    // A hung runtime must not hold the provider's callback open.
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    // The runtime's /delivery-events refuses a request without the internal token.
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ 'X-APICenter-Internal-Token': 'delivery-events-token' });
+  });
+
+  describe('the internal delivery token', () => {
+    function resendRequest() {
+      const body = Buffer.from(JSON.stringify({ type: 'email.delivered', data: { email_id: 're_456' } }));
+      const id = 'evt_resend_456';
+      const now = new Date();
+      return {
+        rawBody: body,
+        headers: { 'svix-id': id, 'svix-timestamp': String(Math.floor(now.getTime() / 1000)), 'svix-signature': new Webhook(resendSecret).sign(id, now, body) },
+      } as any;
+    }
+
+    it('refuses to forward in production while the token is unset, so the provider retries', async () => {
+      const unset = { ...config, deliveryWebhooks: { ...config.deliveryWebhooks, deliveryEventsToken: '' }, isProduction: true };
+      await expect(new DeliveryWebhookController(routing as any, unset as any).receive('resend', resendRequest())).rejects.toMatchObject({ status: 503 });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('forwards without the header outside production while the token is unset', async () => {
+      const unset = { ...config, deliveryWebhooks: { ...config.deliveryWebhooks, deliveryEventsToken: '' } };
+      await new DeliveryWebhookController(routing as any, unset as any).receive('resend', resendRequest());
+      expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('X-APICenter-Internal-Token');
+    });
+
+    it('answers 502 when the runtime refuses the token, so the provider retries', async () => {
+      fetchMock.mockResolvedValue({ ok: false, status: 401, text: async () => '' });
+      await expect(controller.receive('resend', resendRequest())).rejects.toMatchObject({ status: 502 });
+    });
   });
 
   it('rejects a Resend event with an invalid signature before forwarding', async () => {

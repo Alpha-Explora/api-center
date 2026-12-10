@@ -20,7 +20,7 @@ const accounts = { resolve: async () => wallet, get: async () => wallet };
 
 function signed(payload: unknown) {
   const rawBody = Buffer.from(JSON.stringify(payload));
-  const timestamp = '1760000000';
+  const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = createHmac('sha256', 'test-webhook-secret').update(`${timestamp}.${rawBody.toString('utf8')}`).digest('hex');
   return { rawBody, signatureHeader: `t=${timestamp},te=${signature}`, environment: 'test' };
 }
@@ -207,6 +207,48 @@ describe('allocations', () => {
     expect(() => parseAllocations({ allocations: [{ payeeId: 'pye_1', amount: 5_000_001 }] }))
       .toThrow(expect.objectContaining({ code: 'INVALID_ALLOCATIONS' }));
     expect(parseAllocations({ allocations: [{ payeeId: 'pye_1', amount: 5_000_000 }] })).toHaveLength(1);
+  });
+
+  // Audit finding: a refund made in the PayMongo dashboard has no APICenter record, so its webhook was
+  // acknowledged as ignored and the payee was still paid out the refunded share.
+  it('applies a refund APICenter has no record of, found through its payment', async () => {
+    const allocation = await intentWithShare();
+    const service = new WebhooksService(owners);
+    await service.processWebhook(intentPaid('evt_1'), signed(intentPaid('evt_1')));
+    const paymentId = await paymentIdOf('pay_1');
+
+    const event = refunded('evt_dash', 'ref_dashboard', 50_000);
+    await expect(service.processWebhook(event, signed(event))).resolves.toMatchObject({ event: 'processed', data: { updated: 1 } });
+    expect(store.allocations.get(allocation.id)!.status).toBe('cancelled');
+    const adopted = await owners.findByProviderId('refund', 'ref_dashboard', 'test');
+    expect(adopted).toMatchObject({ tribeId: owner.tribeId, projectId: owner.projectId, status: 'succeeded',
+      snapshot: { paymentId, status: 'succeeded', amount: 50_000 } });
+    expect(adopted!.resourceId).not.toBe('ref_dashboard');
+    await expect(service.processWebhook(event, signed(event))).resolves.toMatchObject({ event: 'duplicate' });
+  });
+
+  it('keeps a refund of an APICenter payment it cannot read as needs_reconciliation, not ignored', async () => {
+    const allocation = await intentWithShare();
+    const service = new WebhooksService(owners);
+    await service.processWebhook(intentPaid('evt_1'), signed(intentPaid('evt_1')));
+    const event = refunded('evt_bad', 'ref_bad', 50_000);
+    delete (event.data.attributes.data.attributes as { amount?: number }).amount;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      await expect(service.processWebhook(event, signed(event))).resolves.toMatchObject({ event: 'needs_reconciliation' });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('apicenter_payment_webhook_needs_reconciliation'));
+    } finally {
+      warn.mockRestore();
+    }
+    // The receipt was kept: a redelivery is a duplicate, not a second chance to drop it.
+    await expect(service.processWebhook(event, signed(event))).resolves.toMatchObject({ event: 'duplicate' });
+    expect(store.allocations.get(allocation.id)!.status).toBe('held');
+  });
+
+  it('still ignores a refund of a payment APICenter never took', async () => {
+    const event = { data: { id: 'evt_other', attributes: { type: 'payment.refund.updated', livemode: false,
+      data: { id: 'ref_other', type: 'refund', attributes: { status: 'succeeded', payment_id: 'pay_elsewhere', amount: 100 } } } } };
+    await expect(new WebhooksService(owners).processWebhook(event, signed(event))).resolves.toMatchObject({ event: 'ignored' });
   });
 
   // Review finding: a retried create stored every share again.

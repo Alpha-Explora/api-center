@@ -1,5 +1,5 @@
-import { timingSafeEqual, createHash } from "node:crypto";
 import type { Request, Response } from "express";
+import { requireAdminToken } from "@apicenter/runtime";
 import { SecretManagerServiceClient } from "@google-cloud/secret-manager";
 import type {
   GauthEnvironment,
@@ -45,16 +45,7 @@ let liveSecretManager: OAuthAdminSecretManager | undefined;
 
 export function createOAuthAppAdminHandler(deps: OAuthAppAdminDependencies) {
   return async (req: Request, res: Response): Promise<void> => {
-    const adminHeader = req.headers["x-apicenter-gauth-admin-token"];
-    const adminToken =
-      typeof adminHeader === "string" ? adminHeader : undefined;
-    if (!constantTimeTokenMatches(adminToken, deps.expectedToken)) {
-      res
-        .status(401)
-        .json({
-          error: "UNAUTHORIZED",
-          message: "GAuth admin token is invalid.",
-        });
+    if (!requireAdminToken(req, res, { header: "X-APICenter-Gauth-Admin-Token", expectedToken: deps.expectedToken, label: "GAuth" })) {
       return;
     }
 
@@ -214,15 +205,6 @@ export function createOAuthAppAdminHandler(deps: OAuthAppAdminDependencies) {
   };
 }
 
-export function constantTimeTokenMatches(
-  candidate: string | undefined,
-  expected: string | undefined,
-): boolean {
-  if (!candidate || !expected) return false;
-  const candidateDigest = createHash("sha256").update(candidate).digest();
-  const expectedDigest = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(candidateDigest, expectedDigest);
-}
 
 function validateOAuthAppInput(
   body: unknown,

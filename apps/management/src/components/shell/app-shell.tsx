@@ -2,14 +2,12 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronRightIcon, MenuIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { controlPlane } from "@/features/control-plane/data/control-plane-repository";
-import { cpKeys } from "@/features/control-plane/view-models/query-keys";
-import { apiKeys } from "@/features/control-plane/view-models/published-apis";
-import { publishedApis } from "@/features/control-plane/data/published-apis";
+import { useApplicationsQuery } from "@/features/control-plane/view-models/applications";
+import { useProjectQuery } from "@/features/control-plane/view-models/projects";
+import { useApisQuery } from "@/features/control-plane/view-models/published-apis";
 import { useOrganization } from "@/features/control-plane/view-models/use-organization";
 import { organizationNav, parseConsolePath, projectHref, projectPages, projectSections } from "@/lib/app-navigation";
 import { cn } from "@/lib/utils";
@@ -94,11 +92,7 @@ function Breadcrumbs() {
   const location = parseConsolePath(pathname);
   const { organizationId, organization } = useOrganization();
   const projectId = location.kind === "project" ? location.projectId : undefined;
-  const project = useQuery({
-    queryKey: cpKeys.project(organizationId ?? "none", projectId ?? "none"),
-    queryFn: () => controlPlane.project(organizationId as string, projectId as string),
-    enabled: Boolean(organizationId && projectId),
-  });
+  const project = useProjectQuery(organizationId, projectId);
 
   const detailName = useDetailName(organizationId, location);
 
@@ -152,19 +146,10 @@ function useDetailName(organizationId: string | undefined, location: ReturnType<
   const project = location.kind === "project" && location.environment ? location : undefined;
   const [, section, id] = project ? project.rest.split("/") : [];
   const kind = project?.environment ?? "test";
-  const projectId = project?.projectId ?? "none";
-  const org = organizationId ?? "none";
+  const projectId = project?.projectId;
   const ready = Boolean(organizationId && project && id);
-  const applications = useQuery({
-    queryKey: cpKeys.applications(org, projectId, kind),
-    queryFn: () => controlPlane.applications(org, projectId, kind),
-    enabled: ready && section === "applications",
-  });
-  const apis = useQuery({
-    queryKey: apiKeys.list(org, projectId, kind),
-    queryFn: () => publishedApis.list(org, projectId, kind),
-    enabled: ready && section === "apis",
-  });
+  const applications = useApplicationsQuery(organizationId, projectId, kind, { enabled: ready && section === "applications" });
+  const apis = useApisQuery(organizationId, projectId, kind, { enabled: ready && section === "apis" });
   if (!ready) return undefined;
   if (section === "applications") return applications.data?.find((entry) => entry.id === id)?.name;
   if (section === "apis") return apis.data?.find((entry) => entry.id === id)?.name;

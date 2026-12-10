@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import { PayMongoError } from '../../shared/payment-errors';
 import { isMockMode, paymongoRequest } from '../../shared/paymongo-client';
+import type { Unchecked } from '../../shared/unchecked';
 
 export class SubscriptionsService {
-  async createSubscription(payload: any, options: { idempotencyKey?: string; tribeId?: string } = {}) {
+  async createSubscription(payload: Unchecked, options: { idempotencyKey?: string; tribeId?: string } = {}) {
     const { customerId, planId } = payload;
     if (!customerId || !planId) {
       throw new PayMongoError('customerId and planId are required', 400);

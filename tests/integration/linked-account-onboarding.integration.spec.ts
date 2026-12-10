@@ -8,9 +8,10 @@ import { createMerchantAccountResolver } from '../../apps/payments/src/features/
 import { MockMoneyMover } from '../../apps/payments/src/features/payouts/mock-money-mover';
 import { runPayouts } from '../../apps/payments/src/features/payouts/payout-executor';
 import { createPayoutStore, payoutContext } from '../../apps/payments/src/features/payouts/payout-store';
+import { describeWithDatabase } from './support/database';
 
 const databaseUrl = process.env.LINKED_ACCOUNTS_TEST_DATABASE_URL;
-const testDatabase = databaseUrl ? describe : describe.skip;
+const testDatabase = describeWithDatabase('LINKED_ACCOUNTS_TEST_DATABASE_URL');
 const details = { businessName: 'Test shop', tin: '111-111-111', expectedMonthlyVolume: 5_000,
   representative: { firstName: 'Test', lastName: 'Operator', email: 'operator@example.test' } };
 
@@ -142,7 +143,9 @@ testDatabase('linked account onboarding with Postgres', () => {
       resourceType: 'checkout', resourceId: 'chk_review', referenceId: 'review', paymentId: 'pay_review',
       template: false, amount: 30_000, grossAmount: 30_000, status: 'released', createdAt: '2026-11-18T00:00:00Z' }]);
     const mover = new MockMoneyMover();
-    const report = await runPayouts({ store: payouts, accounts: resolver, mover, now }, 'test', { kind: 'schedule' });
+    // Scoped to this payee: CI runs the database suites first on the same database, and their payees are payable too.
+    const report = await runPayouts({ store: payouts, accounts: resolver, mover, now }, 'test', { kind: 'schedule' },
+      { payeeId: payee.id, projectId: owner.projectId });
     expect(report.paid).toHaveLength(1);
     expect(mover.submitted[0].account.id).toBe(providerAccountId);
 

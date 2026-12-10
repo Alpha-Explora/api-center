@@ -237,11 +237,22 @@ export function createFakeControlPlanePrisma() {
      * Each transaction gets its own handle so a pg_advisory_xact_lock taken inside it is held,
      * as in PostgreSQL, until the transaction ends; another transaction asking for the same key waits.
      */
+    /**
+     * When true, a transaction that throws puts every table back as it was when the transaction
+     * began, as PostgreSQL does. Off by default: the restore would also undo the writes of other
+     * transactions running at the same time, so only tests that run one transaction at a time use it.
+     */
+    rollbackOnError: false,
     async $transaction<T>(work: (tx: unknown) => Promise<T>): Promise<T> {
       const releases: Array<() => void> = [];
       const tx: unknown = Object.create(prisma, { transactionReleases: { value: releases } });
+      const tables = Object.values(prisma).filter((value): value is FakeDelegate => value instanceof FakeDelegate);
+      const snapshot = prisma.rollbackOnError ? tables.map((table) => table.rows.map((row) => ({ ...row }))) : undefined;
       try {
         return await work(tx);
+      } catch (error) {
+        if (snapshot) tables.forEach((table, index) => table.rows.splice(0, table.rows.length, ...snapshot[index]));
+        throw error;
       } finally {
         for (const release of releases) release();
       }

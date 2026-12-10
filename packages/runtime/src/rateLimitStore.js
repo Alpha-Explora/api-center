@@ -1,5 +1,20 @@
-function createMemoryRateLimitStore({ now = () => Date.now() } = {}) {
+const DEFAULT_MAX_KEYS = 10_000;
+
+/**
+ * A fixed-window limiter in this process's memory, for local development, tests and runtimes without
+ * shared state. It holds at most `maxKeys` buckets: each use moves a bucket to the newest end, and the
+ * least recently used bucket is dropped when a new key would exceed the cap, so caller-chosen keys
+ * cannot grow memory without bound.
+ */
+function createMemoryRateLimitStore({ now = () => Date.now(), maxKeys = DEFAULT_MAX_KEYS } = {}) {
   const buckets = new Map();
+  const capacity = Math.max(1, Math.floor(Number(maxKeys) || DEFAULT_MAX_KEYS));
+
+  function remember(key, bucket) {
+    buckets.delete(key);
+    buckets.set(key, bucket);
+    while (buckets.size > capacity) buckets.delete(buckets.keys().next().value);
+  }
 
   async function consume(key, { limit, windowMs }) {
     const resolvedLimit = Math.max(1, Number(limit) || 1);
@@ -15,7 +30,7 @@ function createMemoryRateLimitStore({ now = () => Date.now() } = {}) {
     }
 
     if (bucket.count >= resolvedLimit) {
-      buckets.set(key, bucket);
+      remember(key, bucket);
       return {
         allowed: false,
         remaining: 0,
@@ -24,7 +39,7 @@ function createMemoryRateLimitStore({ now = () => Date.now() } = {}) {
     }
 
     bucket.count += 1;
-    buckets.set(key, bucket);
+    remember(key, bucket);
 
     return {
       allowed: true,
@@ -33,7 +48,7 @@ function createMemoryRateLimitStore({ now = () => Date.now() } = {}) {
     };
   }
 
-  return { consume };
+  return { consume, size: () => buckets.size };
 }
 
 /**

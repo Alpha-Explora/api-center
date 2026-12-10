@@ -84,6 +84,24 @@
                   }
                 },
                 "name": "EMAIL_ADMIN_TOKEN"
+              },
+              {
+                "name": "APICENTER_DELIVERY_EVENTS_TOKEN",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "latest",
+                    "name": "apicenter-delivery-events-token"
+                  }
+                }
+              },
+              {
+                "name": "DATABASE_SSL_CA",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "latest",
+                    "name": "apicenter-database-ssl-ca"
+                  }
+                }
               }
             ],
             "resources": {

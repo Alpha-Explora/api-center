@@ -36,6 +36,7 @@ describe("AuditLogInterceptor", () => {
     const request = {
       method: "GET",
       originalUrl: "/api/v1/shared/email/status/msg_1",
+      route: { path: "/api/v1/shared/:capability/*path" },
       ip: "127.0.0.1",
       correlationId: "corr-1",
       caller: { applicationId: "app_1", environmentKind: "test" },
@@ -51,13 +52,38 @@ describe("AuditLogInterceptor", () => {
       "Audit log",
       expect.objectContaining({
         method: "GET",
-        path: "/api/v1/shared/email/status/msg_1",
+        route: "/api/v1/shared/:capability/*path",
         statusCode: 200,
         correlationId: "corr-1",
         applicationId: "app_1",
         environment: "test",
       }),
     );
+  });
+
+  it("never logs the requested URL, which can carry emails and tokens", async () => {
+    const request = {
+      method: "GET",
+      originalUrl: "/api/v1/admin/control-plane/memberships?email=person%40example.test",
+      route: { path: "/api/v1/admin/control-plane/memberships" },
+      ip: "127.0.0.1",
+    };
+    const { response, finish } = fakeResponse();
+    await lastValueFrom(interceptor.intercept(createContext(request, response), { handle: () => of({}) }));
+    finish(200);
+
+    const logged = JSON.stringify((mockLogger.info as jest.Mock).mock.calls);
+    expect(logged).not.toContain("example.test");
+    expect(mockLogger.info).toHaveBeenCalledWith("Audit log", expect.objectContaining({ route: "/api/v1/admin/control-plane/memberships" }));
+  });
+
+  it("logs an unmatched request without its URL", async () => {
+    const request = { method: "GET", originalUrl: "/api/v1/nowhere/secret-token", ip: "127.0.0.1" };
+    const { response, finish } = fakeResponse();
+    await lastValueFrom(interceptor.intercept(createContext(request, response), { handle: () => of({}) }));
+    finish(404);
+    expect(mockLogger.info).toHaveBeenCalledWith("Audit log", expect.objectContaining({ route: "[unmatched]" }));
+    expect(JSON.stringify((mockLogger.info as jest.Mock).mock.calls)).not.toContain("secret-token");
   });
 
   it("logs the status the exception filter sent, not Express's default 200", async () => {

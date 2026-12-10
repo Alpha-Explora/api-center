@@ -4,11 +4,11 @@
 // arbitrary people from APICenter's provider accounts.
 
 import { Injectable } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { PrismaService } from "@database/prisma.service";
 import { AuditEventsService } from "@audit/audit-events.service";
-import { AppError, ConflictError, NotFoundError, ValidationError } from "@shared/errors";
+import { AppError, NotFoundError, ValidationError } from "@shared/errors";
 import { withTenant, type TenantDb } from "./tenant-transaction";
+import { recordControlPlaneAudit, uniqueOrConflict } from "./control-plane-audit";
 
 export const MAX_TEST_RECIPIENTS = 50;
 
@@ -66,16 +66,12 @@ export class TestRecipientsService {
       if (count >= MAX_TEST_RECIPIENTS) {
         throw new AppError(`A project can register at most ${MAX_TEST_RECIPIENTS} test recipients`, 409, "TEST_RECIPIENT_LIMIT");
       }
-      try {
-        return await db.cpTestRecipient.create({ data: { organizationId, projectId, recipient, createdBy: actor } });
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-          throw new ConflictError(`'${recipient}' is already a test recipient`);
-        }
-        throw error;
-      }
+      const row = await uniqueOrConflict(`'${recipient}' is already a test recipient`, () =>
+        db.cpTestRecipient.create({ data: { organizationId, projectId, recipient, createdBy: actor } }),
+      );
+      await this.recordAudit(db, organizationId, projectId, "control_plane.test_recipient.added", actor, recipient);
+      return row;
     });
-    await this.recordAudit(organizationId, projectId, "control_plane.test_recipient.added", actor, recipient);
     return created;
   }
 
@@ -84,8 +80,8 @@ export class TestRecipientsService {
     await withTenant(this.prisma, { organizationId }, async (db) => {
       const removed = await db.cpTestRecipient.deleteMany({ where: { organizationId, projectId, recipient } });
       if (removed.count === 0) throw new NotFoundError(`'${recipient}' is not a test recipient`);
+      await this.recordAudit(db, organizationId, projectId, "control_plane.test_recipient.removed", actor, recipient);
     });
-    await this.recordAudit(organizationId, projectId, "control_plane.test_recipient.removed", actor, recipient);
     return { recipient, removed: true };
   }
 
@@ -100,21 +96,20 @@ export class TestRecipientsService {
     return registered < new Set(normalized).size;
   }
 
-  private async recordAudit(organizationId: string, projectId: string, type: string, actor: string, recipient: string) {
-    await this.audit.record({
+  private recordAudit(db: TenantDb, organizationId: string, projectId: string, type: string, actor: string, recipient: string) {
+    return recordControlPlaneAudit(this.audit, db, {
       type,
+      actor,
+      actionFamily: "registration",
       organizationId,
       projectId,
-      actionFamily: "registration",
-      actor,
       resourceType: "cp_test_recipient",
       resourceId: `${projectId}:${recipient}`,
       environment: "test",
-      severity: "info",
-      message: type.replaceAll(".", " "),
       payload: { recipient },
     });
   }
+
 }
 
 async function requireProject(db: TenantDb, organizationId: string, projectId: string) {

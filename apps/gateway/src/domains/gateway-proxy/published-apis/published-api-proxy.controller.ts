@@ -1,7 +1,8 @@
 // /api/v1/apis/:apiId/* — calls to APIs that projects publish through the control plane.
 // Only application credentials are accepted. The publisher receives the signed context
 // (audience apicenter-api:<apiId>) and never the caller's key. The upstream is re-checked
-// against private and metadata addresses on every request. The gateway never attaches its own
+// against private and metadata addresses on every request, and the connection goes only to an
+// address that passed that check. The gateway never attaches its own
 // Cloud Run identity token: a tenant chooses the upstream, and a `*.run.app` upstream would
 // otherwise receive a token that APICenter's private runtimes accept.
 
@@ -14,6 +15,7 @@ import { UnauthorizedError } from "@shared/errors";
 import { assertNoEnvironmentOverrides } from "@shared/proxy/environment-leak-guard";
 import { forwardSigned, relativeUpstreamPath, type CloudRunAuthorizer, type FetchLike } from "@shared/proxy/signed-forward";
 import { assertPublicUpstream, upstreamGuardOptions } from "@shared/proxy/upstream-guard";
+import { createPinnedFetch } from "@shared/proxy/pinned-fetch";
 import type { AuthenticatedRequest } from "../../../types";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -30,7 +32,8 @@ export class PublishedApiForwarder {
     @Optional()
     options?: { fetchImpl?: FetchLike; timeoutMs?: number; checkUpstream?: (url: string) => Promise<unknown> },
   ) {
-    this.fetchImpl = options?.fetchImpl ?? ((url, init) => fetch(url, init));
+    // Connects only to the addresses the upstream check accepted, so DNS cannot change in between.
+    this.fetchImpl = options?.fetchImpl ?? createPinnedFetch(upstreamGuardOptions());
     this.timeoutMs = options?.timeoutMs ?? Number(process.env.PROXY_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS);
     this.checkUpstream = options?.checkUpstream ?? ((url) => assertPublicUpstream(url, upstreamGuardOptions()));
   }
@@ -68,7 +71,7 @@ export class PublishedApiForwarder {
     // The request log shows the action this request was authorized for.
     res.locals.diagnosticAction = call.action;
     await this.checkUpstream(call.upstreamUrl);
-    const status = await forwardSigned({
+    await forwardSigned({
       req,
       res,
       targetBaseUrl: call.upstreamUrl,
@@ -79,8 +82,8 @@ export class PublishedApiForwarder {
       fetchImpl: this.fetchImpl,
       cloudRunAuthorizer: noCloudRunAuthorization,
       timeoutMs: this.timeoutMs,
+      onComplete: (status) => this.access.recordOutcome(call, status),
     });
-    await this.access.recordOutcome(call, status);
   }
 }
 

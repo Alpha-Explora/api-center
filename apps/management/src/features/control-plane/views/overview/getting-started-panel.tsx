@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, CheckCircle2Icon, ChevronDownIcon, CircleIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,24 +9,18 @@ import { ErrorPanel } from "@/components/patterns/notices";
 import { Panel } from "@/components/patterns/panel";
 import { projectHref } from "@/lib/app-navigation";
 import { cn } from "@/lib/utils";
-import { controlPlane } from "../../data/control-plane-repository";
 import { gettingStartedSteps, sdkSnippet, type GettingStartedStep } from "../../model/getting-started";
 import { useEnvironmentCredentials, useEnvironmentGrants } from "../../view-models/environment-inventory";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useEnvironmentUsage } from "../../view-models/environment";
+import { useEnvironmentApplications } from "../../view-models/applications";
 
 /** From an empty environment to a first request: five steps, each linking to where it is done, then the SDK snippet. */
 export function GettingStartedPanel() {
   const { organizationId, project, kind, environment } = useProjectEnvironment();
   const target = { organizationId, projectId: project.id, kind };
-  const applications = useQuery({
-    queryKey: cpKeys.applications(organizationId, project.id, kind),
-    queryFn: () => controlPlane.applications(organizationId, project.id, kind),
-  });
-  const usage = useQuery({
-    queryKey: cpKeys.usage(organizationId, project.id, kind),
-    queryFn: () => controlPlane.usage(organizationId, project.id, kind),
-  });
+  const applications = useEnvironmentApplications();
+  const usage = useEnvironmentUsage();
   const grants = useEnvironmentGrants(target);
   const credentials = useEnvironmentCredentials(target);
   // Whether the person folded the guide away, remembered per project and environment.

@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon, ShieldIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,45 +13,31 @@ import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { Panel } from "@/components/patterns/panel";
 import { projectHref } from "@/lib/app-navigation";
 
-import { controlPlane } from "../../data/control-plane-repository";
 import { environmentWriteReason } from "../../model/access";
 import type { Application, Grant } from "../../model/control-plane";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useApplicationGrants, useGrantActions, useRevokeGrants } from "../../view-models/applications";
+import { useCapabilityCatalog } from "../../view-models/catalog";
 import { ApiAccessPanel } from "./api-access-panel";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
-export function grantsKey(organizationId: string, projectId: string, kind: "test" | "live", applicationId: string) {
-  return [...cpKeys.application(organizationId, projectId, kind, applicationId), "grants"] as const;
-}
-
 /** Capability and API actions this application may call. Enabling a capability grants nothing by itself. */
 export function AccessTab({ application }: { application: Application }) {
-  const { organizationId, project, kind, environment, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
-  const key = grantsKey(organizationId, project.id, kind, application.id);
-  const grants = useQuery({ queryKey: key, queryFn: () => controlPlane.grants(organizationId, project.id, kind, application.id) });
-  const catalog = useQuery({ queryKey: cpKeys.catalog, queryFn: controlPlane.capabilities, staleTime: 5 * 60_000 });
+  const { project, kind, environment, canWrite } = useProjectEnvironment();
+  const grants = useApplicationGrants(application.id);
+  const catalog = useCapabilityCatalog();
   const [granting, setGranting] = useState(false);
   // One grant, or every grant of one capability.
   const [revoking, setRevoking] = useState<{ label: string; grants: Grant[] } | null>(null);
   // Capabilities whose actions are folded away; large grant lists start folded.
   const [folded, setFolded] = useState<Set<string> | null>(null);
-  const revoke = useMutation({
-    mutationFn: async (targets: Grant[]) => {
-      for (const grant of targets) await controlPlane.revokeGrant(organizationId, project.id, kind, application.id, grant.id);
-      return targets.length;
-    },
+  // Some may be revoked before a failure; the hook refreshes the grants either way.
+  const revoke = useRevokeGrants(application.id, {
     onSuccess: (count) => {
       toast.success(count === 1 ? "Access revoked" : `Revoked ${count} actions`);
       setRevoking(null);
-      void client.invalidateQueries({ queryKey: key });
     },
-    onError: (error: Error) => {
-      // Some may have been revoked before the failure; show what is left.
-      void client.invalidateQueries({ queryKey: key });
-      toast.error(error.message);
-    },
+    onError: (error) => toast.error(error.message),
   });
 
   const enabled = new Set(environment?.capabilities.filter((entry) => entry.status === "enabled").map((entry) => entry.capability));
@@ -176,7 +161,7 @@ export function AccessTab({ application }: { application: Application }) {
         confirmLabel={revoking && revoking.grants.length > 1 ? `Revoke ${revoking.grants.length} actions` : "Revoke"}
         destructive
         busy={revoke.isPending}
-        onConfirm={() => revoking && revoke.mutate(revoking.grants)}
+        onConfirm={() => revoking && revoke.mutate(revoking.grants.map((grant) => grant.id))}
       />
     </>
   );
@@ -195,21 +180,16 @@ function GrantSheet({
   granted: Set<string>;
   enabled: Set<string | undefined>;
 }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const client = useQueryClient();
-  const catalog = useQuery({ queryKey: cpKeys.catalog, queryFn: controlPlane.capabilities, staleTime: 5 * 60_000 });
+  const { kind } = useProjectEnvironment();
+  const catalog = useCapabilityCatalog();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const grant = useMutation({
-    mutationFn: async (entries: { capability: string; action: string }[]) => {
-      for (const entry of entries) await controlPlane.grant(organizationId, project.id, kind, application.id, entry);
-    },
+  const grant = useGrantActions(application.id, {
     onSuccess: (_, entries) => {
       toast.success(entries.length === 1 ? `Granted ${entries[0].action}` : `Granted ${entries.length} actions`);
       setSelected(new Set());
       onOpenChange(false);
     },
-    onError: (error: Error) => toast.error(error.message),
-    onSettled: () => client.invalidateQueries({ queryKey: grantsKey(organizationId, project.id, kind, application.id) }),
+    onError: (error) => toast.error(error.message),
   });
   const capabilities = (catalog.data ?? []).filter((capability) => enabled.has(capability.id));
 

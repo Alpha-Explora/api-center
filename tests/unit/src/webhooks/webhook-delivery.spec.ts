@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import { deliver, type PushEnvelope } from "../../../../apps/webhooks/src/delivery";
 import type { DestinationConfig, DestinationStore } from "../../../../apps/webhooks/src/destination-store";
 import { isPrivateAddress as deliveryIsPrivate, publicOnlyLookup } from "../../../../apps/webhooks/src/public-network";
@@ -335,6 +335,29 @@ describe("webhook network guard", () => {
       await expect(createHttpsSender({ timeoutMs: 2000 })(`https://localhost:${port}/hook`, {}, "{}")).rejects.toMatchObject({ code: "EADDRNOTPUBLIC" });
     } finally {
       await new Promise((resolve) => local.close(resolve));
+    }
+  });
+
+  // The socket timeout only fires on silence, so an endpoint trickling a byte at a time held a worker forever.
+  it("gives up on an endpoint that keeps trickling bytes past the deadline", async () => {
+    const timers: NodeJS.Timeout[] = [];
+    const trickle = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/plain" });
+      timers.push(setInterval(() => res.write("."), 20));
+    });
+    await new Promise<void>((resolve) => trickle.listen(0, resolve));
+    try {
+      const { port } = trickle.address() as { port: number };
+      const plain = (url: URL, options: Parameters<typeof httpRequest>[1], callback: Parameters<typeof httpRequest>[2]) =>
+        httpRequest(new URL(url.href.replace(/^https:/, "http:")), { ...options, lookup: undefined }, callback);
+      const started = Date.now();
+      await expect(createHttpsSender({ timeoutMs: 300, transport: plain })(`https://localhost:${port}/hook`, {}, "{}"))
+        .rejects.toThrow("did not answer within 300 ms");
+      expect(Date.now() - started).toBeLessThan(2000);
+    } finally {
+      timers.forEach(clearInterval);
+      trickle.closeAllConnections();
+      await new Promise((resolve) => trickle.close(resolve));
     }
   });
 });

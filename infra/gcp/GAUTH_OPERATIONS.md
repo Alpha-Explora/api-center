@@ -13,7 +13,7 @@ gcloud iam service-accounts add-iam-policy-binding apicenter-gauth-runtime@apice
   --role="roles/iam.serviceAccountUser"
 ```
 
-`infra/gcp/cloud-run/gauth.yaml` reads six secrets. `GAUTH_DATABASE_URL`, `GOOGLE_OAUTH_STATE_SECRET`, and `GAUTH_ADMIN_TOKEN` come from `apicenter-gauth-database-url-live`, `apicenter-gauth-google-oauth-state-secret`, and `apicenter-gauth-admin-token`. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` come from the shared Google client secrets `apicenter-shared-google-client-id-prod`, `apicenter-shared-google-client-secret-prod`, and `apicenter-shared-google-redirect-uri-prod`. A revision cannot start unless the gauth identity can read all six. Keep the admin token secret named `apicenter-gauth-admin-token`; the gateway uses the same secret to authenticate its administrative calls to gauth, so the gateway identity needs read access to it as well.
+`infra/gcp/cloud-run/workspace/apicenter-google-authentication-live.json` reads six secrets. `DATABASE_URL`, `GOOGLE_OAUTH_STATE_SECRET`, and `GAUTH_ADMIN_TOKEN` come from `apicenter-gauth-database-url`, `apicenter-gauth-oauth-state-secret`, and `apicenter-gauth-admin-token`. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` come from the shared Google client secrets `apicenter-shared-google-client-id-prod` and `apicenter-shared-google-client-secret-prod`. `DATABASE_SSL_CA` comes from `apicenter-database-ssl-ca`, which every runtime reads ([control plane operations](../../docs/operations/control-plane-operations.md#audit-fixes-rollout-2026-12)). A revision cannot start unless the gauth identity can read all six. Keep the admin token secret named `apicenter-gauth-admin-token`; the gateway uses the same secret to authenticate its administrative calls to gauth, so the gateway identity needs read access to it as well.
 
 Grant `roles/secretmanager.secretAccessor` on each secret individually in the project that holds the configuration:
 
@@ -23,12 +23,12 @@ GAUTH_SERVICE_ACCOUNT=apicenter-gauth-runtime@apicenter-alpha-20260623.iam.gserv
 GATEWAY_SERVICE_ACCOUNT=api-center-cloud-run@apicenter-alpha-20260623.iam.gserviceaccount.com
 
 for secret in \
-  apicenter-gauth-database-url-live \
-  apicenter-gauth-google-oauth-state-secret \
+  apicenter-gauth-database-url \
+  apicenter-gauth-oauth-state-secret \
   apicenter-gauth-admin-token \
   apicenter-shared-google-client-id-prod \
   apicenter-shared-google-client-secret-prod \
-  apicenter-shared-google-redirect-uri-prod; do
+  apicenter-database-ssl-ca; do
   gcloud secrets add-iam-policy-binding "$secret" \
     --project="$CONFIG_PROJECT_ID" \
     --member="serviceAccount:$GAUTH_SERVICE_ACCOUNT" \
@@ -80,7 +80,7 @@ With these roles, gauth can create secrets with any name, but it can only read, 
 
 #### Option 2: a dedicated secrets project
 
-Alternatively, use a Google Cloud project that holds only per-project OAuth client secrets. Set `GAUTH_SECRETS_PROJECT_ID` in `gauth.yaml` to that project and grant the gauth service account `roles/secretmanager.admin` only there. This project-level admin grant permits access to every secret in that project, so keep unrelated secrets out of it. Keep the six configuration secrets in the main project with the individual grants above.
+Alternatively, use a Google Cloud project that holds only per-project OAuth client secrets. Set `GAUTH_SECRETS_PROJECT_ID` in the gauth manifest to that project and grant the gauth service account `roles/secretmanager.admin` only there. This project-level admin grant permits access to every secret in that project, so keep unrelated secrets out of it. Keep the configuration secrets in the main project with the individual grants above.
 
 ```sh
 GAUTH_SECRETS_PROJECT_ID=apicenter-gauth-secrets

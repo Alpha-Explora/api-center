@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { ActivityIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -15,7 +14,6 @@ import { DescriptionList, Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { projectHref } from "@/lib/app-navigation";
 import { formatDateTime } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
 import {
   describeFailureStage,
   formatDuration,
@@ -29,8 +27,8 @@ import {
 } from "../../model/observability";
 import { useAnchoredNow, useRequestLog } from "../../view-models/observability";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
 import { RelativeTime } from "@/components/patterns/relative-time";
+import { useEnvironmentApplications } from "../../view-models/applications";
 
 /**
  * Recent requests made by the environment's applications, newest first. With `applicationId`, only that
@@ -44,10 +42,7 @@ export function RequestLogPanel({ applicationId }: { applicationId?: string }) {
   });
   const { now, refresh } = useAnchoredNow();
   const log = useRequestLog(organizationId, project.id, kind, filters, now);
-  const applications = useQuery({
-    queryKey: cpKeys.applications(organizationId, project.id, kind),
-    queryFn: () => controlPlane.applications(organizationId, project.id, kind),
-  });
+  const applications = useEnvironmentApplications();
   const names = new Map((applications.data ?? []).map((application) => [application.id, application.name]));
   const [selected, setSelected] = useState<RequestLogEntry | null>(null);
   const entries = log.data?.pages.flatMap((page) => page.items) ?? [];

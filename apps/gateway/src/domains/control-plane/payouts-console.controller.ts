@@ -12,9 +12,8 @@ import { ConsoleActorGuard, type ConsoleRequest } from "./console-actor.guard";
 import { hasPlatformAccess, requireOperatorPerson, type ConsoleAction } from "./console-access.policy";
 import { ConsoleRuntimeContextService } from "./console-runtime-context.service";
 import { PaymentsRuntimeClient, type RuntimeFetch } from "./payments-runtime.client";
-import { assertFeatureAllowed } from "./features/feature-gate";
 import { actorOf, parse } from "./console-request";
-import { FeatureNotifications } from "./features/feature-notifications";
+import { FeatureGatedChange } from "./features/feature-gated-change";
 
 const target = z.object({
   organizationId: z.string().uuid(),
@@ -57,11 +56,14 @@ export function maskPayee(payee: unknown): unknown {
 @UseGuards(ConsoleActorGuard)
 export class PayoutsConsoleController {
   private readonly runtime: PaymentsRuntimeClient;
+  private readonly gated: FeatureGatedChange;
 
   constructor(private readonly access: ConsoleAccessService, contexts: ConsoleRuntimeContextService,
     private readonly audit: AuditEventsService, @Optional() runtime?: PaymentsRuntimeClient,
-    @Optional() private readonly notifications?: FeatureNotifications) {
+    @Optional() gated?: FeatureGatedChange) {
     this.runtime = runtime ?? new PaymentsRuntimeClient(contexts);
+    // Without one (a test), gates still apply; only the override announcement is skipped.
+    this.gated = gated ?? new FeatureGatedChange();
   }
 
   /** For tests: the runtime call. */
@@ -86,21 +88,22 @@ export class PayoutsConsoleController {
     // Test is self-service. In live, switching on goes through the feature gate and switching off stays with operators.
     const scope = await this.authorize(params, req, enabled || params.environment === "test" ? WRITE : OPERATE);
     const actor = actorLabel(req);
-    let override = false;
-    if (enabled && req.consoleActor) {
-      const current = z.object({ data: z.object({ enabled: z.boolean() }) }).parse(
-        await this.runtime.call(scope, READ.scope, "GET", `/admin/payouts/project-features/${feature}`)).data.enabled;
-      override = assertFeatureAllowed(req.consoleActor, PROJECT_FEATURE_KEYS[feature], {},
-        { environment: scope.environmentKind, current: { enabled: current } }) === "override";
-    }
-    const result = await this.runtime.call(scope, OPERATE.scope, "PUT", `/admin/payouts/project-features/${feature}`, { enabled, actor });
-    await this.audit.record({
-      type: `feature.project_${enabled ? "enabled" : "disabled"}`, message: "Project payout access changed",
-      actionFamily: "lifecycle", severity: "info", actor, organizationId: scope.organizationId, projectId: scope.projectId,
-      environment: scope.environmentKind, resourceType: "project_feature", resourceId: feature, payload: { enabled },
+    // Switching on is gated against the runtime's current state; switching off is not.
+    const change = { actor: actorOf(req), feature: PROJECT_FEATURE_KEYS[feature], change: {}, scope, label: actor, gated: enabled };
+    return this.gated.apply(change, async (check) => {
+      if (enabled) {
+        const current = z.object({ data: z.object({ enabled: z.boolean() }) }).parse(
+          await this.runtime.call(scope, READ.scope, "GET", `/admin/payouts/project-features/${feature}`)).data.enabled;
+        check({ enabled: current });
+      }
+      const result = await this.runtime.call(scope, OPERATE.scope, "PUT", `/admin/payouts/project-features/${feature}`, { enabled, actor });
+      await this.audit.record({
+        type: `feature.project_${enabled ? "enabled" : "disabled"}`, message: "Project payout access changed",
+        actionFamily: "lifecycle", severity: "info", actor, organizationId: scope.organizationId, projectId: scope.projectId,
+        environment: scope.environmentKind, resourceType: "project_feature", resourceId: feature, payload: { enabled },
+      });
+      return result;
     });
-    if (override) await this.notifications?.override(scope, PROJECT_FEATURE_KEYS[feature], {}, actor);
-    return result;
   }
 
   @Get("project-features/:feature")
@@ -118,21 +121,20 @@ export class PayoutsConsoleController {
   async setLinkedAccountEnabled(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const input = z.object({ enabled: z.boolean() }).safeParse(body);
     if (!input.success) throw new ValidationError("enabled must be a boolean");
-    let overrideScope;
-    if (input.data.enabled && req.consoleActor?.kind === "member") {
-      const scope = await this.authorize(params, req, WRITE);
-      const state = z.object({ data: z.object({ projectEnabled: z.boolean() }) })
-        .safeParse(await this.runtime.call(scope, READ.scope, "GET", LINKED));
-      const outcome = assertFeatureAllowed(req.consoleActor, "payouts.merchant_account", {},
-        { environment: scope.environmentKind, current: { enabled: state.success && state.data.data.projectEnabled } });
-      if (outcome === "override") overrideScope = scope;
-    }
     const label = actorLabel(req);
     const route = input.data.enabled || params.environment === "test" ? WRITE : OPERATE;
-    const result = await this.linkedMutation(params, req, route, "PUT", "/enabled", { ...input.data, actor: label },
+    const write = () => this.linkedMutation(params, req, route, "PUT", "/enabled", { ...input.data, actor: label },
       input.data.enabled ? "project_enabled" : "project_disabled");
-    if (overrideScope) await this.notifications?.override(overrideScope, "payouts.merchant_account", {}, label);
-    return result;
+    // A member switching it on goes through the gate; switching off, or the platform credential, does not.
+    if (!input.data.enabled || req.consoleActor?.kind !== "member") return write();
+    const scope = await this.authorize(params, req, WRITE);
+    const change = { actor: req.consoleActor, feature: "payouts.merchant_account" as const, change: {}, scope, label, gated: true };
+    return this.gated.apply(change, async (check) => {
+      const state = z.object({ data: z.object({ projectEnabled: z.boolean() }) })
+        .safeParse(await this.runtime.call(scope, READ.scope, "GET", LINKED));
+      check({ enabled: state.success && state.data.data.projectEnabled });
+      return write();
+    });
   }
 
   @Post("linked-account")

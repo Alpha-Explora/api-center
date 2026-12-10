@@ -3,10 +3,11 @@ import type { Server } from 'node:http';
 import { Pool } from 'pg';
 import { RuntimeContextSigner } from '../../apps/gateway/src/domains/control-plane/runtime-context.signer';
 import { PaymentOwnerStore } from '../../apps/payments/src/shared/payment-owner-store';
+import { describeWithDatabase } from './support/database';
 
 // The deployed test environment: provider test mode, where payee wallet onboarding runs on a simulated identity check.
 const databaseUrl = process.env.LINKED_ACCOUNTS_TEST_DATABASE_URL;
-const testDatabase = databaseUrl ? describe : describe.skip;
+const testDatabase = describeWithDatabase('LINKED_ACCOUNTS_TEST_DATABASE_URL');
 
 testDatabase('simulated payee wallets in the test environment', () => {
   const tenant = randomUUID().replaceAll('-', '');

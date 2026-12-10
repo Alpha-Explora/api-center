@@ -69,6 +69,37 @@
                   }
                 },
                 "name": "GAUTH_ADMIN_TOKEN"
+              },
+              {
+                "name": "DATABASE_SSL_CA",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "latest",
+                    "name": "apicenter-database-ssl-ca"
+                  }
+                }
+              },
+              {
+                "name": "GOOGLE_CLIENT_ID",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "apicenter-shared-google-client-id-prod",
+                    "key": "latest"
+                  }
+                }
+              },
+              {
+                "name": "GOOGLE_CLIENT_SECRET",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "name": "apicenter-shared-google-client-secret-prod",
+                    "key": "latest"
+                  }
+                }
+              },
+              {
+                "name": "GAUTH_SECRETS_PROJECT_ID",
+                "value": "apicenter-alpha-20260623"
               }
             ],
             "resources": {

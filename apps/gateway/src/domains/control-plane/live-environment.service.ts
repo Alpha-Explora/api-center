@@ -7,14 +7,14 @@
 // secrets and readiness evidence are always environment-specific.
 
 import { Injectable } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { PrismaService } from "@database/prisma.service";
-import { AuditEventsService, type AuditOwner } from "@audit/audit-events.service";
+import { AuditEventsService } from "@audit/audit-events.service";
 import { ApprovalRequestService } from "@approvals/approval-request.service";
 import { AppError, ConflictError, NotFoundError } from "@shared/errors";
 import { newResourceId } from "./application-credential";
 import { listPlans, planAllowsLive } from "./quota-budgets";
 import { withTenant, type TenantDb } from "./tenant-transaction";
+import { recordControlPlaneAudit, uniqueOrConflict } from "./control-plane-audit";
 
 export interface ReadinessCheck {
   key: "plan" | "capability" | "application" | "grant";
@@ -34,18 +34,14 @@ export class LiveEnvironmentService {
     const environment = await withTenant(this.prisma, { organizationId }, async (db) => {
       const project = await db.cpProject.findFirst({ where: { id: projectId, organizationId } });
       if (!project) throw new NotFoundError(`Project '${projectId}' was not found`);
-      try {
-        return await db.cpEnvironment.create({
+      const created = await uniqueOrConflict("This project already has a live environment", () =>
+        db.cpEnvironment.create({
           data: { id: newResourceId("env"), organizationId, projectId, kind: "live", status: "provisioning" },
-        });
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-          throw new ConflictError("This project already has a live environment");
-        }
-        throw error;
-      }
+        }),
+      );
+      await this.recordAudit(db, { organizationId, projectId }, "control_plane.live.provisioned", actor, created.id, { projectId });
+      return created;
     });
-    await this.recordAudit({ organizationId, projectId }, "control_plane.live.provisioned", actor, environment.id, { projectId });
     return environment;
   }
 
@@ -80,18 +76,27 @@ export class LiveEnvironmentService {
     if (open) {
       throw new AppError(`Activation was already requested (${open.status}); decide or use that request`, 409, "ACTIVATION_ALREADY_REQUESTED");
     }
-    const request = await this.approvals.createRequest({
-      actionType: "environment.activate_live",
-      targetId: projectId,
-      targetEnvironment: "live",
-      before: { status: readiness.status },
-      after: { status: "active", checks: readiness.checks.map((check) => check.detail) },
-      riskLevel: "high",
-      reason,
-      requestedBy,
+    // The request and its audit event commit together.
+    return withTenant(this.prisma, { organizationId }, async (db) => {
+      const created = await this.approvals.createRequest(
+        {
+          actionType: "environment.activate_live",
+          targetId: projectId,
+          targetEnvironment: "live",
+          before: { status: readiness.status },
+          after: { status: "active", checks: readiness.checks.map((check) => check.detail) },
+          riskLevel: "high",
+          reason,
+          requestedBy,
+        },
+        db,
+      );
+      await this.recordAudit(db, { organizationId, projectId }, "control_plane.live.activation_requested", requestedBy, readiness.environmentId, {
+        projectId,
+        approvalRequestId: created.id,
+      });
+      return created;
     });
-    await this.recordAudit({ organizationId, projectId }, "control_plane.live.activation_requested", requestedBy, readiness.environmentId, { projectId, approvalRequestId: request.id });
-    return request;
   }
 
   /** Activation requests for this project, newest first. */
@@ -115,17 +120,20 @@ export class LiveEnvironmentService {
     // Looked up by ID, not among the newest few, so an older open request can still be decided.
     const pending = await this.approvals.findForTarget(approvalRequestId, "environment.activate_live", projectId);
     if (!pending) throw new NotFoundError(`No live activation request '${approvalRequestId}' for project '${projectId}'`);
-    const request = decision.approve
-      ? await this.approvals.approveRequest(approvalRequestId, decision.by)
-      : await this.approvals.rejectRequest(approvalRequestId, decision.by, decision.reason);
-    await this.recordAudit(
-      { organizationId, projectId },
-      decision.approve ? "control_plane.live.activation_approved" : "control_plane.live.activation_rejected",
-      decision.by,
-      projectId,
-      { projectId, approvalRequestId, requestedBy: request.requestedBy },
-    );
-    return request;
+    return withTenant(this.prisma, { organizationId }, async (db) => {
+      const decided = decision.approve
+        ? await this.approvals.approveRequest(approvalRequestId, decision.by, db)
+        : await this.approvals.rejectRequest(approvalRequestId, decision.by, decision.reason, db);
+      await this.recordAudit(
+        db,
+        { organizationId, projectId },
+        decision.approve ? "control_plane.live.activation_approved" : "control_plane.live.activation_rejected",
+        decision.by,
+        projectId,
+        { projectId, approvalRequestId, requestedBy: decided.requestedBy },
+      );
+      return decided;
+    });
   }
 
   async activate(organizationId: string, projectId: string, approvalRequestId: string, actor: string) {
@@ -140,12 +148,13 @@ export class LiveEnvironmentService {
         { approvalRequestId, actionType: "environment.activate_live", targetEnvironment: "live", targetId: projectId, requireTarget: true },
         db,
       );
-      return db.cpEnvironment.update({
+      const activated = await db.cpEnvironment.update({
         where: { id: live.id },
         data: { status: "active", activatedAt: new Date(), activatedBy: actor, activationApprovalId: approvalRequestId },
       });
+      await this.recordAudit(db, { organizationId, projectId }, "control_plane.live.activated", actor, activated.id, { projectId, approvalRequestId });
+      return activated;
     });
-    await this.recordAudit({ organizationId, projectId }, "control_plane.live.activated", actor, environment.id, { projectId, approvalRequestId });
     return environment;
   }
 
@@ -170,38 +179,39 @@ export class LiveEnvironmentService {
       if (found.suspendedByPlatform && !options.platform) {
         throw new AppError("An APICenter operator suspended this environment; ask them to resume it", 403, "SUSPENDED_BY_PLATFORM");
       }
-      return db.cpEnvironment.update({
+      const updated = await db.cpEnvironment.update({
         where: { id: found.id },
         data: { status, suspendedByPlatform: status === "suspended" && options.platform },
       });
+      await this.recordAudit(db, { organizationId, projectId }, `control_plane.environment.${status}`, actor, updated.id, { projectId, kind }, kind);
+      return updated;
     });
-    await this.recordAudit({ organizationId, projectId }, `control_plane.environment.${status}`, actor, environment.id, { projectId, kind }, kind);
     return environment;
   }
 
   /** Every event here concerns the live environment except suspend and resume, which name their own. */
-  private async recordAudit(
-    owner: AuditOwner,
+  private recordAudit(
+    db: TenantDb,
+    owner: { organizationId: string; projectId?: string },
     type: string,
     actor: string,
     resourceId: string,
     payload: Record<string, unknown>,
     environment: "test" | "live" = "live",
   ) {
-    await this.audit.record({
+    return recordControlPlaneAudit(this.audit, db, {
       type,
+      actor,
+      actionFamily: "promotion",
       organizationId: owner.organizationId,
       projectId: owner.projectId,
-      actionFamily: "promotion",
-      actor,
       resourceType: "cp_environment",
       resourceId,
       environment,
-      severity: "info",
-      message: type.replaceAll(".", " "),
       payload,
     });
   }
+
 }
 
 async function requireLive(db: TenantDb, organizationId: string, projectId: string) {

@@ -48,6 +48,7 @@ describe('OTP generation and consumption', () => {
     }, owner);
     const input = { otpId: generated.otpId, code: generated.code!, recipient: 'user@example.test' };
 
-    expect((await new VerifyOtpService(store).execute(input, otherProject)).reason).toBe('OTP_NOT_FOUND');
+    const outcome = await new VerifyOtpService(store).execute(input, otherProject);
+    expect(outcome).toMatchObject({ verified: false, reason: 'OTP_NOT_FOUND' });
   });
 });

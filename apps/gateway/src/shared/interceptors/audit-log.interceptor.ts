@@ -1,4 +1,6 @@
-// Logs one "Audit log" line per request, with the status the client received.
+// Logs one "Audit log" line per request, with the status the client received. It logs the
+// route template (/members/:email), never the requested URL: paths and query strings carry
+// email addresses and tokens.
 
 import {
   Injectable,
@@ -35,7 +37,7 @@ export class AuditLogInterceptor implements NestInterceptor {
 
     this.logger.info("Audit log", {
       method: request.method,
-      path: request.originalUrl,
+      route: typeof request.route?.path === "string" ? request.route.path : "[unmatched]",
       statusCode,
       durationMs: Date.now() - start,
       ip: request.ip || "unknown",

@@ -8,7 +8,9 @@
 //
 // Key: MANAGEMENT_SESSION_SIGNING_KEY, a single-line Ed25519 private JWK with a kid.
 
+import "server-only";
 import { createPrivateKey, createPublicKey, randomUUID, sign, verify, type KeyObject } from "node:crypto";
+import { ManagementAuthError, ManagementConfigError } from "./management-errors";
 
 export const SESSION_TTL_SECONDS = 12 * 60 * 60;
 export const SESSION_TYPE = "apicenter-console-session+jwt";
@@ -34,7 +36,8 @@ export interface SessionClaims extends SessionIdentity {
   expiresAt: number;
 }
 
-export class SessionTokenError extends Error {
+/** A session token that is malformed, forged or expired: the person is signed out (401). */
+export class SessionTokenError extends ManagementAuthError {
   constructor(message: string) {
     super(message);
     this.name = "SessionTokenError";
@@ -48,11 +51,11 @@ export function sessionKeyFrom(raw: string | undefined): SessionKey | undefined 
   try {
     jwk = JSON.parse(raw) as Record<string, unknown>;
   } catch {
-    throw new Error("MANAGEMENT_SESSION_SIGNING_KEY must be an Ed25519 private JWK");
+    throw new ManagementConfigError("MANAGEMENT_SESSION_SIGNING_KEY must be an Ed25519 private JWK");
   }
   const { kty, crv, x, d, kid } = jwk;
   if (kty !== "OKP" || crv !== "Ed25519" || typeof x !== "string" || typeof d !== "string" || typeof kid !== "string" || !kid) {
-    throw new Error("MANAGEMENT_SESSION_SIGNING_KEY must be an Ed25519 private JWK with a kid");
+    throw new ManagementConfigError("MANAGEMENT_SESSION_SIGNING_KEY must be an Ed25519 private JWK with a kid");
   }
   const privateKey = createPrivateKey({ key: { kty, crv, x, d }, format: "jwk" });
   return { kid, privateKey, publicKey: createPublicKey(privateKey) };

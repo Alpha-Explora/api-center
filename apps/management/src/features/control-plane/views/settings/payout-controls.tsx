@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,9 +9,9 @@ import { ErrorPanel } from "@/components/patterns/notices";
 import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
-import { featureAccess } from "../../data/features";
 import type { EnvironmentKind } from "../../model/control-plane";
 import type { featurePauseSchema } from "../../model/features";
+import { useChangeOperator, useFeaturePauses, usePlatformOperators, useToggleFeaturePause } from "../../view-models/features";
 import { useOrganization } from "../../view-models/use-organization";
 
 const labels = { payouts_sending: "Sending payouts", payee_wallets: "Payee wallet onboarding", merchant_account: "Merchant onboarding" };
@@ -24,19 +23,9 @@ export function PayoutPausePanel() {
 }
 
 function EnvironmentPauses({ kind }: { kind: EnvironmentKind }) {
-  const key = ["payout-pauses", kind];
-  const query = useQuery({ queryKey: key, queryFn: () => featureAccess.pauses(kind) });
-  const client = useQueryClient();
+  const query = useFeaturePauses(kind);
   const [selected, setSelected] = useState<z.infer<typeof featurePauseSchema> | null>(null);
-  const update = useMutation({
-    mutationFn: ({ row, reason }: { row: z.infer<typeof featurePauseSchema>; reason: string }) =>
-      featureAccess.setPause(kind, row.feature, !row.paused, reason),
-    onSuccess: () => {
-      setSelected(null);
-      void client.invalidateQueries({ queryKey: key });
-      void client.invalidateQueries({ queryKey: ["features"] });
-    },
-  });
+  const update = useToggleFeaturePause(kind, { onSuccess: () => setSelected(null) });
   return <section aria-label={`${kind} payout features`}>
     <h3 className={`mb-2 text-sm font-medium capitalize ${kind === "live" ? "text-live" : ""}`}>{kind}</h3>
     {query.error ? <ErrorPanel title="Payout pauses could not be loaded" error={query.error} /> : null}
@@ -65,17 +54,13 @@ function EnvironmentPauses({ kind }: { kind: EnvironmentKind }) {
 
 export function PlatformOperatorsPanel() {
   const { session } = useOrganization();
-  const key = ["platform-operators"];
-  const client = useQueryClient();
-  const query = useQuery({ queryKey: key, queryFn: featureAccess.operators });
+  const query = usePlatformOperators();
   const [email, setEmail] = useState("");
   const [removing, setRemoving] = useState<string | null>(null);
-  const update = useMutation({
-    mutationFn: (input: { email: string; method: "PUT" | "DELETE" }) => featureAccess.changeOperator(input.email, input.method),
+  const update = useChangeOperator({
     onSuccess: () => {
       setEmail("");
       setRemoving(null);
-      void client.invalidateQueries({ queryKey: key });
     },
   });
   return <Panel title="Operators" description="Operators can approve requests and manage payout pauses.">

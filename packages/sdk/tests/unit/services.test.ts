@@ -75,7 +75,7 @@ describe('payments', () => {
   });
 
   it('maps resources to the published routes', async () => {
-    const { api, calls } = recorder();
+    const { api, calls } = recorder((url) => (/\/(plans|payment-links)\?/.test(url) ? [] : {}));
     const p = api.payments;
     await p.checkouts.create({ referenceId: 'o1', amount: { amountMinor: 100, currency: 'PHP' }, successUrl: 'https://a.test/s', cancelUrl: 'https://a.test/c' });
     await p.checkouts.get('chk_1');
@@ -142,9 +142,9 @@ describe('payments', () => {
       'GET /api/v1/payments/customers/cus_1',
       'POST /api/v1/payments/plans (write)',
       'GET /api/v1/payments/plans/plan_1',
-      'GET /api/v1/payments/plans',
+      'GET /api/v1/payments/plans?limit=200',
       'POST /api/v1/payments/payment-links (write)',
-      'GET /api/v1/payments/payment-links',
+      'GET /api/v1/payments/payment-links?limit=200',
       'GET /api/v1/payments/payment-links/pl_1',
       'PATCH /api/v1/payments/payment-links/pl_1 (write)',
       'PATCH /api/v1/payments/payment-links/pl_1 (write)',
@@ -175,6 +175,40 @@ describe('payments', () => {
       '/api/v1/payments/records?status=paid&limit=2',
       '/api/v1/payments/records?status=paid&limit=2&cursor=c2',
     ]);
+  });
+
+  /** Serves `pages[cursor]` as a plain array, naming the next page in X-Next-Cursor. */
+  function pagedList(pages: Record<string, { items: unknown[]; next?: string }>) {
+    const paths: string[] = [];
+    const fetchImpl = jest.fn(async (url: string | URL | Request) => {
+      paths.push(String(url).slice(BASE.length));
+      const page = pages[new URL(String(url)).searchParams.get('cursor') ?? 'first'];
+      return new Response(JSON.stringify({ success: true, data: page.items }), {
+        status: 200, headers: page.next ? { 'X-Next-Cursor': page.next } : {},
+      });
+    });
+    return { api: new ApiCenter({ apiKey: KEY, fetch: fetchImpl as unknown as typeof fetch }), paths };
+  }
+
+  it('reads every page of plans and payment links, so list() still returns the whole list', async () => {
+    const pages = { first: { items: [{ id: 'p1' }, { id: 'p2' }], next: 'c2' }, c2: { items: [{ id: 'p3' }] } };
+    const plans = pagedList(pages);
+    expect(await plans.api.payments.plans.list()).toEqual([{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }]);
+    expect(plans.paths).toEqual(['/api/v1/payments/plans?limit=200', '/api/v1/payments/plans?limit=200&cursor=c2']);
+
+    const links = pagedList(pages);
+    const ids: string[] = [];
+    for await (const link of links.api.payments.paymentLinks.listAll()) ids.push((link as unknown as { id: string }).id);
+    expect(ids).toEqual(['p1', 'p2', 'p3']);
+    expect(links.paths).toEqual(['/api/v1/payments/payment-links?limit=200', '/api/v1/payments/payment-links?limit=200&cursor=c2']);
+  });
+
+  it('refuses to return part of a list longer than 50 pages, without reading a 51st', async () => {
+    const pages: Record<string, { items: unknown[]; next?: string }> = { first: { items: [{ id: 0 }], next: 'c1' } };
+    for (let page = 1; page <= 60; page += 1) pages[`c${page}`] = { items: [{ id: page }], next: `c${page + 1}` };
+    const { api, paths } = pagedList(pages);
+    await expect(api.payments.paymentLinks.list()).rejects.toMatchObject({ name: 'ApiCenterError', code: 'LIST_TOO_LONG' });
+    expect(paths).toHaveLength(50);
   });
 
   it('tells a pending write from a finished resource', () => {

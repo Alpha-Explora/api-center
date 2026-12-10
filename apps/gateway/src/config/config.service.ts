@@ -27,6 +27,8 @@ export class ConfigService implements OnApplicationBootstrap {
     resendWebhookSecret: process.env.RESEND_WEBHOOK_SECRET || "",
     twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || "",
     twilioStatusCallbackUrl: process.env.TWILIO_STATUS_CALLBACK_URL || "",
+    /** Sent as X-APICenter-Internal-Token to the email and SMS runtimes' /delivery-events, which require it. */
+    deliveryEventsToken: process.env.APICENTER_DELIVERY_EVENTS_TOKEN?.trim() || "",
   };
 
   /** The credential the management console and operator scripts use for admin routes. */

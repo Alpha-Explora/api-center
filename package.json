@@ -11,7 +11,7 @@
     "start:prod": "NODE_ENV=production node apps/gateway/dist/main",
     "dev": "npm run dev --workspace @apicenter/gateway",
     "lint": "turbo run lint",
-    "lint:gateway": "eslint \"apps/gateway/src/**/*.ts\"",
+    "lint:gateway": "eslint --max-warnings 0 apps/gateway/src",
     "pretest": "npm run db:generate && npm run build --workspace @alpha-explora/apicenter-contracts",
     "test": "jest",
     "test:all": "npm test -- --runInBand && npm run test:workspaces",
@@ -54,6 +54,7 @@
     "db:test:payment-webhook": "npm run build --workspace @alpha-explora/apicenter-contracts && npm run build --workspace @apicenter/payments && node --test tests/db/payment-webhook-outbox.test.cjs",
     "db:test:payment-schema": "node --test tests/db/payment-schema.test.cjs",
     "db:test:payout-schema": "node --test tests/db/payout-schema.test.cjs",
+    "db:test:ci": "npm run db:verify:replay && npm run db:test:shared-stores && npm run db:test:retention && npm run db:test:runtime-roles && npm run db:test:shared-state && npm run db:test:payment-schema && npm run db:test:payout-schema && npm run db:test:payment-outbox && npm run db:test:payment-webhook",
     "check:boundaries:test": "node tests/integration/scripts/check-boundaries.test.js",
     "check:environment-naming": "node scripts/check-environment-naming.js",
     "build:gateway": "npm run build --workspace @apicenter/gateway",
@@ -66,7 +67,8 @@
     "docs:build": "npm run build --workspace @apicenter/docs",
     "docs:test": "npm test --workspace @apicenter/docs",
     "check:documentation": "node scripts/check-documentation.mjs",
-    "test:documentation": "node --test tests/integration/scripts/check-documentation.test.mjs"
+    "test:documentation": "node --test tests/integration/scripts/check-documentation.test.mjs",
+    "test:infra": "node --test tests/integration/scripts/hosted-build-config.test.mjs"
   },
   "dependencies": {
     "@google-cloud/pubsub": "^5.3.1",
@@ -166,6 +168,7 @@
       "<rootDir>/.claude/"
     ],
     "moduleNameMapper": {
+      "^server-only$": "<rootDir>/node_modules/server-only/empty.js",
       "^(\\.{1,2}/.*)\\.js$": "$1",
       "^@config/(.*)$": "<rootDir>/apps/gateway/src/config/$1",
       "^@shared/(.*)$": "<rootDir>/apps/gateway/src/shared/$1",

@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { AuditEventsService } from "@audit/audit-events.service";
 import { ConfigService } from "@config/config.service";
 import { databaseConfigured } from "@config/database-configured";
 import { PrismaService } from "@database/prisma.service";
 import { ConflictError, NotFoundError } from "@shared/errors";
+import { currentCorrelationId } from "@shared/request-context";
 
 const CACHE_MS = 60_000;
 const LOCK_KEY = "apicenter:platform-operators";
@@ -38,17 +41,17 @@ export class PlatformOperatorsService {
 
   async add(email: string, actor: string) {
     if (this.config.platformAdminEmails.includes(email)) return;
-    const changed = await this.prisma.$transaction(async (db) => {
+    await this.prisma.$transaction(async (db) => {
       await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${LOCK_KEY}, 0))`;
       if ((await db.platformOperator.findUnique({ where: { email } }))?.removedAt === null) return false;
       await db.platformOperator.upsert({
         where: { email }, create: { email, addedBy: actor },
         update: { addedBy: actor, addedAt: new Date(), removedAt: null, removedBy: null },
       });
+      await this.record(db, "added", email, actor);
       return true;
     });
     this.cache = undefined;
-    if (changed) await this.record("added", email, actor);
   }
 
   async remove(email: string, actor: string) {
@@ -62,15 +65,17 @@ export class PlatformOperatorsService {
         throw new ConflictError("At least one platform operator must remain");
       }
       await db.platformOperator.update({ where: { email }, data: { removedAt: new Date(), removedBy: actor } });
+      await this.record(db, "removed", email, actor);
     });
     this.cache = undefined;
-    await this.record("removed", email, actor);
   }
 
-  private async record(action: "added" | "removed", email: string, actor: string) {
-    await this.audit.record({
+  /** Written in the change's transaction: an operator is never added or removed without its audit event. */
+  private async record(db: Prisma.TransactionClient, action: "added" | "removed", email: string, actor: string) {
+    await this.audit.recordRequired({
       type: `platform.operator.${action}`, actionFamily: "lifecycle", severity: "info",
       message: `Platform operator ${action}`, actor, resourceType: "platform_operator", resourceId: email,
-    });
+      environment: "none", correlationId: currentCorrelationId() ?? `platform-${randomUUID()}`,
+    }, db);
   }
 }

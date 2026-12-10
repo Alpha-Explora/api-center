@@ -31,7 +31,7 @@ test.after(async () => { if (pool) await pool.end(); });
 test.beforeEach(async () => {
   if (!pool) return;
   await pool.query('TRUNCATE shared_payment.payment_replay_attempts, shared_payment.payment_event_outbox, shared_payment.payment_webhook_events, shared_payment.resource_owners');
-  await owners.save({ ...owner, resourceType: 'checkout', resourceId: 'chk_123', referenceId: 'ORDER-1',
+  await owners.save({ ...owner, resourceType: 'checkout', resourceId: 'chk_123', providerResourceId: 'cs_123', referenceId: 'ORDER-1',
     snapshot: { checkoutId: 'chk_123' } });
 });
 
@@ -43,7 +43,7 @@ function checkoutPaid(eventId, amount = 10000) {
 
 function signed(payload) {
   const rawBody = Buffer.from(JSON.stringify(payload));
-  const timestamp = '1760000000';
+  const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = crypto.createHmac('sha256', SECRET).update(timestamp + '.' + rawBody.toString('utf8')).digest('hex');
   return { rawBody, signatureHeader: 't=' + timestamp + ',te=' + signature, environment: 'test' };
 }
@@ -160,7 +160,7 @@ test('another project in the same tribe cannot read or reference-look-up a check
 test('a failure part way rolls back the receipt, the state change and the event', { skip }, async () => {
   // The payment record already belongs to another tribe, so the owner update inside the transaction fails.
   await owners.save({ tribeId: 'tribe-b', projectId: 'project-b', consumerServiceId: 'service-b', environment: 'test',
-    resourceType: 'payment', resourceId: 'pay_123', snapshot: {} });
+    resourceType: 'payment', resourceId: 'pay_foreign', providerResourceId: 'pay_123', snapshot: {} });
   const payload = checkoutPaid('evt_1');
   await assert.rejects(webhooks.processWebhook(payload, signed(payload)), { statusCode: 403 });
 
@@ -254,6 +254,19 @@ test('a paid link payment updates only the link whose PayMongo reference was sav
   const links = (await pool.query("SELECT resource_id, status, provider_reference, aggregate_version, snapshot FROM shared_payment.resource_owners WHERE resource_type = 'payment_link' ORDER BY resource_id")).rows;
   assert.deepEqual(links.map((row) => [row.resource_id, row.status, row.provider_reference, row.aggregate_version]),
     [['pl_a', 'paid', 'PMREF-A', 2], ['pl_b', 'active', 'PMREF-B', 1]]);
-  assert.equal(links[0].snapshot.paymentId, 'pay_link_1');
+  // The link records APICenter's ID for the payment; PayMongo's ID stays on the payment's own row.
+  const payment = await owners.findByProviderId('payment', 'pay_link_1', 'test');
+  assert.ok(payment && payment.resourceId !== 'pay_link_1');
+  assert.equal(links[0].snapshot.paymentId, payment.resourceId);
   assert.equal(await count('payment_webhook_events'), 1);
+});
+
+// POST /payments/:id/refunds relies on this: when the refund webhook stored the refund first (under its own
+// APICenter ID), the route's save hits the provider-ID unique index with 23505 and it answers with that record.
+test('a second record for the same provider refund is refused, and the first is found by provider ID', { skip }, async () => {
+  const refund = (resourceId) => ({ ...owner, resourceType: 'refund', resourceId, providerResourceId: 'ref_provider_race',
+    snapshot: { refundId: resourceId, status: 'pending', amount: 500 } });
+  await owners.save(refund('ref_from_webhook'));
+  await assert.rejects(owners.save(refund('ref_from_route')), { code: '23505' });
+  assert.equal((await owners.findByProviderId('refund', 'ref_provider_race', 'test')).resourceId, 'ref_from_webhook');
 });

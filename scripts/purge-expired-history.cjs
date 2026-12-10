@@ -32,6 +32,9 @@ const MANAGED_TABLES = [
   { schema: 'apic_governance', table: 'payment_idempotency_keys', column: 'expires_at' },
   { schema: 'shared_payment', table: 'collection_account_routes', column: 'created_at' },
   { schema: 'shared_payment', table: 'payment_id_replacements', column: 'replaced_at' },
+  // Published payment events (migration 20261210001000). Pending, processing and quarantined events have no
+  // published_at and are never purged; their replay attempts go with them (ON DELETE CASCADE).
+  { schema: 'shared_payment', table: 'payment_event_outbox', column: 'published_at' },
   // Control plane: one usage record per request, quota counters per window, key-issue receipts.
   { schema: 'apic_catalog', table: 'cp_usage_records', column: 'created_at' },
   { schema: 'apic_catalog', table: 'cp_quota_counters', column: 'window_start' },

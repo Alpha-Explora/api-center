@@ -1,0 +1,22 @@
+# Base images and GitHub Actions are pinned to digests and commit SHAs, so nothing changes under a build
+# without a reviewed PR. Dependabot proposes the updates (security fixes included) once a week, grouped.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /docker
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      base-images:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]

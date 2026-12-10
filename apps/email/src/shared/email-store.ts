@@ -1,3 +1,4 @@
+import type { Pool } from 'pg';
 import type { SharedServiceCaller } from '@apicenter/runtime';
 import { mintId, sameProject } from '@apicenter/runtime';
 import type { EmailDeliveryEvent, EmailRepositoryInterface, EmailSendReservation, ProjectEmailSender } from './email-repository.interface';
@@ -81,7 +82,7 @@ export class MemoryEmailStore implements EmailRepositoryInterface {
     return this.markQueued(reservation.messageId, providerMessageId, owner);
   }
 
-  /** Checks the sender and the UTC-day limit, then stores a 'pending' message. Callers hold the project lock. */
+  /** Checks the sender and the UTC-day recipient limit, then stores a 'pending' message. Callers hold the project lock. */
   private reserve(key: string, owner: SharedServiceCaller, message: EmailSendReservation): { messageId: string; fromAddress: string } {
     const config = this.projectSenders.get(key);
     const fromAddress = config?.fromAddress ?? message.defaultFrom;
@@ -89,12 +90,13 @@ export class MemoryEmailStore implements EmailRepositoryInterface {
     const dailyLimit = config?.dailyLimit ?? message.defaultDailyLimit;
     const now = new Date();
     const dayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    const count = [...this.store.values()].filter(({ owner: messageOwner, record }) => {
+    // The limit counts recipients, so one message to many addresses uses as much as many messages.
+    const used = [...this.store.values()].filter(({ owner: messageOwner, record }) => {
       const createdAt = Date.parse(record.createdAt);
       return sameProject(messageOwner, owner) && record.status !== 'failed' &&
         createdAt >= dayStart && createdAt < dayStart + DAY_MS;
-    }).length;
-    if (count >= dailyLimit) throw new DailyLimitReachedError();
+    }).reduce((total, { record }) => total + record.recipientCount, 0);
+    if (used + message.recipients.length > dailyLimit) throw new DailyLimitReachedError();
     const messageId = mintId('eml');
     const timestamp = now.toISOString();
     this.store.set(messageId, {
@@ -158,8 +160,12 @@ export class MemoryEmailStore implements EmailRepositoryInterface {
   }
 }
 
-/** Uses Postgres when DATABASE_URL is set. Production refuses to start without it. */
-export function createEmailStore(): EmailRepositoryInterface {
+/**
+ * Uses Postgres when DATABASE_URL is set, on `pool` when the runtime passes its own. Production refuses to
+ * start without a database.
+ */
+export function createEmailStore(pool?: Pool): EmailRepositoryInterface {
+  if (pool) return new PostgresEmailStore(pool);
   if (process.env.DATABASE_URL) return new PostgresEmailStore();
   if (process.env.NODE_ENV === 'production') {
     throw new Error('DATABASE_URL is required for the email record store in production');

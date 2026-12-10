@@ -78,7 +78,7 @@ describe('requests', () => {
     expect(calls[0].url).toBe('https://api.apicenter.itsandbox.site/api/v1/shared/geo/reverse-geocode');
     expect(calls[0].headers.get('authorization')).toBe(`Bearer ${KEY}`);
     expect(calls[0].headers.get('apicenter-version')).toBe('2026-11-19');
-    expect(calls[0].headers.get('apicenter-sdk')).toBe('apicenter-sdk-js/3.7.0');
+    expect(calls[0].headers.get('apicenter-sdk')).toBe('apicenter-sdk-js/4.0.0');
     expect(calls[0].headers.get('idempotency-key')).toBeNull();
   });
 
@@ -171,6 +171,41 @@ describe('retries', () => {
     controller.abort(new Error('caller gave up'));
     await expect(pending).rejects.toThrow('caller gave up');
     expect(calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it('reports the first failure of a write when its retry only finds the outcome unsettled', async () => {
+    // The runtime marks the key unknown after an ambiguous provider failure, so the retry gets a 409.
+    const { api, calls } = client([
+      failure(502, 'DELIVERY_FAILED', 'The message provider could not be reached'),
+      failure(409, 'IDEMPOTENCY_OUTCOME_UNKNOWN', 'The OTP delivery outcome is unknown'),
+    ]);
+    const error = await api.otp.send({ channel: 'sms', recipient: '+639171234567' }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ServerError);
+    expect(error).toMatchObject({ status: 502, code: 'DELIVERY_FAILED' });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].headers.get('idempotency-key')).toBe(calls[0].headers.get('idempotency-key'));
+
+    const inProgress = client([new TypeError('fetch failed'), failure(409, 'IDEMPOTENCY_KEY_IN_PROGRESS')]);
+    await expect(inProgress.api.email.send({ to: 'a@example.test', subject: 'Hi', text: 'x' }))
+      .rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+  });
+
+  it('still reports a 409 that answers the first attempt of a write', async () => {
+    const { api, calls } = client([failure(409, 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH')]);
+    await expect(api.sms.send({ to: '+639171234567', message: 'x' })).rejects.toBeInstanceOf(IdempotencyError);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('never retries a Google code exchange, whose code works only once', async () => {
+    const { api, calls } = client([respond(502, ''), ok({ accessToken: 'a' })]);
+    await expect(api.auth.google.exchangeCode({ code: 'c', state: 's' })).rejects.toBeInstanceOf(ServerError);
+    expect(calls).toHaveLength(1);
+    const offline = client([new TypeError('fetch failed'), ok({})]);
+    await expect(offline.api.auth.google.exchangeCode({ code: 'c', state: 's' })).rejects.toBeInstanceOf(ConnectionError);
+    expect(offline.calls).toHaveLength(1);
+    const refresh = client([respond(503, ''), ok({ accessToken: 'b' })]);
+    await expect(refresh.api.auth.google.refreshToken({ refreshToken: 'r' })).resolves.toEqual({ accessToken: 'b' });
+    expect(refresh.calls).toHaveLength(2);
   });
 
   it('reports every attempt to the hooks', async () => {

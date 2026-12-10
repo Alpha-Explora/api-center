@@ -18,10 +18,10 @@ NOLOGIN role, and that role can use only the runtime's own schema. The migration
 | Role | Schema | Table privileges | Runtime | Secret |
 | --- | --- | --- | --- | --- |
 | `payments_runtime` | `shared_payment` | SELECT, INSERT, UPDATE | `apps/payments` service and `payment-event-dispatcher` job | `apicenter-payments-database-url-<env>` |
-| `email_runtime` | `shared_email` | SELECT, INSERT, UPDATE | `apps/email` | `apicenter-email-database-url-live` |
-| `sms_runtime` | `shared_sms` | SELECT, INSERT, UPDATE | `apps/sms` | `apicenter-sms-database-url-live` |
-| `otp_runtime` | `shared_otp` | SELECT, INSERT, UPDATE | `apps/otp` | `apicenter-otp-database-url-live` |
-| `gauth_runtime` | `shared_gauth` | SELECT, INSERT, UPDATE, DELETE | `apps/gauth` | `apicenter-gauth-database-url-live` |
+| `email_runtime` | `shared_email` | SELECT, INSERT, UPDATE | `apps/email` | `apicenter-email-database-url` |
+| `sms_runtime` | `shared_sms` | SELECT, INSERT, UPDATE | `apps/sms` | `apicenter-sms-database-url` |
+| `otp_runtime` | `shared_otp` | SELECT, INSERT, UPDATE | `apps/otp` | `apicenter-otp-database-url` |
+| `gauth_runtime` | `shared_gauth` | SELECT, INSERT, UPDATE, DELETE | `apps/gauth` | `apicenter-gauth-database-url` |
 | `webhooks_runtime` | `shared_webhooks` | SELECT, INSERT | `apps/webhooks` | `apicenter-webhooks-runtime-database-url` |
 
 `<env>` is `test` or `live` for payments. The other shared runtimes use `live`. `webhooks_runtime` only

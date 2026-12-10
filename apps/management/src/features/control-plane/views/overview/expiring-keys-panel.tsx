@@ -1,25 +1,20 @@
 "use client";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { ErrorPanel } from "@/components/patterns/notices";
 import { Panel } from "@/components/patterns/panel";
 import { projectHref } from "@/lib/app-navigation";
 import { formatDateTime } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
 import { EXPIRY_WARNING_DAYS, keysNeedingReplacement } from "../../model/environment-inventory";
 import { ExpiryBadge } from "../applications/expiry-badge";
 import { useEnvironmentCredentials } from "../../view-models/environment-inventory";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useEnvironmentApplications } from "../../view-models/applications";
 
 /** Active keys of any application that have expired or expire soon. Shown only when there are some. */
 export function ExpiringKeysPanel() {
   const { organizationId, project, kind } = useProjectEnvironment();
   const credentials = useEnvironmentCredentials({ organizationId, projectId: project.id, kind });
-  const applications = useQuery({
-    queryKey: cpKeys.applications(organizationId, project.id, kind),
-    queryFn: () => controlPlane.applications(organizationId, project.id, kind),
-  });
+  const applications = useEnvironmentApplications();
 
   if (credentials.error) {
     return (

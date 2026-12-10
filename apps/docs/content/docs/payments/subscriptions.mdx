@@ -19,7 +19,7 @@ curl -X POST https://api.apicenter.itsandbox.site/api/v1/payments/plans \
   -d '{"name":"Starter monthly","amount":150050,"currency":"PHP","interval":"monthly","intervalCount":1}'
 ```
 
-Use `GET /api/v1/payments/plans/{planId}` to retrieve a plan and `GET /api/v1/payments/plans` to list plans created by the calling project.
+Use `GET /api/v1/payments/plans/{planId}` to retrieve a plan and `GET /api/v1/payments/plans` to list plans created by the calling project. The list is paged with `limit`, `cursor` and the `X-Next-Cursor` response header, as described in [Reading a long list](/guides/payments/payment-links#reading-a-long-list); the SDK's `plans.list()` reads every page, and `plans.listAll()` iterates them.
 
 ---
 

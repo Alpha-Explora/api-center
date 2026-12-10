@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, UsersIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,14 +18,26 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { ActorLabel } from "@/components/patterns/actor-label";
 import { RelativeTime } from "@/components/patterns/relative-time";
 import { toSlug } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
-import { lifecycle } from "../../data/lifecycle";
-import { members as memberRoutes } from "../../data/members";
+import { isRoutableSegment } from "@/lib/routable-segment";
 import { ORGANIZATION_ADMIN_REASON, type Access, type OrganizationRole, type ProjectRole } from "../../model/access";
 import type { Member, Team } from "../../model/control-plane";
 import type { MemberChange } from "../../model/organizations";
-import { cpKeys } from "../../view-models/query-keys";
-import { LoadMore, usePagedList } from "../../view-models/paged-list";
+import { LoadMore } from "../../view-models/paged-list";
+import {
+  useAddMember,
+  useAddTeamMember,
+  useCreateTeam,
+  useDeleteTeam,
+  usePagedMembers,
+  useRemoveMember,
+  useRemoveTeamMember,
+  useResendInvite,
+  useSetMemberRole,
+  useSetMemberStatus,
+  useTeamsQuery,
+} from "../../view-models/people";
+import { useProjectsQuery } from "../../view-models/projects";
+import { PageSkeleton } from "../../view-models/project-environment";
 import { useAccess, useOrganization } from "../../view-models/use-organization";
 import { InviteResult } from "./invite-result";
 
@@ -37,62 +48,46 @@ const ROLES: { value: OrganizationRole; label: string; description: string }[] =
   { value: "viewer", label: "Viewer", description: "Reads what they are assigned." },
 ];
 
-/** Emails the console proxy can route; the gateway path segment allows only these characters. */
-const ROUTABLE_EMAIL = /^[A-Za-z0-9_.@-]{1,320}$/;
 
 export function PeoplePage() {
   const { organizationId, session } = useOrganization();
-  const { access } = useAccess(organizationId);
-  const client = useQueryClient();
-  const members = usePagedList(cpKeys.members(organizationId ?? "none"), (cursor) => controlPlane.membersPage(organizationId as string, cursor), {
-    enabled: Boolean(organizationId),
-  });
+  const { access, error: accessError } = useAccess(organizationId);
+  const members = usePagedMembers(organizationId);
+  // Mutations run only once the page has rendered for an organization (see the guards below).
+  const scope = organizationId ?? "none";
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [suspending, setSuspending] = useState<Member | null>(null);
-  const refresh = () => {
-    void client.invalidateQueries({ queryKey: cpKeys.members(organizationId ?? "none") });
-    void client.invalidateQueries({ queryKey: cpKeys.teams(organizationId ?? "none") });
-  };
-  const setRole = useMutation({
-    mutationFn: (input: { email: string; role: string }) => controlPlane.setMember(organizationId as string, input.email, input.role),
-    onSuccess: (_, input) => {
-      toast.success(`${input.email} is now ${input.role}`);
-      refresh();
-    },
-    onError: (error: Error) => toast.error(error.message),
+  const setRole = useSetMemberRole(scope, {
+    onSuccess: (_, input) => toast.success(`${input.email} is now ${input.role}`),
+    onError: (error) => toast.error(error.message),
   });
-  const resend = useMutation({
-    mutationFn: (email: string) => memberRoutes.resendInvite(organizationId as string, email),
-    onSuccess: (change) => {
-      toast.success(change.invite?.status === "sent" ? `Invite sent again to ${change.email}` : `Invite renewed for ${change.email}; the email was not sent`);
-      refresh();
-    },
-    onError: (error: Error) => toast.error(error.message),
+  const resend = useResendInvite(scope, {
+    onSuccess: (change) =>
+      toast.success(change.invite?.status === "sent" ? `Invite sent again to ${change.email}` : `Invite renewed for ${change.email}; the email was not sent`),
+    onError: (error) => toast.error(error.message),
   });
-  const setStatus = useMutation({
-    mutationFn: (input: { email: string; status: "active" | "suspended" }) => memberRoutes.setStatus(organizationId as string, input.email, input.status),
+  const setStatus = useSetMemberStatus(scope, {
     onSuccess: (_, input) => {
       toast.success(input.status === "suspended" ? `Suspended ${input.email}` : `Restored ${input.email}`);
       setSuspending(null);
-      refresh();
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       setSuspending(null);
       toast.error(error.message);
     },
   });
-  const remove = useMutation({
-    mutationFn: (email: string) => controlPlane.removeMember(organizationId as string, email),
+  const remove = useRemoveMember(scope, {
     onSuccess: (_, email) => {
       toast.success(`Removed ${email}`);
       setRemoving(null);
-      refresh();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
 
   if (!organizationId) return <EmptyState title="No organization selected" description="Choose an organization from the switcher in the sidebar." />;
+  if (accessError) return <ErrorPanel title="Your roles in this organization could not be loaded" error={accessError} />;
+  if (!access) return <PageSkeleton />;
 
   return (
     <>
@@ -202,7 +197,7 @@ export function PeoplePage() {
 
       <TeamsPanel organizationId={organizationId} access={access} memberEmails={(members.items ?? []).map((member) => member.email)} />
 
-      <AddMemberSheet organizationId={organizationId} access={access} open={adding} onOpenChange={setAdding} onAdded={refresh} />
+      <AddMemberSheet organizationId={organizationId} access={access} open={adding} onOpenChange={setAdding} />
       <ConfirmDialog
         open={suspending !== null}
         onOpenChange={(next) => !next && setSuspending(null)}
@@ -260,7 +255,7 @@ export function MemberStatus({ member, now }: { member: Member; now: number }) {
 function canEditMember(access: Access, member: Member) {
   if (!access.canManageMembers) return false;
   if (member.role === "owner" && !access.canManageOwners) return false;
-  return ROUTABLE_EMAIL.test(member.email);
+  return isRoutableSegment(member.email);
 }
 
 function AddMemberSheet({
@@ -268,13 +263,11 @@ function AddMemberSheet({
   access,
   open,
   onOpenChange,
-  onAdded,
 }: {
   organizationId: string;
   access: Access;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onAdded: () => void;
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<OrganizationRole>("developer");
@@ -294,18 +287,12 @@ function AddMemberSheet({
   };
   // Owners and admins already administer every project.
   const everyProject = role === "owner" || role === "admin";
-  const projects = useQuery({
-    queryKey: cpKeys.projects(organizationId),
-    queryFn: () => controlPlane.listProjects(organizationId),
-    enabled: open && !everyProject,
-  });
+  const projects = useProjectsQuery(organizationId, { enabled: open && !everyProject });
   const chosenProjects = everyProject
     ? []
     : Object.entries(projectRoles).map(([projectId, projectRole]) => ({ projectId, role: projectRole }));
-  const add = useMutation({
-    mutationFn: () => memberRoutes.set(organizationId, normalized, role, chosenProjects),
+  const add = useAddMember(organizationId, {
     onSuccess: (change) => {
-      onAdded();
       if (change.invite) {
         setAdded(change);
         return;
@@ -313,10 +300,10 @@ function AddMemberSheet({
       toast.success(`${change.email} is now ${change.role === "admin" || change.role === "owner" ? "an" : "a"} ${change.role}`);
       close(false);
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
   const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
-  const routable = ROUTABLE_EMAIL.test(normalized);
+  const routable = isRoutableSegment(normalized);
 
   return (
     <Sheet open={open} onOpenChange={close}>
@@ -346,7 +333,7 @@ function AddMemberSheet({
           className="flex h-full flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            add.mutate();
+            add.mutate({ email: normalized, role, projects: chosenProjects });
           }}
         >
           <SheetHeader>
@@ -357,7 +344,7 @@ function AddMemberSheet({
             <FormRow
               label="Email"
               htmlFor="member-email"
-              error={normalized && valid && !routable ? "Emails with characters such as + are not supported yet." : undefined}
+              error={normalized && valid && !routable ? "This email has characters the console cannot send to APICenter." : undefined}
             >
               <Input id="member-email" type="email" autoFocus placeholder="name@company.com" value={email} onChange={(event) => setEmail(event.target.value)} />
             </FormRow>
@@ -431,20 +418,16 @@ function AddMemberSheet({
 }
 
 function TeamsPanel({ organizationId, access, memberEmails }: { organizationId: string; access: Access; memberEmails: string[] }) {
-  const client = useQueryClient();
-  const teams = useQuery({ queryKey: cpKeys.teams(organizationId), queryFn: () => controlPlane.teams(organizationId) });
+  const teams = useTeamsQuery(organizationId);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  const refresh = () => client.invalidateQueries({ queryKey: cpKeys.teams(organizationId) });
-  const create = useMutation({
-    mutationFn: () => controlPlane.createTeam(organizationId, { name: name.trim(), slug: toSlug(name) }),
+  const create = useCreateTeam(organizationId, {
     onSuccess: (team) => {
       toast.success(`Created ${team.name}`);
       setName("");
       setCreating(false);
-      void refresh();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
 
   return (
@@ -463,7 +446,7 @@ function TeamsPanel({ organizationId, access, memberEmails }: { organizationId: 
           className="flex flex-col gap-2 border-b bg-muted/30 px-4 py-3 sm:flex-row sm:items-center"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim()) create.mutate();
+            if (name.trim()) create.mutate({ name: name.trim(), slug: toSlug(name) });
           }}
         >
           <Input aria-label="Team name" autoFocus placeholder="Team name, e.g. Payments squad" className="sm:max-w-xs" value={name} onChange={(event) => setName(event.target.value)} />
@@ -502,7 +485,6 @@ function TeamsPanel({ organizationId, access, memberEmails }: { organizationId: 
               team={team}
               canManage={access.canManageTeams}
               memberEmails={memberEmails}
-              onChanged={() => void refresh()}
             />
           ))}
         </ul>
@@ -516,45 +498,35 @@ function TeamRow({
   team,
   canManage,
   memberEmails,
-  onChanged,
 }: {
   organizationId: string;
   team: Team;
   canManage: boolean;
   memberEmails: string[];
-  onChanged: () => void;
 }) {
   const [email, setEmail] = useState("");
   const [deleting, setDeleting] = useState(false);
-  const remove = useMutation({
-    mutationFn: () => lifecycle.deleteTeam(organizationId, team.id),
+  const remove = useDeleteTeam(organizationId, team.id, {
     onSuccess: () => {
       toast.success(`Deleted ${team.name}`);
       setDeleting(false);
-      onChanged();
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       setDeleting(false);
       toast.error(error.message);
     },
   });
   const normalized = email.trim().toLowerCase();
-  const add = useMutation({
-    mutationFn: () => controlPlane.addTeamMember(organizationId, team.id, normalized),
-    onSuccess: () => {
-      toast.success(`Added ${normalized} to ${team.name}`);
-      setEmail("");
-      onChanged();
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
-  const leave = useMutation({
-    mutationFn: (member: string) => controlPlane.removeTeamMember(organizationId, team.id, member),
+  const add = useAddTeamMember(organizationId, team.id, {
     onSuccess: (_, member) => {
-      toast.success(`Removed ${member} from ${team.name}`);
-      onChanged();
+      toast.success(`Added ${member} to ${team.name}`);
+      setEmail("");
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
+  });
+  const leave = useRemoveTeamMember(organizationId, team.id, {
+    onSuccess: (_, member) => toast.success(`Removed ${member} from ${team.name}`),
+    onError: (error) => toast.error(error.message),
   });
   const suggestions = memberEmails.filter((candidate) => !team.members.includes(candidate));
   const listId = `team-${team.id}-members`;
@@ -600,7 +572,7 @@ function TeamRow({
           className="flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (ROUTABLE_EMAIL.test(normalized) && normalized.includes("@")) add.mutate();
+            if (isRoutableSegment(normalized) && normalized.includes("@")) add.mutate(normalized);
           }}
         >
           <Input

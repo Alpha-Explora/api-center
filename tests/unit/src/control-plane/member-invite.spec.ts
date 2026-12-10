@@ -2,20 +2,21 @@ import type { PrismaService } from "../../../../apps/gateway/src/database/prisma
 import type { AuditEventsService } from "../../../../apps/gateway/src/domains/compliance/audit/audit-events.service";
 import type { ConsoleRequest } from "../../../../apps/gateway/src/domains/control-plane/console-actor.guard";
 import type { ConsoleActor } from "../../../../apps/gateway/src/domains/control-plane/console-access.policy";
-import { ControlPlaneAdminController } from "../../../../apps/gateway/src/domains/control-plane/control-plane-admin.controller";
+import { consoleRoutes } from "./console-routes";
 import { ConsoleAccessService } from "../../../../apps/gateway/src/domains/control-plane/console-access.service";
 import { OrganizationPeopleService } from "../../../../apps/gateway/src/domains/control-plane/organization-people.service";
 import { MemberInviteService } from "../../../../apps/gateway/src/domains/control-plane/member-invite.service";
 import { consoleUrlFrom, inviteLink, inviteMessage, DEFAULT_CONSOLE_URL } from "../../../../apps/gateway/src/domains/control-plane/member-invite";
 import { consoleAccessCacheFor } from "../../../../apps/gateway/src/domains/control-plane/console-access-cache";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000d1";
 const ENV_KEYS = ["EMAIL_ADMIN_TOKEN", "SHARED_SERVICE_ROUTE_EMAIL_LIVE", "MANAGEMENT_CONSOLE_URL", "CLOUD_RUN_AUTH_ENABLED"] as const;
 const saved: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
 
 let prisma: FakeControlPlanePrisma;
-let audit: { record: jest.Mock; hasEventSince: jest.Mock };
+let audit: { record: jest.Mock; recordRequired: jest.Mock; hasEventSince: jest.Mock };
 let invites: MemberInviteService;
 let fetchMock: jest.Mock;
 
@@ -44,6 +45,7 @@ beforeEach(() => {
   prisma.organizationMember.rows.push({ organizationId: ORG, email: "owner@example.test", role: "owner", status: "active", subject: null });
   audit = {
     record: jest.fn().mockResolvedValue(undefined),
+    recordRequired: requiredAudit(),
     // Answers from the fake audit table, as AuditEventsService.hasEventSince does from the real one.
     hasEventSince: jest.fn(async (query: { action: string; resourceType: string; resourceId: string; since: Date }) =>
       prisma.auditEvent.rows.some(
@@ -219,8 +221,7 @@ describe("adding a member", () => {
   function controllerWith(invite: jest.Mock) {
     const db = prisma as unknown as PrismaService;
     const people = new OrganizationPeopleService(db, audit as unknown as AuditEventsService);
-    const none = {} as never;
-    return new ControlPlaneAdminController(none, new ConsoleAccessService(db), people, none, none, none, none, none, { invite } as unknown as MemberInviteService);
+    return consoleRoutes({ access: new ConsoleAccessService(db), people, invites: { invite } as unknown as MemberInviteService });
   }
 
   it("gives project roles in the same step, before the invite goes out, and lists them", async () => {
@@ -245,6 +246,29 @@ describe("adding a member", () => {
       addedAt: expect.any(String),
       projects: [{ projectId: "prj_ssssssssssssssssssssssss", name: "Serbizio", role: "admin" }],
     });
+  });
+
+  it("saves a member and their project roles together, so a failed role leaves nothing and a retry still invites", async () => {
+    prisma.rollbackOnError = true;
+    prisma.cpProject.rows.push({ id: "prj_ssssssssssssssssssssssss", organizationId: ORG, slug: "serbizio", name: "Serbizio", status: "active" });
+    const invite = jest.fn().mockResolvedValue({ status: "sent" });
+    const controller = controllerWith(invite);
+    const body = { role: "developer", projects: [{ projectId: "prj_ssssssssssssssssssssssss", role: "admin" }] };
+    // The project role's audit event cannot be written, so the role step fails after the member was written.
+    audit.recordRequired.mockImplementation(async (event: { type: string }) => {
+      if (event.type === "control_plane.project_role.set") throw new Error("audit store unavailable");
+    });
+
+    await expect(controller.setMember({ organizationId: ORG, email: "jun@serbizio.ph" }, body, req)).rejects.toThrow("audit store unavailable");
+    expect(prisma.organizationMember.rows.some((row) => row.email === "jun@serbizio.ph")).toBe(false);
+    expect(prisma.cpProjectRoleAssignment.rows).toEqual([]);
+    expect(invite).not.toHaveBeenCalled();
+
+    audit.recordRequired.mockResolvedValue(undefined);
+    const retried = await controller.setMember({ organizationId: ORG, email: "jun@serbizio.ph" }, body, req);
+    expect(retried.data).toMatchObject({ previousRole: null, invite: { status: "sent" } });
+    expect(invite).toHaveBeenCalledTimes(1);
+    expect(prisma.cpProjectRoleAssignment.rows).toEqual([expect.objectContaining({ memberEmail: "jun@serbizio.ph", role: "admin" })]);
   });
 
   it("refuses unknown or repeated projects before changing anything", async () => {

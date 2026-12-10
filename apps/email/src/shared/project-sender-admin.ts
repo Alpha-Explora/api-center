@@ -1,5 +1,5 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
+import { requireAdminToken } from '@apicenter/runtime';
 import type { EmailRepositoryInterface } from './email-repository.interface';
 
 /** What a project without its own sender configuration sends with. */
@@ -15,11 +15,7 @@ export function createProjectSenderAdminHandler(deps: {
   defaults?: EmailSenderDefaults;
 }) {
   return async (req: Request, res: Response): Promise<void> => {
-    const candidate = req.header('X-APICenter-Email-Admin-Token') || undefined;
-    if (!tokenMatches(candidate, deps.expectedToken)) {
-      res.status(401).json({ error: 'UNAUTHORIZED', message: 'Email admin token is invalid.' });
-      return;
-    }
+    if (!requireAdminToken(req, res, { header: 'X-APICenter-Email-Admin-Token', expectedToken: deps.expectedToken, label: 'Email' })) return;
     const projectParam = req.params.projectId;
     const projectId = typeof projectParam === 'string' ? projectParam : undefined;
     const environment = req.params.environment;
@@ -66,9 +62,3 @@ export function createProjectSenderAdminHandler(deps: {
   };
 }
 
-function tokenMatches(candidate: string | undefined, expected: string | undefined): boolean {
-  if (!candidate || !expected) return false;
-  const candidateHash = createHash('sha256').update(candidate).digest();
-  const expectedHash = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(candidateHash, expectedHash);
-}

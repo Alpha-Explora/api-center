@@ -68,7 +68,8 @@ for (const environment of ['live', 'test']) {
     assert.equal(task.restartPolicy, undefined);
     assert.equal(task.serviceAccountName, 'apicenter-payments-runtime@apicenter-alpha-20260623.iam.gserviceaccount.com');
     const env = Object.fromEntries(task.containers[0].env.map(item => [item.name, item]));
-    assert.equal(env.PUBSUB_DISPATCHER_ENABLED.value, 'true');
+    // PUBSUB_DISPATCHER_ENABLED was retired in d08531be; the job always dispatches.
+    assert.equal(env.PUBSUB_DISPATCHER_ENABLED, undefined);
     assert.equal(env.SHARED_SERVICES_DATABASE_URL.valueFrom.secretKeyRef.name, `apicenter-payments-${environment}-database-url`);
   });
 }
@@ -77,4 +78,102 @@ test('test payment database secret does not reference a destroyed historical ver
   const data = YAML.parse(fs.readFileSync(path.join(root, 'infra/gcp/cloud-run/apicenter-payments.test.yaml'), 'utf8'));
   const reference = data.spec.template.spec.containers[0].env.find(item => item.name === 'SHARED_SERVICES_DATABASE_URL').valueFrom.secretKeyRef;
   assert.deepEqual(reference, { key: '4', name: 'apicenter-payments-test-database-url' });
+});
+
+const cloudBuildYamls = fs.readdirSync(path.join(root, 'infra/gcp/cloud-build')).filter(name => name.endsWith('.yaml'));
+
+test('every Cloud Build shell script stops at the first failing command', () => {
+  // Without set -e, "sh -c" reports only the last command's status, so a failing typecheck or test run
+  // earlier in the script would still deploy.
+  for (const file of cloudBuildYamls) {
+    const build = YAML.parse(fs.readFileSync(path.join(root, 'infra/gcp/cloud-build', file), 'utf8'));
+    for (const step of build.steps) {
+      const shell = ['sh', 'bash'].includes(step.entrypoint) && step.args?.[0] === '-c';
+      if (!shell) continue;
+      const lines = step.args[1].split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+      if (lines.length < 2) continue;
+      assert.match(lines[0], /^set -e/, `${file} step ${step.id}: start the script with set -e`);
+    }
+  }
+});
+
+test('Cloud Build pipelines run every unit test and never deploy a public invoker', () => {
+  for (const file of cloudBuildYamls) {
+    const text = fs.readFileSync(path.join(root, 'infra/gcp/cloud-build', file), 'utf8');
+    assert.doesNotMatch(text, /--testPathIgnorePatterns|\.skip\(/, `${file}: do not skip tests in a deploy pipeline`);
+    assert.doesNotMatch(text, /--allow-unauthenticated/, `${file}: services are reached through the load balancer or IAM`);
+  }
+  for (const file of ['api-center-cloud-run.yaml', 'apicenter-payments-cloud-run.yaml', 'apicenter-shared-services-cloud-run.yaml']) {
+    assert.match(fs.readFileSync(path.join(root, 'infra/gcp/cloud-build', file), 'utf8'), /npm test -- --runInBand/, `${file}: run the unit tests before building`);
+  }
+});
+
+test('deployed shared runtime manifests exist and keep the invoker IAM check', () => {
+  const deployed = fs.readFileSync(path.join(root, 'infra/gcp/cloud-build/apicenter-shared-services-cloud-run.yaml'), 'utf8');
+  for (const [, manifest] of deployed.matchAll(/services replace (\S+)/g)) {
+    assert.ok(fs.existsSync(path.join(root, manifest)), `${manifest} must exist`);
+    const data = JSON.parse(fs.readFileSync(path.join(root, manifest), 'utf8'));
+    assert.equal(data.metadata.annotations['run.googleapis.com/invoker-iam-disabled'], undefined, `${manifest}: keep the invoker IAM check`);
+  }
+  // The older per-service YAML files name services no pipeline deploys; each must say so until it is reconciled.
+  for (const legacy of ['email', 'sms', 'otp', 'geo', 'gauth']) {
+    const file = path.join(root, `infra/gcp/cloud-run/${legacy}.yaml`);
+    if (fs.existsSync(file)) assert.match(fs.readFileSync(file, 'utf8'), /^# NOT DEPLOYED\./, `infra/gcp/cloud-run/${legacy}.yaml`);
+  }
+});
+
+function containerEnv(relPath) {
+  const text = fs.readFileSync(path.join(root, relPath), 'utf8');
+  const data = relPath.endsWith('.json') ? JSON.parse(text) : YAML.parse(text);
+  const spec = data.kind === 'Job' ? data.spec.template.spec.template.spec : data.spec.template.spec;
+  return Object.fromEntries(spec.containers[0].env.map(item => [item.name, item]));
+}
+
+test('runtimes that open Postgres pools trust the database CA from Secret Manager', () => {
+  // postgresSsl (packages/runtime/src/postgres.js) verifies the server certificate in production.
+  const manifests = [
+    'infra/gcp/cloud-run/workspace/apicenter-email-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-sms-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-one-time-password-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-google-authentication-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-webhooks-live.json',
+    ...['live', 'test'].flatMap(environment => [
+      `infra/gcp/cloud-run/apicenter-payments.${environment}.yaml`,
+      `infra/gcp/cloud-run/payment-event-dispatcher.${environment}.yaml`,
+      `infra/gcp/cloud-run/payout-runner.${environment}.yaml`,
+    ]),
+  ];
+  for (const manifest of manifests) {
+    const env = containerEnv(manifest);
+    assert.equal(env.DATABASE_SSL_CA?.valueFrom?.secretKeyRef?.name, 'apicenter-database-ssl-ca', manifest);
+    assert.equal(env.DATABASE_SSL_REJECT_UNAUTHORIZED, undefined, `${manifest}: do not turn certificate verification off`);
+  }
+});
+
+test('the gateway and the email and SMS runtimes share the delivery-events token secret', () => {
+  for (const manifest of [
+    'infra/gcp/cloud-run/workspace/apicenter-api-gateway-live.json',
+    'infra/gcp/cloud-run/api-center.prod.yaml',
+    'infra/gcp/cloud-run/api-center.staging.yaml',
+    'infra/gcp/cloud-run/workspace/apicenter-email-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-sms-live.json',
+  ]) {
+    assert.equal(containerEnv(manifest).APICENTER_DELIVERY_EVENTS_TOKEN?.valueFrom?.secretKeyRef?.name,
+      'apicenter-delivery-events-token', manifest);
+  }
+});
+
+test('deployed runtimes carry the provider credentials their code requires in production', () => {
+  const required = {
+    'infra/gcp/cloud-run/workspace/apicenter-sms-live.json':
+      ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_MESSAGING_SERVICE_SID', 'TWILIO_STATUS_CALLBACK_URL'],
+    'infra/gcp/cloud-run/workspace/apicenter-one-time-password-live.json':
+      ['OTP_HASH_SECRET', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_MESSAGING_SERVICE_SID'],
+    'infra/gcp/cloud-run/workspace/apicenter-google-authentication-live.json':
+      ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GAUTH_SECRETS_PROJECT_ID'],
+  };
+  for (const [manifest, names] of Object.entries(required)) {
+    const env = containerEnv(manifest);
+    for (const name of names) assert.ok(env[name], `${manifest} sets ${name}`);
+  }
 });

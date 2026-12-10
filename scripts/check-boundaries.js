@@ -2,35 +2,18 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { collectWorkspaceImportViolations, readModuleSpecifiers } = require('./check-monorepo-boundary.js');
 
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, '..');
 
 const FORBIDDEN_DIRECTORIES = ['apps/gateway/src/sdk'];
-const FORBIDDEN_IMPORT_PATTERNS = [
-  {
-    description:
-      'Gateway must consume the SDK package, not import its source files',
-    regex: /(from|require\()\s*['"][^'"]*packages\/sdk\/src\//,
-  },
-  {
-    description: 'Direct import from shared service runtime source is forbidden in gateway',
-    regex: /(from|require\()\s*['"][^'"]*apps\/(?:payments|email|sms|otp|geo|gauth)\/src\//,
-  },
+// Imports between workspaces (gateway -> runtime source, SDK -> gateway internals, any app -> another app)
+// are resolved and checked by collectWorkspaceImportViolations in check-monorepo-boundary.js.
+const FORBIDDEN_MANIFEST_PATTERNS = [
   {
     description:
       'file: SDK dependency is forbidden; use the @alpha-explora/apicenter-sdk workspace or a published version',
     regex: /"@alpha-explora\/apicenter-sdk"\s*:\s*"file:/,
-  },
-];
-
-const SDK_RUNTIME_LEAK_PATTERNS = [
-  {
-    description: 'SDK code must not import gateway internals',
-    regex: /from\s+['"][^'"]*apps\/gateway\/src\//,
-  },
-  {
-    description: 'SDK code must not import runtime config internals',
-    regex: /from\s+['"][^'"]*src\/config\//,
   },
 ];
 
@@ -110,8 +93,6 @@ const TEXT_FILE_EXTENSIONS = new Set([
 
 const IGNORE_DIRECTORIES = new Set(['.git', 'node_modules', 'dist', 'coverage']);
 const SHARED_MANIFEST_FORBIDDEN_PREFIXES = ['examples/', 'docs/'];
-const IMPORT_SPECIFIER_PATTERN =
-  /(?:import\s+(?:type\s+)?(?:[^'";]+?\s+from\s+)?|export\s+[^'";]+?\s+from\s+|require\()\s*['"]([^'"]+)['"]/g;
 const APIC_SCHEMA_PATTERN = /\b(apic_[a-z0-9_]+|shared_core)\./g;
 const RAW_SCHEMA_ACCESS_PATTERN = /\b(select\s+.*from|from|join|update|insert\s+into|delete\s+from|\$queryRaw|\$executeRaw)\b/i;
 const PUBLIC_SERVICE_CONTRACT_FILES = new Set([
@@ -163,10 +144,6 @@ function collectRepoFiles(repoRoot) {
   );
 }
 
-function isLikelySdkCodePath(relPath) {
-  return relPath.startsWith('packages/sdk/');
-}
-
 function collectDirectoryViolations(repoRoot) {
   const violations = [];
 
@@ -187,25 +164,10 @@ function collectPatternViolations(files, repoRoot) {
   const violations = [];
 
   for (const relPath of files) {
-    const absolutePath = path.join(repoRoot, relPath);
-    const content = fs.readFileSync(absolutePath, 'utf8');
+    if (path.basename(relPath) !== 'package.json') continue;
+    const content = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
 
-    for (const pattern of FORBIDDEN_IMPORT_PATTERNS) {
-      if (pattern.description.startsWith('file:') && path.basename(relPath) !== 'package.json') continue;
-      if (!pattern.description.startsWith('file:') && !relPath.startsWith('apps/gateway/src/')) continue;
-      if (pattern.regex.test(content)) {
-        violations.push({
-          file: relPath,
-          reason: pattern.description,
-        });
-      }
-    }
-
-    if (!isLikelySdkCodePath(relPath)) {
-      continue;
-    }
-
-    for (const pattern of SDK_RUNTIME_LEAK_PATTERNS) {
+    for (const pattern of FORBIDDEN_MANIFEST_PATTERNS) {
       if (pattern.regex.test(content)) {
         violations.push({
           file: relPath,
@@ -325,16 +287,6 @@ function resolveImportTarget(importerRelPath, specifier, repoRoot) {
   return relPath.startsWith('..') ? undefined : relPath;
 }
 
-function readImports(content) {
-  const imports = [];
-  IMPORT_SPECIFIER_PATTERN.lastIndex = 0;
-  let match;
-  while ((match = IMPORT_SPECIFIER_PATTERN.exec(content))) {
-    imports.push(match[1]);
-  }
-  return imports;
-}
-
 function collectBoundedContextImportViolations(files, repoRoot) {
   const violations = [];
   const baselinePath = path.join(repoRoot, 'scripts/boundary-legacy-imports.json');
@@ -349,7 +301,7 @@ function collectBoundedContextImportViolations(files, repoRoot) {
     if (!sourceContext) continue;
 
     const content = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
-    for (const specifier of readImports(content)) {
+    for (const specifier of readModuleSpecifiers(content)) {
       const targetRelPath = resolveImportTarget(relPath, specifier, repoRoot);
       if (!targetRelPath || !isProductionSourceFile(targetRelPath)) continue;
 
@@ -549,6 +501,7 @@ function runBoundaryChecks(options = {}) {
   violations.push(...collectSchemaAccessViolations(files, repoRoot));
   violations.push(...collectPrismaSchemaOwnershipViolations(files, repoRoot));
   violations.push(...collectPrismaDelegateAccessViolations(files, repoRoot));
+  violations.push(...collectWorkspaceImportViolations(repoRoot, options.files ? { files } : {}));
 
   return violations;
 }

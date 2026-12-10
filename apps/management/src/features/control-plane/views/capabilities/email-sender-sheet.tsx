@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +12,6 @@ import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { DescriptionList } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatNumber } from "@/lib/format";
-import { capabilityConfiguration } from "../../data/capability-configuration";
 import { environmentWriteReason } from "../../model/access";
 import {
   emailSenderBody,
@@ -23,17 +21,13 @@ import {
   type EmailSenderSettings,
 } from "../../model/capability-configuration";
 import { fieldErrors } from "../../model/form-errors";
-import { configurationKey } from "../../view-models/configuration-key";
+import { useEmailSender, useSaveEmailSender } from "../../view-models/capabilities";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 
 /** The environment's email sender: the saved settings from the email runtime, and the form to replace them. */
 export function EmailSenderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const settings = useQuery({
-    queryKey: configurationKey(organizationId, project.id, kind, "email"),
-    queryFn: () => capabilityConfiguration.emailSender({ organizationId, projectId: project.id, kind }),
-    enabled: open,
-  });
+  const { project, kind } = useProjectEnvironment();
+  const settings = useEmailSender({ enabled: open });
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -60,20 +54,17 @@ export function EmailSenderSheet({ open, onOpenChange }: { open: boolean; onOpen
 
 function EmailSenderForm({ current, loadError, onDone }: { current: EmailSenderSettings | undefined; loadError: unknown; onDone: () => void }) {
   const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
   const [form, setForm] = useState<EmailSenderForm>(() => emailSenderFormFrom(current));
   const [submitted, setSubmitted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const featurePrompt = useFeaturePrompt({ organizationId, projectId: project.id, kind });
-  const save = useMutation({
-    mutationFn: () => capabilityConfiguration.saveEmailSender({ organizationId, projectId: project.id, kind }, emailSenderBody(form)),
+  const save = useSaveEmailSender({
     onSettled: () => setConfirming(false),
-    onError: (error) => { if (featurePrompt.handle(error, emailSenderBody(form))) save.reset(); },
+    onError: (error, body) => { if (featurePrompt.handle(error, body)) save.reset(); },
     onSuccess: (sender) => {
       toast.success(
         `Email in ${kind} now sends from ${sender.fromAddress}${sender.dailyLimit === null ? "" : `, up to ${formatNumber(sender.dailyLimit)} a day`}`,
       );
-      void client.invalidateQueries({ queryKey: configurationKey(organizationId, project.id, kind, "email") });
       onDone();
     },
   });
@@ -94,7 +85,7 @@ function EmailSenderForm({ current, loadError, onDone }: { current: EmailSenderS
           if (!parsed.success) return;
           // Live sends real mail; replacing its sender is confirmed.
           if (kind === "live") setConfirming(true);
-          else save.mutate();
+          else save.mutate(emailSenderBody(form));
         }}
       >
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
@@ -177,7 +168,7 @@ function EmailSenderForm({ current, loadError, onDone }: { current: EmailSenderS
         description={parsed.success ? `Live email will be sent from ${parsed.data.fromAddress} from the next send.` : undefined}
         confirmLabel="Replace sender"
         busy={save.isPending}
-        onConfirm={() => save.mutate()}
+        onConfirm={() => save.mutate(emailSenderBody(form))}
       />
     </>
   );

@@ -1,3 +1,4 @@
+import type { Pool } from 'pg';
 import type { SharedServiceCaller } from '@apicenter/runtime';
 import { sameProject } from '@apicenter/runtime';
 import { PostgresSmsStore } from './postgres-sms-store';
@@ -74,8 +75,12 @@ export class MemorySmsStore implements SmsRepositoryInterface {
   }
 }
 
-/** Uses Postgres when DATABASE_URL is set. Production refuses to start without it. */
-export function createSmsRepository(): SmsRepositoryInterface {
+/**
+ * Uses Postgres when DATABASE_URL is set, on `pool` when the runtime passes its own. Production refuses to
+ * start without a database.
+ */
+export function createSmsRepository(pool?: Pool): SmsRepositoryInterface {
+  if (pool) return new PostgresSmsStore(pool);
   if (process.env.DATABASE_URL) return new PostgresSmsStore();
   if (process.env.NODE_ENV === 'production') {
     throw new Error('DATABASE_URL is required for the SMS record store in production');

@@ -7,6 +7,7 @@ import { OrganizationAdminController } from "../../../../apps/gateway/src/domain
 import { OrganizationAdminService } from "../../../../apps/gateway/src/domains/control-plane/organization-admin.service";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
 import { ConsoleAccessService } from "../../../../apps/gateway/src/domains/control-plane/console-access.service";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000a1";
 const platform: ConsoleActor = { kind: "platform", id: "platform" };
@@ -15,7 +16,7 @@ const owner: ConsoleActor = { kind: "member", email: "owner@example.test", subje
 const req = (actor: ConsoleActor) => ({ consoleActor: actor }) as ConsoleRequest;
 
 let prisma: FakeControlPlanePrisma;
-let audit: { record: jest.Mock };
+let audit: { record: jest.Mock; recordRequired: jest.Mock };
 let invite: jest.Mock;
 let controller: OrganizationAdminController;
 
@@ -31,7 +32,7 @@ beforeEach(() => {
     { organizationId: ORG, email: "dev@example.test", role: "developer", status: "active" },
   );
   prisma.cpProject.rows.push({ id: "prj_a", organizationId: ORG, slug: "a", name: "A" });
-  audit = { record: jest.fn().mockResolvedValue(undefined) };
+  audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() };
   invite = jest.fn().mockResolvedValue({ status: "sent", consoleUrl: "https://console.test", text: "invite" });
   const service = new OrganizationAdminService(prisma as unknown as PrismaService, audit as unknown as AuditEventsService);
   controller = new OrganizationAdminController(service, { invite } as unknown as MemberInviteService);
@@ -48,7 +49,7 @@ describe("renaming an organization", () => {
     const owned = withAccess();
     await expect(owned.rename(ORG, { name: "Serbizio PH" }, req(owner))).resolves.toMatchObject({ data: { name: "Serbizio PH", slug: "serbizio" } });
     await expect(owned.rename(ORG, { slug: "serbizio-ph" }, req(owner))).rejects.toMatchObject({ status: 403 });
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ type: "control_plane.organization.renamed" }));
+    expect(audit.recordRequired).toHaveBeenCalledWith(expect.objectContaining({ type: "control_plane.organization.renamed" }), expect.anything());
   });
 
   it("refuses members who are not owners", async () => {
@@ -75,6 +76,19 @@ describe("organization administration", () => {
     expect(prisma.tenantSettings).toContain("platform");
   });
 
+  it("pages the organization list by name, with counts for each page only", async () => {
+    for (const name of ["Beta", "Alpha", "Gamma"]) {
+      prisma.organization.rows.push({ id: `00000000-0000-4000-8000-00000000${name.length}${name.charCodeAt(0)}`, slug: name.toLowerCase(), name, status: "active", createdAt: new Date() });
+    }
+    const first = await controller.list(req(operator), { limit: "2" });
+    expect(first.data.map((row) => row.name)).toEqual(["Alpha", "Beta"]);
+    expect(first.meta.nextCursor).toEqual(expect.any(String));
+    const second = await controller.list(req(operator), { limit: "2", cursor: first.meta.nextCursor });
+    expect(second.data.map((row) => row.name)).toEqual(["Gamma", "Serbizio"]);
+    expect(second.data[1]).toMatchObject({ projectCount: 1, memberCount: 2 });
+    expect(second.meta.nextCursor).toBeNull();
+  });
+
   it("creates an organization with its first owner, invites them and audits both writes", async () => {
     const { data } = await controller.create({ name: "Alpha CI", slug: "alpha-ci", ownerEmail: " Lead@Example.test " }, req(operator));
     expect(data).toMatchObject({ name: "Alpha CI", slug: "alpha-ci", status: "active", owner: { email: "lead@example.test", role: "owner", invite: { status: "sent" } } });
@@ -82,9 +96,9 @@ describe("organization administration", () => {
       expect.objectContaining({ organizationId: data.id, email: "lead@example.test", role: "owner", createdBy: "ops@example.test" }),
     );
     expect(invite).toHaveBeenCalledWith({ organizationId: data.id, email: "lead@example.test", role: "owner", invitedBy: "ops@example.test" });
-    expect(audit.record.mock.calls.map(([event]) => event.type)).toEqual(["control_plane.organization.created", "control_plane.member.set"]);
+    expect(audit.recordRequired.mock.calls.map(([event]) => event.type)).toEqual(["control_plane.organization.created", "control_plane.member.set"]);
     // Attributed, so the new organization's own audit log shows them.
-    expect(audit.record.mock.calls.map(([event]) => event.organizationId)).toEqual([data.id, data.id]);
+    expect(audit.recordRequired.mock.calls.map(([event]) => event.organizationId)).toEqual([data.id, data.id]);
   });
 
   it("creates an organization without an owner and sends no invite", async () => {
@@ -112,11 +126,13 @@ describe("organization administration", () => {
     await expect(controller.rename(ORG, {}, req(operator))).rejects.toMatchObject({ status: 400 });
     const { data } = await controller.rename(ORG, { name: "Serbizio PH", slug: "serbizio-ph" }, req(operator));
     expect(data).toMatchObject({ name: "Serbizio PH", slug: "serbizio-ph" });
-    expect(audit.record).toHaveBeenLastCalledWith(
+    expect(audit.recordRequired).toHaveBeenLastCalledWith(
       expect.objectContaining({
         type: "control_plane.organization.renamed",
         payload: { before: { name: "Serbizio", slug: "serbizio" }, after: { name: "Serbizio PH", slug: "serbizio-ph" } },
       }),
+      // Written by the same transaction as the rename.
+      expect.anything(),
     );
   });
 
@@ -125,7 +141,7 @@ describe("organization administration", () => {
     expect((await controller.setStatus(ORG, { status: "suspended" }, req(operator))).data.status).toBe("suspended");
     await controller.setStatus(ORG, { status: "suspended" }, req(operator));
     expect((await controller.setStatus(ORG, { status: "active" }, req(operator))).data.status).toBe("active");
-    expect(audit.record.mock.calls.map(([event]) => [event.type, event.severity, event.organizationId])).toEqual([
+    expect(audit.recordRequired.mock.calls.map(([event]) => [event.type, event.severity, event.organizationId])).toEqual([
       ["control_plane.organization.suspended", "warning", ORG],
       ["control_plane.organization.reactivated", "info", ORG],
     ]);

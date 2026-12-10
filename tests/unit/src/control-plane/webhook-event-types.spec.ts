@@ -17,6 +17,7 @@ import { deliversEventType } from "../../../../apps/webhooks/src/event-filter";
 import type { DestinationConfig } from "../../../../apps/webhooks/src/destination-store";
 import asyncApi from "../../../../packages/contracts/apicenter-asyncapi.json";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000601";
 const actor = "admin@example.test";
@@ -41,7 +42,7 @@ describe("webhook event-type filters in the gateway", () => {
   let admin: ControlPlaneAdminService;
   let destinations: EventDestinationService;
   let configs: ReturnType<typeof createMemoryWebhookConfigStore>;
-  let audit: { record: jest.Mock };
+  let audit: { record: jest.Mock; recordRequired: jest.Mock };
 
   beforeEach(() => {
     process.env.DATABASE_URL = "postgresql://fixture:fixture@127.0.0.1:1/apicenter_test";
@@ -52,7 +53,7 @@ describe("webhook event-type filters in the gateway", () => {
     prisma.organization.rows.push({ id: ORG, status: "active" });
     prisma.organizationMember.rows.push({ organizationId: ORG, email: "dev@example.test", role: "developer", status: "active", subject: null });
     const db = prisma as unknown as PrismaService;
-    audit = { record: jest.fn().mockResolvedValue(undefined) };
+    audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() };
     admin = new ControlPlaneAdminService(db, audit as unknown as AuditEventsService);
     configs = createMemoryWebhookConfigStore();
     const provisioner = { provision: jest.fn().mockResolvedValue({ subscriptionName: "apicenter.payment-events.test.app_x" }) };

@@ -1,23 +1,8 @@
 const { createHash } = require('node:crypto');
+const { fingerprint } = require('./fingerprint');
 
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-function canonicalize(value) {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, item]) => [key, canonicalize(item)]),
-  );
-}
-
-function fingerprint(value) {
-  return createHash('sha256')
-    .update(JSON.stringify(canonicalize(value)) ?? 'null')
-    .digest('hex');
-}
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));

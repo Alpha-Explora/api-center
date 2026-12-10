@@ -4,7 +4,7 @@ import { environmentKindSchema, grantSchema, type Me } from "./control-plane";
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
-/** The gateway's limits on a published API (control-plane-admin.controller.ts, published-api.service.ts). */
+/** The gateway's limits on a published API (apps/gateway/src/domains/control-plane/console-published-apis.controller.ts, published-api.service.ts). */
 export const MAX_OPERATIONS = 200;
 export const MAX_DESCRIPTION = 300;
 export const MAX_PATH = 300;

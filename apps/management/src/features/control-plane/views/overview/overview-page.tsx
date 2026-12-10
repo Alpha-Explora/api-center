@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowRightIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { IdText } from "@/components/patterns/copy-button";
@@ -10,14 +9,14 @@ import { StatusBadge, statusLabel } from "@/components/patterns/status-badge";
 import { projectHref } from "@/lib/app-navigation";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { controlPlane } from "../../data/control-plane-repository";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
 import { ActivityPanel } from "./activity-panel";
 import { ExpiringKeysPanel } from "./expiring-keys-panel";
 import { GettingStartedPanel } from "./getting-started-panel";
 import { GoLivePanel } from "./go-live-panel";
 import { UsagePanel } from "./usage-panel";
+import { useCapabilityCatalog, usePlans } from "../../view-models/catalog";
+import { useEnvironmentPlan } from "../../view-models/environment";
 
 export function OverviewPage() {
   const { project, kind, environment } = useProjectEnvironment();
@@ -81,9 +80,9 @@ export function OverviewPage() {
 
 /** The environment's plan at a glance; it is changed on Quotas, beside the allowance it sets. */
 function PlanPanel() {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const plans = useQuery({ queryKey: cpKeys.plans, queryFn: controlPlane.plans, staleTime: 5 * 60_000 });
-  const plan = useQuery({ queryKey: cpKeys.plan(organizationId, project.id, kind), queryFn: () => controlPlane.plan(organizationId, project.id, kind) });
+  const { project, kind } = useProjectEnvironment();
+  const plans = usePlans();
+  const plan = useEnvironmentPlan();
   const current = (plans.data ?? []).find((entry) => entry.planKey === plan.data?.planKey);
 
   return (
@@ -108,7 +107,7 @@ function PlanPanel() {
 
 function CapabilitiesSummary() {
   const { project, kind, environment } = useProjectEnvironment();
-  const catalog = useQuery({ queryKey: cpKeys.catalog, queryFn: controlPlane.capabilities, staleTime: 5 * 60_000 });
+  const catalog = useCapabilityCatalog();
   const enabled = new Set(environment?.capabilities.filter((entry) => entry.status === "enabled").map((entry) => entry.capability));
 
   return (

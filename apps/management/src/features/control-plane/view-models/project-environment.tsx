@@ -12,7 +12,7 @@ import { projectHref } from "@/lib/app-navigation";
 import { controlPlane } from "../data/control-plane-repository";
 import type { Access } from "../model/access";
 import type { EnvironmentKind, Project, ProjectEnvironment } from "../model/control-plane";
-import { cpKeys } from "./query-keys";
+import { useProjectQuery } from "./projects";
 import { useAccess, useOrganization } from "./use-organization";
 
 export type ProjectEnvironmentContext = {
@@ -84,12 +84,8 @@ function LoadProject({
   children: (loaded: { organizationId: string; project: Project; access: Access }) => ReactNode;
 }) {
   const { organizationId, organizations, setOrganizationId, loading } = useOrganization();
-  const { access, loading: accessLoading } = useAccess(organizationId);
-  const project = useQuery({
-    queryKey: cpKeys.project(organizationId ?? "none", projectId),
-    queryFn: () => controlPlane.project(organizationId as string, projectId),
-    enabled: Boolean(organizationId),
-  });
+  const { access, error: accessError } = useAccess(organizationId);
+  const project = useProjectQuery(organizationId, projectId);
   // A link to a project in another of the person's organizations opens it there instead of failing.
   const notHere = !loading && (!organizationId || (project.error instanceof ApiError && project.error.status === 404));
   const candidates = organizations.map((entry) => entry.id).filter((id) => id !== organizationId);
@@ -109,7 +105,8 @@ function LoadProject({
     return <EmptyState title="No organization selected" description="Choose an organization from the switcher in the sidebar." />;
   }
   if (project.error) return <ErrorPanel title="This project could not be loaded" error={project.error} />;
-  if (!project.data || !organizationId || accessLoading) return <PageSkeleton />;
+  if (accessError) return <ErrorPanel title="Your roles in this organization could not be loaded" error={accessError} />;
+  if (!project.data || !organizationId || !access) return <PageSkeleton />;
   return children({ organizationId, project: project.data, access });
 }
 

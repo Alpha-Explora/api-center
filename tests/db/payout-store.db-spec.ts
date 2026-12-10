@@ -7,6 +7,7 @@ import { MockMoneyMover } from '../../apps/payments/src/features/payouts/mock-mo
 import type { MerchantAccount } from '../../apps/payments/src/features/payouts/merchant-accounts';
 import { reconcileOpenAttempts, runPayouts, type PayoutDeps } from '../../apps/payments/src/features/payouts/payout-executor';
 import { PostgresPayoutStore, type PayoutContext } from '../../apps/payments/src/features/payouts/payout-store';
+import { DEFAULT_PAYOUT_POLICY } from '../../apps/payments/src/features/payouts/payout-policy';
 
 const databaseUrl = process.env.DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
@@ -19,6 +20,10 @@ describeWithDatabase('Postgres payout store', () => {
   let now = new Date('2026-11-27T12:05:00Z');
 
   beforeAll(() => { pool = new Pool({ connectionString: databaseUrl, max: 4 }); });
+
+  // Earnings older than the settlement hold, so every run may pay them out.
+  const settledAt = (index: number) =>
+    new Date(now.getTime() - (DEFAULT_PAYOUT_POLICY.settlementHoldDays + 1) * 24 * 60 * 60 * 1000 + index * 60_000).toISOString();
   afterAll(async () => { await pool.end(); });
 
   async function seed(externalRef: string) {
@@ -30,7 +35,7 @@ describeWithDatabase('Postgres payout store', () => {
     await store.insertAllocations(context, [42_500, 30_000].map((amount, index) => ({
       payeeId: payee.id, merchantAccountId: 'parent', resourceType: 'intent' as const, resourceId: `pi_${externalRef}_${index}`,
       referenceId: 'order-1', template: false, paymentId: `pay_${externalRef}_${index}`, amount, grossAmount: amount,
-      status: 'released' as const, createdAt: `2026-11-26T00:0${index}:00Z`,
+      status: 'released' as const, createdAt: settledAt(index),
     })));
     const deps: PayoutDeps = { store, mover, accounts: { resolve: async () => wallet, get: async () => wallet }, now: () => now };
     return { store, mover, payee, deps };
