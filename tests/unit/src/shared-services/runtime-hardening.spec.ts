@@ -179,7 +179,7 @@ describe('admin and internal tokens', () => {
     const event = { provider: 'fake', providerEventId: 'evt_1', messageId: 'msg_1', status: 'delivered', payload: {} };
     const build = (expectedToken: string | undefined, production: boolean) => {
       const { app } = createSharedServiceApp({ serviceId: 'events-test' });
-      app.post('/delivery-events', createDeliveryEventsHandler({ expectedToken, statuses: ['delivered'], defaultProvider: 'fake', apply, label: 'Email', production }));
+      app.post('/delivery-events', createDeliveryEventsHandler({ expectedToken, statuses: ['delivered'], apply, label: 'Email', production }));
       return app;
     };
 
@@ -195,6 +195,8 @@ describe('admin and internal tokens', () => {
       .toMatchObject({ status: 503, body: { error: { code: 'DELIVERY_EVENTS_NOT_CONFIGURED' } } });
     expect(await call(build(undefined, false), '/delivery-events', json(event))).toMatchObject({ status: 200 });
     expect(await call(build('internal', true), '/delivery-events', json({ ...event, status: 'exploded' }, { 'X-APICenter-Internal-Token': 'internal' })))
+      .toMatchObject({ status: 400, body: { error: { code: 'INVALID_DELIVERY_EVENT' } } });
+    expect(await call(build('internal', true), '/delivery-events', json({ ...event, provider: undefined }, { 'X-APICenter-Internal-Token': 'internal' })))
       .toMatchObject({ status: 400, body: { error: { code: 'INVALID_DELIVERY_EVENT' } } });
   });
 });

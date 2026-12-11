@@ -143,10 +143,9 @@ export function createSmsApp(deps: SmsAppDependencies = {}) {
   app.put('/admin/projects/:projectId/sms-sender/:environment', smsSenderAdminHandler);
   app.delete('/admin/projects/:projectId/sms-sender/:environment', smsSenderAdminHandler);
 
-  app.post(['/delivery-events', '/webhooks/twilio'], createDeliveryEventsHandler({
+  app.post('/delivery-events', createDeliveryEventsHandler({
     expectedToken: process.env[DELIVERY_EVENTS_TOKEN_ENV],
     statuses: DELIVERY_STATUSES,
-    defaultProvider: 'twilio',
     apply: (event) => smsStore.applyDeliveryEvent(event),
     label: 'SMS',
   }));

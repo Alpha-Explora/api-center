@@ -153,7 +153,6 @@ export interface DeliveryEventInput<Status extends string> {
 export function createDeliveryEventsHandler<Status extends string>(options: {
   expectedToken: string | undefined;
   statuses: readonly Status[];
-  defaultProvider: string;
   apply: (event: DeliveryEventInput<Status>) => Promise<{ duplicate: boolean }>;
   label: string;
   production?: boolean;
