@@ -6,10 +6,9 @@ const { execFileSync } = require("node:child_process");
 
 const root = path.resolve(__dirname, "..");
 const allowlist = [
-  /(^|[/\\])data-pipeline([/\\]|$)/,
   /apps[/\\]gateway[/\\]src[/\\]shared[/\\]environment-names\.ts$/,
   /apps[/\\]management[/\\]src[/\\]lib[/\\]environment-names\.ts$/,
-  /pipeline/i,
+  /supabase[/\\]migrations[/\\]20261011080000_baseline\.sql$/,
   /athena/i,
   /confluent/i,
   /secret-manager-inventory/,
@@ -49,7 +48,6 @@ for (const file of files) {
   if (allowlist.some((pattern) => pattern.test(file))) continue;
   const lines = text.split(/\r?\n/);
   lines.forEach((line, index) => {
-    if (/pipeline/i.test(line)) return;
     if (/APICENTER_ENVIRONMENT\s*=\s*["']?prod\b/i.test(line)) {
       violations.push(`${file}:${index + 1} uses APICENTER_ENVIRONMENT=prod`);
     }

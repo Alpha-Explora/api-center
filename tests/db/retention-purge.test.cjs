@@ -45,10 +45,6 @@ const inserts = {
     "insert into apic_audit.audit_events (environment, action, resource_type, created_at) values ('test', 'a', 'r', now() - make_interval(days => $1))", [days]),
   'apic_runtime.quota_evaluations': (days) => client.query(
     "insert into apic_runtime.quota_evaluations (owner_tribe_id, scope, route_family, window_start, window_end, request_count, max_requests, mode, outcome, environment, created_at) values ('t', 'all', 'tribes', now(), now(), 1, 10, 'observe', 'allowed', 'test', now() - make_interval(days => $1))", [days]),
-  'apic_runtime.usage_rollups': (days) => client.query(
-    "insert into apic_runtime.usage_rollups (window_start, window_end, route_family, environment) values (now() - make_interval(days => $1 + 1), now() - make_interval(days => $1), 'tribes', 'test')", [days]),
-  'apic_runtime.pipeline_feedback_actions': (days) => client.query(
-    "insert into apic_runtime.pipeline_feedback_actions (action, environment, target_type, target_id, reason, actor_id, actor_role, status, created_at) values ('evidence.reviewed', 'test', 'topic', 'x', 'r', 'a', 'admin', 'pending', now() - make_interval(days => $1))", [days]),
   'shared_email.email_delivery_events': (days) => client.query(
     "insert into shared_email.email_delivery_events (provider_event_id, message_id, status, payload, received_at) values ($1, 'msg_retention', 'delivered', '{}'::jsonb, now() - make_interval(days => $2))", [`email_retention_${Date.now()}_${Math.random()}`, days]),
   'shared_sms.sms_delivery_events': (days) => client.query(
@@ -153,24 +149,24 @@ test('deletes in batches until nothing expired is left', { skip }, async () => {
 });
 
 test('a dry run counts expired rows without deleting them', { skip }, async () => {
-  await inserts['apic_runtime.pipeline_feedback_actions'](1000);
-  await inserts['apic_runtime.pipeline_feedback_actions'](1);
+  await inserts['apic_runtime.quota_evaluations'](1000);
+  await inserts['apic_runtime.quota_evaluations'](1);
 
   const results = await purgeExpiredHistory(client, { dryRun: true });
-  assert.equal(results.find((result) => result.table === 'apic_runtime.pipeline_feedback_actions').eligible, 1);
-  assert.equal(await count('apic_runtime.pipeline_feedback_actions'), 2);
+  assert.equal(results.find((result) => result.table === 'apic_runtime.quota_evaluations').eligible, 1);
+  assert.equal(await count('apic_runtime.quota_evaluations'), 2);
 });
 
 test('a table without a retention comment is never purged', { skip }, async () => {
-  await inserts['apic_runtime.pipeline_feedback_actions'](5000);
-  const qualified = 'apic_runtime.pipeline_feedback_actions';
-  await client.query("comment on table apic_runtime.pipeline_feedback_actions is 'no retention here'");
+  await inserts['apic_runtime.quota_evaluations'](5000);
+  const qualified = 'apic_runtime.quota_evaluations';
+  await client.query("comment on table apic_runtime.quota_evaluations is 'no retention here'");
   try {
     const results = await purgeExpiredHistory(client);
     assert.match(results.find((result) => result.table === qualified).skipped, /no retention policy/);
     assert.equal(await count(qualified), 1);
   } finally {
-    await client.query("comment on table apic_runtime.pipeline_feedback_actions is 'retention=365d; partition=row_count_threshold_100000_per_month'");
+    await client.query("comment on table apic_runtime.quota_evaluations is 'retention=180d; partition=monthly_required_before_high_volume_enforcement; exception=observe_mode_low_volume'");
   }
 });
 
