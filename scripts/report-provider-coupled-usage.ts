@@ -29,29 +29,9 @@ const sections: Array<{ title: string; sql: string }> = [
             FROM shared_sms.sms_messages GROUP BY 1, 2 ORDER BY 1, 2`,
   },
   {
-    title: "Geocoding calls (results gain neutral fields; placeId, types, provider and raw are deprecated)",
-    sql: `SELECT environment_id, project_id, action, count(*)::int AS calls
-            FROM apic_catalog.cp_usage_records
-           WHERE action IN ('geo:geocode', 'geo:reverse-geocode') AND created_at >= now() - make_interval(days => $1)
-           GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
-  },
-  {
-    title: "Email sends (the response's provider field is deprecated)",
-    sql: `SELECT environment_id, project_id, count(*)::int AS sends
-            FROM apic_catalog.cp_usage_records
-           WHERE action = 'email:send' AND created_at >= now() - make_interval(days => $1)
-           GROUP BY 1, 2 ORDER BY 1, 2`,
-  },
-  {
     title: "Event destinations by transport (webhook becomes the default)",
     sql: `SELECT environment_id, project_id, transport, status, count(*)::int AS destinations
             FROM apic_catalog.cp_event_destinations GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`,
-  },
-  {
-    title: "Payees with a provider_wallet destination (deprecated for the wallet type)",
-    sql: `SELECT environment, project_id, count(*)::int AS payees
-            FROM shared_payment.payees WHERE destination->>'type' = 'provider_wallet'
-           GROUP BY 1, 2 ORDER BY 1, 2`,
   },
 ];
 

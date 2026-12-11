@@ -45,7 +45,7 @@ describe('provider-neutral payment errors', () => {
     const error = await paymongoRequest('/payment_intents', { method: 'POST', body: {} }).catch((caught) => caught);
     expect(error).toBeInstanceOf(PayMongoError);
     expect(error).toMatchObject({ statusCode: 402, code: 'PAYMENT_DECLINED', providerStatus: 400,
-      details: { reason: 'insufficient_funds', deprecatedProviderCode: 'insufficient_funds' } });
+      details: { reason: 'insufficient_funds' } });
     expect(error.message).not.toContain('4343');
   });
 
@@ -60,7 +60,8 @@ describe('provider-neutral payment errors', () => {
       amount: 10_000, currency: 'PHP', last_payment_error: { failed_code: 'card_expired', failed_message: 'Provider text' } } } }));
     const intent = await new PaymentIntentsService(request as never, () => false).getPaymentIntent('pi_1');
     expect(intent).toMatchObject({ status: 'failed', lastPaymentError: { code: 'card_expired',
-      message: 'The payment was declined because the card has expired.', deprecatedProviderCode: 'card_expired' } });
+      message: 'The payment was declined because the card has expired.' } });
+    expect(intent).not.toHaveProperty('lastPaymentError.deprecatedProviderCode');
   });
 
   describe('through the runtime', () => {
@@ -83,7 +84,7 @@ describe('provider-neutral payment errors', () => {
       if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
     });
 
-    it('returns only neutral fields, with the deprecation headers', async () => {
+    it('returns only neutral fields', async () => {
       providerAnswers(400, { errors: [{ code: 'parameter_invalid', detail: 'internal provider detail XYZ' }] });
       const response = await realFetch(`${baseUrl}/payment-intents`, {
         method: 'POST',
@@ -95,10 +96,10 @@ describe('provider-neutral payment errors', () => {
       const text = await response.text();
       expect(response.status).toBe(400);
       expect(JSON.parse(text).error).toEqual({ code: 'PAYMENT_REQUEST_INVALID',
-        message: 'The payment provider rejected the request.', details: { deprecatedProviderCode: 'parameter_invalid' } });
+        message: 'The payment provider rejected the request.' });
       expect(text).not.toContain('XYZ');
-      expect(response.headers.get('deprecation')).toBe('true');
-      expect(response.headers.get('sunset')).toBe('Mon, 01 Mar 2027 00:00:00 GMT');
+      expect(text).not.toContain('parameter_invalid');
+      expect(response.headers.get('deprecation')).toBeNull();
     });
   });
 });

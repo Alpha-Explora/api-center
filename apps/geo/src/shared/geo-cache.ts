@@ -15,8 +15,6 @@ export interface GeoCacheInput {
   longitude?: number;
   language?: string;
   region?: string;
-  resultType?: string;
-  locationType?: string;
 }
 
 export interface GeoCacheOptions {
@@ -40,8 +38,6 @@ export function createGeoCache({
         normalizeNumber(input.latitude ?? 0),
         normalizeNumber(input.longitude ?? 0),
         normalizeText(input.language),
-        normalizeText(input.resultType),
-        normalizeText(input.locationType),
       ].join(':');
     }
 

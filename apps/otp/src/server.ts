@@ -75,17 +75,16 @@ export function createOtpApp(deps: OtpAppDependencies = {}) {
   app.post('/generate', async (req: Request, res: Response) => {
     const caller = requireSharedServiceCaller(req, res, { runtimeAudience: RUNTIME_AUDIENCE });
     if (!caller) return;
-    const { recipient, target, channel } = req.body || {};
-    const rawTarget = recipient || target;
+    const { recipient, channel } = req.body || {};
 
-    if (!rawTarget || !channel) {
+    if (!recipient || typeof recipient !== 'string' || !channel) {
       return fail(res, 400, 'INVALID_REQUEST', 'recipient and channel are required');
     }
     if (channel !== 'sms' && channel !== 'email') {
       return fail(res, 400, 'INVALID_CHANNEL', 'channel must be "sms" or "email"');
     }
     try {
-      new OtpTarget(rawTarget, channel);
+      new OtpTarget(recipient, channel);
     } catch (error) {
       return fail(res, 400, 'INVALID_REQUEST', error instanceof Error ? error.message : 'Invalid OTP target');
     }
@@ -107,7 +106,7 @@ export function createOtpApp(deps: OtpAppDependencies = {}) {
       ttlMs: idempotencyTtlMs,
       outcome: 'OTP delivery',
       limit: async () => {
-        const limit = await rateLimitStore.consume(recipientRateLimitKey('otp:generate', caller, rawTarget), {
+        const limit = await rateLimitStore.consume(recipientRateLimitKey('otp:generate', caller, recipient), {
           limit: generateLimit,
           windowMs: generateWindowMs,
         });

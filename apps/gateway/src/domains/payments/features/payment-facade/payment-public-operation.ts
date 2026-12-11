@@ -48,7 +48,6 @@ const schemas = {
   destination: z.discriminatedUnion('type', [
     z.object({ type: z.literal('instapay'), bic: z.string().regex(/^[A-Z0-9]{8}([A-Z0-9]{3})?$/), accountNumber, accountName }).strict(),
     z.object({ type: z.literal('wallet'), accountNumber, accountName }).strict(),
-    z.object({ type: z.literal('provider_wallet'), accountNumber, accountName }).strict(),
   ]),
   archive: z.object({ archive: z.boolean() }),
   customer: z.object({ customerReference: reference, email: z.email(), name: z.string().max(255).optional() }),

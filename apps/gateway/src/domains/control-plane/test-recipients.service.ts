@@ -29,7 +29,7 @@ export function deliveryRecipients(capability: string, method: string, relativeP
     const to = fields.to;
     return (Array.isArray(to) ? to : [to]).map((value) => String(value ?? ""));
   }
-  if (capability === "otp" && path === "/generate") return [String(fields.recipient ?? fields.target ?? "")];
+  if (capability === "otp" && path === "/generate") return [String(fields.recipient ?? "")];
   return undefined;
 }
 

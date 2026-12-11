@@ -317,8 +317,7 @@ export class WebhooksService {
     const attributes = payment.attributes || {};
     const providerCode = typeof attributes.failed_code === 'string' ? attributes.failed_code : undefined;
     const reason = declineReason(providerCode);
-    const lastPaymentError = { code: reason, message: declineMessage(reason),
-      ...(providerCode ? { deprecatedProviderCode: providerCode } : {}) };
+    const lastPaymentError = { code: reason, message: declineMessage(reason) };
     const paymentId = await this.owners.publicIdFor('payment', payment.id, environment);
     const applied = await this.owners.applyVerifiedWebhook({
       providerEventId,

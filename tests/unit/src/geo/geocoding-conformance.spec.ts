@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GeocodeService } from '../../../../apps/geo/src/features/geocode/geocode.service';
 import {
-  createGeocodingProvider, createMockGeocodingProvider, guarded, publicResult, type GeocodingProvider,
+  createGeocodingProvider, createMockGeocodingProvider, guarded, type GeocodingProvider,
 } from '../../../../apps/geo/src/shared/geocoding-provider';
 import { createGoogleGeocodingAdapter } from '../../../../apps/geo/src/shared/google-geocoding-adapter';
 
@@ -53,11 +53,9 @@ describe('geocoding conformance', () => {
     expect(answer.precision).toBe('exact');
   });
 
-  it('still returns placeId, types and raw while deprecated', async () => {
-    const provider = google();
-    expect(publicResult(provider, await provider.geocode({ address: 'Ayala Center' }))).toMatchObject({
-      placeId: 'ChIJb_2y', types: ['establishment', 'point_of_interest'], provider: 'google-maps', raw: googleResult,
-      components: { city: 'Makati' }, precision: 'exact' });
+  it('returns only the neutral fields', async () => {
+    const answer = await google().geocode({ address: 'Ayala Center' });
+    expect(Object.keys(answer).sort()).toEqual(['components', 'formattedAddress', 'latitude', 'longitude', 'precision']);
   });
 
   it('reports a provider failure without its message and records it once through the guard', async () => {
@@ -66,10 +64,12 @@ describe('geocoding conformance', () => {
     await expect(provider.geocode({ address: 'x' })).rejects.not.toThrow('API key');
   });
 
-  it('sends the deprecated reverse hints only to the adapter', async () => {
-    const provider = google();
-    await provider.reverse({ latitude: 1, longitude: 2, hints: { resultType: 'street_address' } });
-    expect(String((global.fetch as jest.Mock).mock.calls[0][0])).toContain('result_type=street_address');
+  it('sends coordinates and language, and no provider filters, on reverse geocoding', async () => {
+    await google().reverse({ latitude: 1, longitude: 2, language: 'fil' });
+    const url = String((global.fetch as jest.Mock).mock.calls[0][0]);
+    expect(url).toContain('latlng=1%2C2');
+    expect(url).toContain('language=fil');
+    expect(url).not.toContain('result_type');
   });
 
   it('services import no adapter directly', () => {

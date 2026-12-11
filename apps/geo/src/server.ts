@@ -35,11 +35,6 @@ function assertGeocodingConfigured(res: Response): boolean {
   return false;
 }
 
-function announceDeprecatedFields(res: Response) {
-  res.setHeader('Deprecation', 'true');
-  res.setHeader('Sunset', 'Mon, 01 Mar 2027 00:00:00 GMT');
-}
-
 function geocodingFailed(res: Response, operation: string, error: unknown) {
   if (error instanceof GeocodingNoResultError) {
     return error.reason === 'not_found'
@@ -65,7 +60,6 @@ app.post('/geocode', async (req: Request, res: Response) => {
 
   try {
     const data = await geocodeService.execute(req.body);
-    announceDeprecatedFields(res);
     return ok(res, data);
   } catch (error) {
     return geocodingFailed(res, 'geocode', error);
@@ -86,8 +80,9 @@ app.post('/reverse-geocode', async (req: Request, res: Response) => {
   }
 
   try {
-    const data = await reverseGeocodeService.execute({ ...req.body, latitude: lat, longitude: lng });
-    announceDeprecatedFields(res);
+    const { language } = req.body || {};
+    const data = await reverseGeocodeService.execute({ latitude: lat, longitude: lng,
+      ...(typeof language === 'string' ? { language } : {}) });
     return ok(res, data);
   } catch (error) {
     return geocodingFailed(res, 'reverse_geocode', error);

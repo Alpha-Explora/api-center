@@ -33,17 +33,6 @@ import { PaymentReturnLinks } from "../payment-return/payment-return-links";
 const internalBaseUrl = paymentRuntimeUrl;
 const internalToken = paymentRuntimeToken;
 
-export const PROVIDER_CODE_SUNSET = "Mon, 01 Mar 2027 00:00:00 GMT";
-
-export function usesDeprecatedProviderCode(body: unknown): boolean {
-  const record: {
-    error?: { details?: { deprecatedProviderCode?: unknown } };
-    data?: { lastPaymentError?: { deprecatedProviderCode?: unknown }; destination?: { type?: unknown } };
-  } = body && typeof body === "object" ? body : {};
-  return typeof record.error?.details?.deprecatedProviderCode === "string"
-    || typeof record.data?.lastPaymentError?.deprecatedProviderCode === "string"
-    || record.data?.destination?.type === "provider_wallet";
-}
 @Controller("payments")
 export class PaymentsController {
   private readonly logger = new Logger(PaymentsController.name);
@@ -272,10 +261,6 @@ export class PaymentsController {
       res.setHeader("content-type", contentType);
       const cursor = operation.paged ? nextCursor(response.headers[NEXT_CURSOR_HEADER.toLowerCase()]) : undefined;
       if (cursor) res.setHeader(NEXT_CURSOR_HEADER, cursor);
-      if (usesDeprecatedProviderCode(mapped)) {
-        res.setHeader("Deprecation", "true");
-        res.setHeader("Sunset", PROVIDER_CODE_SUNSET);
-      }
       res.status(response.status).send(body);
     } catch (error: unknown) {
       await this.preserveUnknownOutcome({

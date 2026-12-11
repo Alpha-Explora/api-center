@@ -22,10 +22,6 @@ export type GeocodingResult = {
   precision: GeocodingPrecision;
 };
 
-export type DeprecatedGeocodingFields = { placeId?: string; types: string[]; raw: unknown | null };
-
-export type GeocodingAnswer = GeocodingResult & { deprecated: DeprecatedGeocodingFields };
-
 export class GeocodingNoResultError extends Error {
   constructor(readonly reason: 'not_found' | 'invalid_request') {
     super(reason === 'not_found' ? 'No location matches this request' : 'The geocoding request is invalid');
@@ -38,19 +34,17 @@ export type GeocodingCallOptions = { signal?: AbortSignal };
 export interface GeocodingProvider {
   readonly name: string;
   readonly configured: boolean;
-  geocode(input: { address: string; language?: string; region?: string }, options?: GeocodingCallOptions): Promise<GeocodingAnswer>;
-  reverse(input: { latitude: number; longitude: number; language?: string;
-    hints?: { resultType?: string; locationType?: string } }, options?: GeocodingCallOptions): Promise<GeocodingAnswer>;
+  geocode(input: { address: string; language?: string; region?: string }, options?: GeocodingCallOptions): Promise<GeocodingResult>;
+  reverse(input: { latitude: number; longitude: number; language?: string }, options?: GeocodingCallOptions): Promise<GeocodingResult>;
 }
 
-function mockAnswer(address = 'Manila, Philippines'): GeocodingAnswer {
+function mockAnswer(address = 'Manila, Philippines'): GeocodingResult {
   return {
     formattedAddress: address,
     latitude: 14.5995,
     longitude: 120.9842,
     components: { city: 'Manila', region: 'Metro Manila', country: 'PH' },
     precision: 'approximate',
-    deprecated: { placeId: 'mock-place-id', types: ['locality', 'political'], raw: null },
   };
 }
 
@@ -63,11 +57,6 @@ export function createMockGeocodingProvider(): GeocodingProvider {
   };
 }
 
-export function publicResult(provider: GeocodingProvider, answer: GeocodingAnswer) {
-  const { deprecated, ...result } = answer;
-  return { ...result, placeId: deprecated.placeId, types: deprecated.types, provider: provider.name, raw: deprecated.raw };
-}
-
 export function guarded(provider: GeocodingProvider, env: NodeJS.ProcessEnv = process.env): GeocodingProvider {
   const timeoutMs = Number(env.GEO_PROVIDER_TIMEOUT_MS || 1500);
   const circuit = createCircuitBreaker({
@@ -75,8 +64,8 @@ export function guarded(provider: GeocodingProvider, env: NodeJS.ProcessEnv = pr
     failureThreshold: Number(env.GEO_PROVIDER_FAILURE_THRESHOLD || 5),
     resetAfterMs: Number(env.GEO_PROVIDER_CIRCUIT_RESET_MS || 30_000),
   });
-  type Settled = { answer: GeocodingAnswer } | { noResult: GeocodingNoResultError };
-  const call = async (operation: 'geocode' | 'reverse_geocode', work: (signal: AbortSignal) => Promise<GeocodingAnswer>) => {
+  type Settled = { answer: GeocodingResult } | { noResult: GeocodingNoResultError };
+  const call = async (operation: 'geocode' | 'reverse_geocode', work: (signal: AbortSignal) => Promise<GeocodingResult>) => {
     const startedAt = Date.now();
     let settled: Settled;
     try {

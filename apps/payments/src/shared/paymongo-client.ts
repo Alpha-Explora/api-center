@@ -118,10 +118,8 @@ export async function paymongoRequest(endpoint: string, options: {
     const errorDetails = Array.isArray(body?.errors) ? body.errors[0] : null;
     const providerCode: string | undefined = typeof errorDetails?.code === 'string' ? errorDetails.code : undefined;
     const neutral = toNeutralError(response.status, providerCode);
-    const error = new PayMongoError(neutral.message, neutral.status, neutral.code, {
-      ...(neutral.reason ? { reason: neutral.reason } : {}),
-      ...(providerCode ? { deprecatedProviderCode: providerCode } : {}),
-    });
+    const error = new PayMongoError(neutral.message, neutral.status, neutral.code,
+      neutral.reason ? { reason: neutral.reason } : undefined);
     error.providerStatus = response.status;
     error.provider = { status: response.status, code: providerCode,
       message: errorDetails?.detail || body?.message, body };

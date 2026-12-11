@@ -15,9 +15,8 @@ export class GenerateOtpService {
     private readonly senders: { sms: SmsSender; email: EmailSender } = { sms: createSmsSender(), email: createEmailSender() },
   ) {}
 
-  async execute(input: OtpGenerateRequest & { recipient?: string; target?: string; digits?: number; ttlSeconds?: number }, owner: SharedServiceCaller): Promise<OtpGenerateResponse & { target: string; code?: string }> {
-    const rawTarget = input.recipient || input.target;
-    const targetVo = new OtpTarget(rawTarget!, input.channel);
+  async execute(input: OtpGenerateRequest & { digits?: number; ttlSeconds?: number }, owner: SharedServiceCaller): Promise<OtpGenerateResponse & { target: string; code?: string }> {
+    const targetVo = new OtpTarget(input.recipient, input.channel);
 
     const settings = await this.store.getProjectSettings(owner.projectId, owner.environment);
     const policy = resolveOtpPolicy(input, settings);

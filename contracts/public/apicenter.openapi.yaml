@@ -3354,21 +3354,6 @@ components:
               type: string
               minLength: 1
               maxLength: 200
-        - type: object
-          description: Deprecated; the same as wallet. Accepted until 2027-03-01, then rejected.
-          deprecated: true
-          required: [type, accountNumber, accountName]
-          additionalProperties: false
-          properties:
-            type:
-              const: provider_wallet
-            accountNumber:
-              type: string
-              pattern: ^[0-9]{6,20}$
-            accountName:
-              type: string
-              minLength: 1
-              maxLength: 200
     PayeeDestination:
       type: object
       description: The payee's destination as APICenter returns it; the account number is masked.
@@ -3376,8 +3361,7 @@ components:
       properties:
         type:
           type: string
-          enum: [instapay, wallet, provider_wallet]
-          description: provider_wallet is deprecated and appears only for destinations set with it; it means wallet.
+          enum: [instapay, wallet]
         bic:
           type: string
         accountName:
@@ -3815,10 +3799,6 @@ components:
               description: "A neutral decline reason: insufficient_funds, card_expired, invalid_card_details, card_declined, authentication_failed, cancelled_by_payer, processor_unavailable or other. An open set."
             message:
               type: string
-            deprecatedProviderCode:
-              type: string
-              deprecated: true
-              description: The payment provider's own failure code. Returned until 2027-03-01; use code instead.
     Customer:
       type: object
       required:
@@ -3983,10 +3963,6 @@ components:
         retryAfter:
           type: integer
           minimum: 0
-        deprecatedProviderCode:
-          type: string
-          deprecated: true
-          description: The payment provider's own error code. Returned until 2027-03-01 for integrations that matched provider codes; use the error code and reason instead.
     ErrorEnvelope:
       type: object
       required:
@@ -4277,10 +4253,6 @@ components:
       properties:
         messageId: &a1
           type: string
-        provider:
-          type: string
-          deprecated: true
-          description: Which email source handled the message. Returned until 2027-03-01.
         status: *a1
         recipient:
           type: array
@@ -4292,7 +4264,6 @@ components:
           format: date-time
       required:
         - messageId
-        - provider
         - status
         - recipient
         - recipientCount
@@ -4302,10 +4273,6 @@ components:
       properties:
         messageId: &a1
           type: string
-        provider:
-          type: string
-          deprecated: true
-          description: Which email source handled the message. Returned until 2027-03-01.
         status: *a1
         recipient:
           type: array
@@ -4318,7 +4285,6 @@ components:
         createdAt: *a2
       required:
         - messageId
-        - provider
         - status
         - recipient
         - recipientCount
@@ -4384,11 +4350,6 @@ components:
         recipient:
           type: string
           minLength: 1
-        target:
-          type: string
-          minLength: 1
-          deprecated: true
-          description: Legacy fallback when recipient is absent.
         purpose:
           type: string
           enum:
@@ -4406,11 +4367,7 @@ components:
           description: Requested lifetime; runtime clamps the effective lifetime to 60–3600 seconds.
       required:
         - channel
-      anyOf:
-        - required:
-            - recipient
-        - required:
-            - target
+        - recipient
     OtpGenerateResponse:
       type: object
       properties:
@@ -4506,14 +4463,6 @@ components:
           type: number
         language:
           type: string
-        resultType:
-          type: string
-          deprecated: true
-          description: A geocoding-provider result filter. Honoured until 2027-03-01, then ignored.
-        locationType:
-          type: string
-          deprecated: true
-          description: A geocoding-provider precision filter. Honoured until 2027-03-01, then ignored.
       required:
         - latitude
         - longitude
@@ -4531,23 +4480,6 @@ components:
         precision:
           type: string
           description: "How exactly the coordinates locate the address: exact, street, area or approximate. An open set."
-        placeId:
-          type: string
-          deprecated: true
-          description: The geocoding provider's place identifier. Returned until 2027-03-01; use the coordinates and components.
-        types:
-          type: array
-          items:
-            type: string
-          deprecated: true
-          description: The geocoding provider's result types. Returned until 2027-03-01; use precision.
-        provider:
-          type: string
-          deprecated: true
-          description: Which geocoding source answered. Returned until 2027-03-01.
-        raw:
-          deprecated: true
-          description: The geocoding provider's unprocessed result. Returned until 2027-03-01; use components.
       required:
         - formattedAddress
         - latitude

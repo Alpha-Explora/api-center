@@ -130,7 +130,7 @@ describe('migrated shared-service runtimes', () => {
 
   it('generates and verifies a single-use OTP', async () => {
     const generateKey = 'otp-generate-runtime-0001';
-    const generateInput = { target: 'user@example.test', channel: 'email' };
+    const generateInput = { recipient: 'user@example.test', channel: 'email' };
     const generated = await request('otp', '/generate', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': generateKey }, body: JSON.stringify(generateInput) });
     expect(generated.status).toBe(201);
     const generatedReplay = await request('otp', '/generate', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': generateKey }, body: JSON.stringify(generateInput) });
