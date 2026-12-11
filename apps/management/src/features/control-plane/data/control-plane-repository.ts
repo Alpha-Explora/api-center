@@ -36,12 +36,12 @@ export const controlPlane = {
     call(z.unknown(), `${env(organizationId, projectId, kind)}/capabilities/${encodeURIComponent(capability)}`, send("PUT", { enabled })),
 
   applications: (organizationId: string, projectId: string, kind: EnvironmentKind) =>
-    call(z.array(applicationSchema), `${env(organizationId, projectId, kind)}/applications`),
+    callAll(applicationSchema, `${env(organizationId, projectId, kind)}/applications?limit=200`),
   createApplication: (organizationId: string, projectId: string, kind: EnvironmentKind, input: { slug: string; name: string }) =>
     call(applicationSchema, `${env(organizationId, projectId, kind)}/applications`, send("POST", input)),
 
   grants: (organizationId: string, projectId: string, kind: EnvironmentKind, applicationId: string) =>
-    call(z.array(grantSchema), `${app(organizationId, projectId, kind, applicationId)}/grants`),
+    callAll(grantSchema, `${app(organizationId, projectId, kind, applicationId)}/grants?limit=200`),
   grant: (organizationId: string, projectId: string, kind: EnvironmentKind, applicationId: string, input: { capability: string; action: string }) =>
     call(grantSchema, `${app(organizationId, projectId, kind, applicationId)}/grants`, send("POST", input)),
   revokeGrant: (organizationId: string, projectId: string, kind: EnvironmentKind, applicationId: string, grantId: string) =>
@@ -87,7 +87,7 @@ export const controlPlane = {
   setMember: (organizationId: string, email: string, role: string) =>
     call(z.unknown(), `${org(organizationId)}/members/${encodeURIComponent(email)}`, send("PUT", { role })),
   removeMember: (organizationId: string, email: string) => call(z.unknown(), `${org(organizationId)}/members/${encodeURIComponent(email)}`, send("DELETE")),
-  teams: (organizationId: string) => call(z.array(teamSchema), `${org(organizationId)}/teams`),
+  teams: (organizationId: string) => callAll(teamSchema, `${org(organizationId)}/teams?limit=200`),
   createTeam: (organizationId: string, input: { slug: string; name: string }) => call(teamSchema, `${org(organizationId)}/teams`, send("POST", input)),
   addTeamMember: (organizationId: string, teamId: string, email: string) =>
     call(z.unknown(), `${org(organizationId)}/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(email)}`, send("PUT")),

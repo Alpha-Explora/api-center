@@ -91,7 +91,9 @@ describe("control plane: test onboarding without API publication", () => {
       requests24h: 1,
     });
 
-    const [listed] = await admin.listApplications(scope);
+    const {
+      items: [listed],
+    } = await admin.listApplications(scope, { limit: 10 });
     expect(listed).toMatchObject({ id: application.id, activeKeys: 1, activeGrants: 1, capabilities: ["email"] });
     expect(listed.lastUsedAt).toEqual(expect.any(String));
   });
