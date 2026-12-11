@@ -144,6 +144,21 @@ test('runtimes that open Postgres pools trust the database CA from Secret Manage
   }
 });
 
+test('runtimes that verify signed runtime contexts read the public keys from Secret Manager', () => {
+  for (const manifest of [
+    'infra/gcp/cloud-run/workspace/apicenter-email-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-sms-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-one-time-password-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-google-authentication-live.json',
+    'infra/gcp/cloud-run/workspace/apicenter-geolocation-live.json',
+    'infra/gcp/cloud-run/apicenter-payments.live.yaml',
+    'infra/gcp/cloud-run/apicenter-payments.test.yaml',
+  ]) {
+    assert.equal(containerEnv(manifest).APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS?.valueFrom?.secretKeyRef?.name,
+      'apicenter-runtime-context-public-keys', manifest);
+  }
+});
+
 test('the gateway and the email and SMS runtimes share the delivery-events token secret', () => {
   for (const manifest of [
     'infra/gcp/cloud-run/workspace/apicenter-api-gateway-live.json',

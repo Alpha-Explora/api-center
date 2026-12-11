@@ -15,7 +15,7 @@ export const eventDestinationSchema = z.object({
   subscriptionName: z.string().nullable(),
   webhookUrl: z.string().nullable(),
   secretRotatedAt: z.string().nullable(),
-  eventTypes: z.array(z.string()).optional(),
+  eventTypes: z.array(z.string()),
   status: destinationStatusSchema,
   lastError: z.string().nullable(),
   createdBy: z.string(),

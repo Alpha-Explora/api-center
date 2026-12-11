@@ -28,11 +28,11 @@ const forged = {
   "X-APICenter-Consumer-Service-ID": "app_victim",
   "X-APICenter-Environment": "live",
 };
-const verifying = { canVerify: true, production: true, contextKeys };
+const production = { production: true, contextKeys };
 
 describe("readPaymentContext", () => {
   it("scopes a request by the gateway's signed context", () => {
-    expect(readPaymentContext(request({ "X-APICenter-Context": sign() }), verifying)).toEqual({
+    expect(readPaymentContext(request({ "X-APICenter-Context": sign() }), production)).toEqual({
       tribeId: identity.organizationId,
       projectId: "prj_shop",
       consumerServiceId: "app_shop",
@@ -40,16 +40,24 @@ describe("readPaymentContext", () => {
     });
   });
 
-  it("refuses unsigned identity headers once it can verify, so the runtime token alone names no project", () => {
-    expect(() => readPaymentContext(request(forged), verifying)).toThrow("signed payment request context is required");
+  it("refuses unsigned identity headers in production, so the runtime token alone names no project", () => {
+    expect(() => readPaymentContext(request(forged), production)).toThrow("signed payment request context is required");
+    expect(() => readPaymentContext(request(forged), { production: true })).toThrow("signed payment request context is required");
   });
 
-  it("refuses headers that disagree with the signed context, and contexts for another runtime", () => {
-    expect(() => readPaymentContext(request({ "X-APICenter-Context": sign(), ...forged }), verifying)).toThrow("do not match");
-    expect(() => readPaymentContext(request({ "X-APICenter-Context": sign("email") }), verifying)).toThrow("could not be verified");
+  it("ignores identity headers sent beside a signed context, and refuses a context for another runtime", () => {
+    expect(readPaymentContext(request({ "X-APICenter-Context": sign(), ...forged }), production)).toMatchObject({ projectId: "prj_shop" });
+    expect(() => readPaymentContext(request({ "X-APICenter-Context": sign("email") }), production)).toThrow("could not be verified");
   });
 
-  it("keeps the unsigned headers only while the runtime has no keys to verify with", () => {
-    expect(readPaymentContext(request(forged), { canVerify: false, production: true })).toMatchObject({ projectId: "prj_victim" });
+  it("refuses a signed context it has no keys to verify", () => {
+    expect(() => readPaymentContext(request({ "X-APICenter-Context": sign() }), { production: true, contextKeys: new Map() })).toThrow(
+      "could not be verified",
+    );
+  });
+
+  it("reads the plain headers only outside production, and never where a signed context is required", () => {
+    expect(readPaymentContext(request(forged), { production: false })).toMatchObject({ projectId: "prj_victim" });
+    expect(() => readPaymentContext(request(forged), { production: false, requireSigned: true })).toThrow("signed payment request context is required");
   });
 });
