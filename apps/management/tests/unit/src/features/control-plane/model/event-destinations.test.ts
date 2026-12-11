@@ -26,6 +26,7 @@ const destination = (patch: Partial<EventDestination> = {}): EventDestination =>
   subscriptionName: "sub",
   webhookUrl: "https://shop.example.com/hooks",
   secretRotatedAt: null,
+  eventTypes: [],
   status: "active",
   lastError: null,
   createdBy: "dev@example.com",

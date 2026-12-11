@@ -88,7 +88,6 @@ export const pageSchema = <T extends z.ZodTypeAny>(item: T) => z.object({ record
 export const featureAvailabilitySchema = z.object({ available: z.boolean(), reason: z.string().nullable() });
 export type FeatureAvailability = z.infer<typeof featureAvailabilitySchema>;
 
-const notYet = { available: false, reason: "not_enabled" };
 export const payoutAvailabilitySchema = z.object({
   transfers: featureAvailabilitySchema,
   linkedAccounts: featureAvailabilitySchema,
@@ -125,9 +124,7 @@ export const payoutOverviewSchema = z.object({
   counts: z.record(z.string(), z.number().int()),
   needsReview: z.array(payoutSchema),
   nextScheduledAt: z.string().nullable(),
-  availability: payoutAvailabilitySchema.default({
-    transfers: { available: true, reason: null }, linkedAccounts: notYet, payeeWallets: notYet,
-  }),
+  availability: payoutAvailabilitySchema,
 });
 export type PayoutOverview = z.infer<typeof payoutOverviewSchema>;
 

@@ -31,7 +31,7 @@ export function EventTypesSheet({
 function EventTypesForm({ destination, applicationName, onDone }: { destination: EventDestination; applicationName: string; onDone: () => void }) {
   const { kind } = useProjectEnvironment();
   const catalogue = useEventTypeCatalogue();
-  const [selection, setSelection] = useState<EventTypeSelection>(() => selectionFrom(destination.eventTypes ?? []));
+  const [selection, setSelection] = useState<EventTypeSelection>(() => selectionFrom(destination.eventTypes));
   const [problem, setProblem] = useState<string | undefined>();
   const save = useSetEventTypes(destination.id, {
     onSuccess: () => {
@@ -48,7 +48,7 @@ function EventTypesForm({ destination, applicationName, onDone }: { destination:
         const body = eventTypesBody(selection);
         setProblem(body.ok ? undefined : body.error);
         if (!body.ok) return;
-        if (!selectionChanges(selection, destination.eventTypes ?? [])) return onDone();
+        if (!selectionChanges(selection, destination.eventTypes)) return onDone();
         save.mutate(body.eventTypes);
       }}
     >
