@@ -166,10 +166,9 @@ export function createEmailApp(deps: EmailAppDependencies = {}) {
   app.put('/admin/projects/:projectId/email-sender/:environment', projectSenderAdminHandler);
   app.post('/admin/platform-messages', platformMessageAdminHandler);
 
-  app.post(['/delivery-events', '/webhooks/resend'], createDeliveryEventsHandler({
+  app.post('/delivery-events', createDeliveryEventsHandler({
     expectedToken: process.env[DELIVERY_EVENTS_TOKEN_ENV],
     statuses: DELIVERY_STATUSES,
-    defaultProvider: 'resend',
     apply: (event) => emailStore.applyDeliveryEvent(event),
     label: 'Email',
   }));

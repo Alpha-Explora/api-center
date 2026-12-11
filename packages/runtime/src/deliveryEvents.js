@@ -4,7 +4,7 @@ const { tokenMatches } = require('./adminToken');
 const DELIVERY_EVENTS_TOKEN_HEADER = 'X-APICenter-Internal-Token';
 const DELIVERY_EVENTS_TOKEN_ENV = 'APICENTER_DELIVERY_EVENTS_TOKEN';
 
-function createDeliveryEventsHandler({ expectedToken, statuses, defaultProvider, apply, label, production = process.env.NODE_ENV === 'production' }) {
+function createDeliveryEventsHandler({ expectedToken, statuses, apply, label, production = process.env.NODE_ENV === 'production' }) {
   const validStatuses = new Set(statuses);
   return async (req, res) => {
     if (!expectedToken) {
@@ -16,15 +16,15 @@ function createDeliveryEventsHandler({ expectedToken, statuses, defaultProvider,
     }
 
     const event = req.body || {};
-    if (typeof event.providerEventId !== 'string' || !event.providerEventId ||
+    if (typeof event.provider !== 'string' || !event.provider ||
+        typeof event.providerEventId !== 'string' || !event.providerEventId ||
         typeof event.messageId !== 'string' || !event.messageId ||
         typeof event.status !== 'string' || !validStatuses.has(event.status) ||
         !event.payload || typeof event.payload !== 'object') {
       return fail(res, 400, 'INVALID_DELIVERY_EVENT', `${label} delivery event is invalid`);
     }
     try {
-      const provider = typeof event.provider === 'string' && event.provider ? event.provider : defaultProvider;
-      const result = await apply({ providerEventId: event.providerEventId, provider,
+      const result = await apply({ providerEventId: event.providerEventId, provider: event.provider,
         providerMessageId: event.messageId, status: event.status, payload: event.payload });
       return res.status(200).json({ received: true, ...result });
     } catch {
