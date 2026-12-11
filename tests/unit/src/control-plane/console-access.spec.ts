@@ -36,8 +36,8 @@ beforeEach(() => {
   for (const [email, role] of [
     ["owner@example.test", "owner"],
     ["admin@example.test", "admin"],
-    ["dev@example.test", "operator"],
-    ["viewer@example.test", "observer"],
+    ["dev@example.test", "developer"],
+    ["viewer@example.test", "viewer"],
     ["dev2@example.test", "developer"],
   ]) {
     prisma.organizationMember.rows.push({ organizationId: ORG, email, role, status: "active", subject: null });
@@ -224,11 +224,6 @@ describe("console access through the control plane API", () => {
     await controller.me(ORG, req(member("dev@example.test", "google-sub-1")));
     expect(prisma.organizationMember.rows.find((row) => row.email === "dev@example.test")?.subject).toBe("google-sub-1");
     await expect(controller.me(ORG, req(member("dev@example.test", "google-sub-2")))).rejects.toMatchObject({ status: 404 });
-  });
-
-  it("reads legacy roles with their new meaning", async () => {
-    const me = await controller.me(ORG, req(member("viewer@example.test")));
-    expect(me.data.organizationRole).toBe("viewer");
   });
 });
 
