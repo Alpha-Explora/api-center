@@ -111,8 +111,8 @@ describe('Payments facade (e2e)', () => {
 
     expect(response.status).toBe(201);
     const config = mockedAxios.request.mock.calls[0][0] as any;
-    expect(config.headers['x-apicenter-owner-tribe-id']).toBe('tribe-alpha');
-    expect(config.headers['x-apicenter-project-id']).toBe('project-alpha');
+    expect(config.headers).not.toHaveProperty('x-apicenter-owner-tribe-id');
+    expect(config.headers).not.toHaveProperty('x-apicenter-project-id');
     expect(config.headers['x-apicenter-environment']).toBe('test');
   });
 

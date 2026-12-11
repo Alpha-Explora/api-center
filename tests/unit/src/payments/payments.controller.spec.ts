@@ -227,9 +227,10 @@ describe('PaymentsController', () => {
     await controller.proxy(request('/checkouts', 'POST', body), res);
 
     const config = mockedAxios.request.mock.calls[0][0] as any;
-    expect(config.headers['x-apicenter-owner-tribe-id']).toBe('tribe-alpha');
     expect(config.headers).not.toHaveProperty('x-tribe-id');
-    expect(config.headers['x-apicenter-project-id']).toBe('project-alpha');
+    for (const unsigned of ['x-apicenter-owner-tribe-id', 'x-apicenter-project-id', 'x-apicenter-consumer-service-id']) {
+      expect(config.headers).not.toHaveProperty(unsigned);
+    }
     expect(config.headers['x-apicenter-environment']).toBe('test');
     expect(config.data).not.toHaveProperty('tribeId');
     expect(config.data).not.toHaveProperty('environment');
@@ -384,9 +385,8 @@ describe('PaymentsController', () => {
       expect.objectContaining({ bearer, capability: 'payments', action: 'payments:checkout:write', idempotencyKey: 'idempotency-key-123456' }),
     );
     const headers = mockedAxios.request.mock.calls[0][0].headers as Record<string, string>;
-    expect(headers['x-apicenter-owner-tribe-id']).toBe('org_1');
-    expect(headers['x-apicenter-project-id']).toBe('prj_1');
-    expect(headers['x-apicenter-consumer-service-id']).toBe('app_aaaaaaaaaaaaaaaaaaaaaaaa');
+    expect(headers['x-apicenter-context']).toEqual(expect.any(String));
+    expect(headers).not.toHaveProperty('x-apicenter-project-id');
     expect(headers.authorization).toBe('Bearer unit-test-runtime-token');
     expect(JSON.stringify(mockedAxios.request.mock.calls[0][0])).not.toContain(bearer);
   });

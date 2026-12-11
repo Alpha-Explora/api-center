@@ -3,7 +3,7 @@ import { getCloudRunAuthorizationHeader } from "@shared/proxy/cloud-run-auth";
 import { paymentRuntimeToken, paymentRuntimeUrl } from "@shared/proxy/payment-runtime";
 import { BadGatewayError, ServiceUnavailableError } from "@shared/errors";
 import type { EnvironmentScope } from "./control-plane-admin.service";
-import { CONSOLE_APPLICATION_ID, ConsoleRuntimeContextService } from "./console-runtime-context.service";
+import { ConsoleRuntimeContextService } from "./console-runtime-context.service";
 import type { EnvironmentKind } from "./control-plane.types";
 
 type Action = "payments:payouts:read" | "payments:payouts:write";
@@ -22,15 +22,15 @@ export class PaymentsRuntimeClient {
 
   async call(scope: EnvironmentScope, action: Action, method: Method, path: string, body?: unknown) {
     const context = await this.contexts.sign({ ...scope, capability: "payments", action });
-    return this.request(scope.environmentKind, CONSOLE_APPLICATION_ID, context, method, path, body);
+    return this.request(scope.environmentKind, context, method, path, body);
   }
 
   async callPlatform(environment: EnvironmentKind, action: Action, method: Method, path: string, body?: unknown) {
     const context = this.contexts.signPlatform(environment, action);
-    return this.request(environment, "platform-console", context, method, path, body);
+    return this.request(environment, context, method, path, body);
   }
 
-  private async request(environment: EnvironmentKind, applicationId: string,
+  private async request(environment: EnvironmentKind,
     context: ReturnType<ConsoleRuntimeContextService["signPlatform"]>, method: Method, path: string, body?: unknown) {
     const token = paymentRuntimeToken(environment);
     if (!token) throw new ServiceUnavailableError("Payment runtime token is not configured");
@@ -40,9 +40,6 @@ export class PaymentsRuntimeClient {
       "content-type": "application/json",
       "x-apicenter-context": context.signedContext,
       "x-apicenter-environment": environment,
-      "x-apicenter-owner-tribe-id": context.resourceOwner.groupId,
-      "x-apicenter-project-id": context.resourceOwner.projectId,
-      "x-apicenter-consumer-service-id": applicationId,
       "x-correlation-id": context.requestId,
     };
     const cloudRunAuthorization = await getCloudRunAuthorizationHeader(base);

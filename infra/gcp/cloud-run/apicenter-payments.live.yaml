@@ -48,6 +48,11 @@ spec:
                 secretKeyRef:
                   name: apicenter-database-ssl-ca
                   key: latest
+            - name: APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: apicenter-runtime-context-public-keys
+                  key: latest
             - name: SHARED_SERVICES_DATABASE_URL
               valueFrom:
                 secretKeyRef:
