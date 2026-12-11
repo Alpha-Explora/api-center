@@ -42,10 +42,8 @@ describe("payout model", () => {
     expect(availabilityMessage("linkedAccounts", { available: false, reason: "not_enabled" })).toMatch(/not available in live yet/);
   });
 
-  it("assumes a runtime that predates availability can send payouts but has nothing unreleased", () => {
-    const overview = payoutOverviewSchema.parse({ wallet: { configured: true, available: 0, lowFloatAlert: 0 }, counts: {}, needsReview: [], nextScheduledAt: null });
-    expect(overview.availability.transfers.available).toBe(true);
-    expect(overview.availability.linkedAccounts.available).toBe(false);
+  it("refuses an overview that does not report what the payouts area can do", () => {
+    expect(payoutOverviewSchema.safeParse({ wallet: { configured: true, available: 0, lowFloatAlert: 0 }, counts: {}, needsReview: [], nextScheduledAt: null }).success).toBe(false);
   });
 
   it("refuses a payee whose destination is not masked", () => {
@@ -56,7 +54,8 @@ describe("payout model", () => {
   });
 
   it("parses the overview the gateway returns", () => {
+    const off = { available: false, reason: "not_enabled" };
     expect(payoutOverviewSchema.parse({ wallet: { configured: false, available: null, lowFloatAlert: 0 }, counts: { paid: 2 },
-      needsReview: [], nextScheduledAt: null }).wallet.configured).toBe(false);
+      needsReview: [], nextScheduledAt: null, availability: { transfers: off, linkedAccounts: off, payeeWallets: off } }).wallet.configured).toBe(false);
   });
 });

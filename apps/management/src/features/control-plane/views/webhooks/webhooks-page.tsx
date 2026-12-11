@@ -252,7 +252,7 @@ function DestinationRow({
   const endpoint = destinationEndpoint(destination);
   const canEditConfig = destination.transport === "webhook" && destination.status !== "disabled" && destination.status !== "failed";
   const canDisable = destination.status !== "disabled";
-  const events = destination.transport === "webhook" ? eventTypesSummary(destination.eventTypes ?? [], catalogue) : "All event types";
+  const events = destination.transport === "webhook" ? eventTypesSummary(destination.eventTypes, catalogue) : "All event types";
 
   return (
     <TableRow className={destination.status === "disabled" ? "text-muted-foreground" : undefined}>
@@ -276,7 +276,7 @@ function DestinationRow({
           {endpoint}
         </span>
         <span className="text-xs text-muted-foreground">
-          {TRANSPORT_LABELS[destination.transport]} · <span title={destination.eventTypes?.join(", ") || undefined}>{events}</span>
+          {TRANSPORT_LABELS[destination.transport]} · <span title={destination.eventTypes.join(", ") || undefined}>{events}</span>
         </span>
       </TableCell>
       <TableCell className="whitespace-normal">
