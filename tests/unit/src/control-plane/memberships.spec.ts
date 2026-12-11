@@ -6,7 +6,7 @@ import type { ConfigService } from "../../../../apps/gateway/src/config/config.s
 describe("console sign-in memberships", () => {
   const rows = [
     { organizationId: "org-1", email: "dev@example.test", role: "developer", status: "active", inviteExpiresAt: null, organization: { slug: "alpha", name: "Alpha" } },
-    { organizationId: "org-2", email: "dev@example.test", role: "operator", status: "active", inviteExpiresAt: null, organization: { slug: "beta", name: "Beta" } },
+    { organizationId: "org-2", email: "dev@example.test", role: "developer", status: "active", inviteExpiresAt: null, organization: { slug: "beta", name: "Beta" } },
   ];
   const findMany = jest.fn().mockResolvedValue(rows);
   const organizations = jest.fn().mockResolvedValue([

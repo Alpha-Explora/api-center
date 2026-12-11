@@ -8,7 +8,7 @@ import { normalizeOrganizationRole, type OrganizationRole, type ProjectRole } fr
 import { consoleAccessCacheFor } from "./console-access-cache";
 import { withTenant, type TenantDb } from "./tenant-transaction";
 import { recordControlPlaneAudit, uniqueOrConflict } from "./control-plane-audit";
-import { capList, pageFrom, UNPAGED_LIST_CAP, type PageQuery } from "./list-page";
+import { pageFrom, type PageQuery } from "./list-page";
 import { assertProjectsKeepAdministrator } from "./project-admin-guard";
 import { PlatformOperatorsService } from "./platform-operators.service";
 
@@ -217,17 +217,20 @@ export class OrganizationPeopleService {
     return { id: teamId, deleted: true };
   }
 
-  async listTeams(organizationId: string) {
+  async listTeams(organizationId: string, page: PageQuery) {
     return this.tenant(organizationId, async (db) => {
-      const teams = capList(
-        await db.cpTeam.findMany({ where: { organizationId }, orderBy: [{ slug: "asc" }, { id: "asc" }], take: UNPAGED_LIST_CAP + 1 }),
-        `Teams of organization ${organizationId}`,
-      );
+      const rows = await db.cpTeam.findMany({
+        where: { organizationId, ...(page.after ? { slug: { gt: page.after[0] } } : {}) },
+        orderBy: { slug: "asc" },
+        take: page.limit + 1,
+      });
+      const { items: teams, nextCursor } = pageFrom(rows, page.limit, (team) => [team.slug]);
       const members = await db.cpTeamMember.findMany({ where: { organizationId, teamId: { in: teams.map((team) => team.id) } } });
-      return teams.map((team) => ({
+      const items = teams.map((team) => ({
         ...team,
         members: members.filter((member) => member.teamId === team.id).map((member) => member.email).sort(),
       }));
+      return { items, nextCursor };
     });
   }
 

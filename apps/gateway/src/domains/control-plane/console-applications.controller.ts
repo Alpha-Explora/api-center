@@ -68,9 +68,11 @@ export class ConsoleApplicationsController {
   }
 
   @Get(`${ENV}/applications`)
-  async listApplications(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
+  async listApplications(@Param() params: Record<string, string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
+    const page = parsePageQuery(query, 2);
     const { scope } = await authorizeEnvironment(this.access, params, req, "environment.read");
-    return { success: true, data: await this.controlPlane.listApplications(scope) };
+    const { items, nextCursor } = await this.controlPlane.listApplications(scope, page);
+    return { success: true, data: items, meta: { nextCursor } };
   }
 
   @Put(`${APP}/status`)
@@ -88,9 +90,11 @@ export class ConsoleApplicationsController {
   }
 
   @Get(`${APP}/grants`)
-  async listGrants(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
+  async listGrants(@Param() params: Record<string, string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
+    const page = parsePageQuery(query, 2);
     const { scope } = await authorizeEnvironment(this.access, params, req, "environment.read");
-    return { success: true, data: await this.controlPlane.listGrants(scope, applicationIdFrom(params)) };
+    const { items, nextCursor } = await this.controlPlane.listGrants(scope, applicationIdFrom(params), page);
+    return { success: true, data: items, meta: { nextCursor } };
   }
 
   @Post(`${APP}/grants/:grantId/revoke`)

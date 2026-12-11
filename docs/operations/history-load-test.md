@@ -28,11 +28,7 @@ npm run db:load:history
 The benchmark connects as the local database administrator and executes
 `SET ROLE api_center_app` on each measured connection. It tests registration
 using the gateway registry store's transaction and child-row rewrite, quota
-evaluation and audit event inserts using the gateway's Prisma create fields,
-and an additive hourly usage-rollup upsert. The gateway currently has no writer
-for `apic_runtime.usage_rollups`; that case tests the table's unique key and
-aggregate update behavior directly. All usage workers update one bucket to
-make concurrent row contention visible.
+evaluation and audit event inserts using the gateway's Prisma create fields.
 
 Defaults are two seconds of measurement after a 250 ms warmup at concurrency
 1, 4, and 8 for each workflow. `--duration-seconds=N` and
@@ -78,9 +74,7 @@ Keep the current nonpartitioned tables and dated-column indexes for now. The
 planning envelope used here is 10,000 routed requests per day, with a
 conservative one audit event and one quota evaluation per request. That yields
 about 4.0 million retained audit rows at 400 days and 1.8 million quota rows at
-180 days. For usage rollups, assume 250 active environment/consumer/target/route
-tuples per hour: about 6,000 new rollup rows per day, or 2.4 million at 400
-days. These are planning assumptions, not observed production counts. The
+180 days. These are planning assumptions, not observed production counts. The
 benchmark's single-client writes exceeded the average rate implied by this
 envelope; however, the local database and short run do not establish production
 capacity. The existing audit btree and BRIN indexes on the other dated tables
@@ -89,6 +83,4 @@ overhead at this estimated scale.
 
 Revisit monthly time partitions if observed row counts or traffic materially
 exceed this envelope, especially if a history table approaches tens of millions
-of retained rows or purge batches stop meeting their operational window. The
-usage result also warrants a separate review before introducing a gateway
-rollup writer: a shared hourly bucket develops lock waits as concurrency rises.
+of retained rows or purge batches stop meeting their operational window.

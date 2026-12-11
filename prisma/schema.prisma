@@ -368,28 +368,6 @@ model AuditEvent {
   @@schema("apic_audit")
 }
 
-model UsageRollup {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  windowStart       DateTime @map("window_start") @db.Timestamptz(6)
-  windowEnd         DateTime @map("window_end") @db.Timestamptz(6)
-  environment       String
-  consumerServiceId String?  @map("consumer_service_id") @db.Uuid
-  targetServiceId   String?  @map("target_service_id") @db.Uuid
-  routeFamily       String   @map("route_family")
-  requestCount      Int      @default(0) @map("request_count")
-  successCount      Int      @default(0) @map("success_count")
-  errorCount        Int      @default(0) @map("error_count")
-  avgLatencyMs      Decimal? @map("avg_latency_ms") @db.Decimal(10, 2)
-  p95LatencyMs      Int?     @map("p95_latency_ms")
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  @@unique([environment, consumerServiceId, targetServiceId, routeFamily, windowStart, windowEnd], name: "usage_rollups_env_service_target_window_uidx")
-  @@index([environment, windowStart], name: "usage_rollups_environment_window_idx")
-  @@map("usage_rollups")
-  @@schema("apic_runtime")
-}
-
 model QuotaPolicy {
   id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   ownerTribeId    String   @map("owner_tribe_id")

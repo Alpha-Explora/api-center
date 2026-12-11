@@ -135,7 +135,7 @@ describe("control-plane routes with another organization's project", () => {
     await expect(routes.createApplication({ ...foreign, environment: "test" }, { slug: "x", name: "X" }, req(actor))).rejects.toMatchObject({
       status: 404,
     });
-    await expect(routes.listApplications({ ...foreign, environment: "live" }, req(actor))).rejects.toMatchObject({ status: 404 });
+    await expect(routes.listApplications({ ...foreign, environment: "live" }, {}, req(actor))).rejects.toMatchObject({ status: 404 });
     expect(prisma.cpProjectRoleAssignment.rows.filter((row) => row.projectId === FOREIGN_PROJECT)).toHaveLength(1);
     expect(prisma.cpQuotaPolicy.rows).toHaveLength(0);
     expect(prisma.cpApplication.rows).toHaveLength(0);

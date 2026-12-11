@@ -90,7 +90,7 @@ The gateway (`apps/gateway`) recorded its non-obvious decisions in code comments
 - Every error response uses an UPPER_SNAKE_CASE code. Pool exhaustion and lost connections are 503 with `Retry-After`. Unique and missing-record violations are 409 and 404. Upstream error causes go to the log, and callers get a fixed message.
 - Audit events that must not be lost are written in the transaction of the change they record, so a committed change always has its event. A best-effort event follows a change APICenter cannot roll back and is logged whole at error level, so it can be alerted on and restored.
 - The request log stores redacted diagnostics for 30 days and logs the route template, never the URL, because paths and query strings carry emails and tokens. Keyset cursors carry the time as text, because `created_at` has microseconds and a JS Date would skip rows. Secret-looking fields are dropped from audit payloads at any depth.
-- Lists that grow without bound use keyset pages and keep `data` an array. Short lists are capped at 500 rows and log when cut.
+- Console lists use keyset pages, return `meta.nextCursor` and keep `data` an array. No list is cut off at a fixed cap.
 - The final status of a request is read from the response's `finish` event, because interceptors see a failed handler before the exception filter sets the status.
 - OpenTelemetry is initialised before anything else is imported, because it patches `http` and `express` on first require.
 

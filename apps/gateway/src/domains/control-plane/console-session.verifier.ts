@@ -1,6 +1,11 @@
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { ServiceUnavailableError, UnauthorizedError } from "@shared/errors";
-import type { VerifiedConsoleUser } from "./console-actor.guard";
+
+export interface VerifiedConsoleUser {
+  email: string;
+  subject: string;
+  name?: string;
+}
 
 const TYPE = "apicenter-console-session+jwt";
 const ISSUER = "apicenter-console";
