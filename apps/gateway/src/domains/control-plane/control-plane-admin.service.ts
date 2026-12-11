@@ -8,7 +8,7 @@ import { generateApplicationCredential, newResourceId } from "./application-cred
 import type { EnvironmentKind } from "./control-plane.types";
 import { withTenant, type TenantDb } from "./tenant-transaction";
 import { recordControlPlaneAudit, uniqueOrConflict } from "./control-plane-audit";
-import { afterCreatedAt, capList, pageFrom, UNPAGED_LIST_CAP, type PageQuery } from "./list-page";
+import { afterCreatedAt, pageFrom, type PageQuery } from "./list-page";
 import { consoleAccessCacheFor } from "./console-access-cache";
 import { assertMerchantBinding } from "./merchant-binding";
 
@@ -229,22 +229,24 @@ export class ControlPlaneAdminService {
     return toApplicationView(application);
   }
 
-  async listApplications(scope: EnvironmentScope) {
-    const { applications, credentials, grants } = await this.tenant(scope.organizationId, async (db) => {
+  async listApplications(scope: EnvironmentScope, page: PageQuery) {
+    const { applications, credentials, grants, nextCursor } = await this.tenant(scope.organizationId, async (db) => {
       const environment = await this.resolveEnvironment(db, scope);
       const where = { environmentId: environment.id, projectId: environment.projectId, organizationId: environment.organizationId };
-      const applications = capList(
-        await db.cpApplication.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: UNPAGED_LIST_CAP + 1 }),
-        `Applications of ${scope.projectId} (${scope.environmentKind})`,
-      );
+      const rows = await db.cpApplication.findMany({
+        where: { ...where, ...afterCreatedAt(page.after) },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: page.limit + 1,
+      });
+      const { items: applications, nextCursor } = pageFrom(rows, page.limit, (application) => [application.createdAt.toISOString(), application.id]);
       const listed = { ...where, applicationId: { in: applications.map((application) => application.id) }, status: "active" };
       const [credentials, grants] = await Promise.all([
         db.cpCredential.findMany({ where: listed, select: { applicationId: true, lastUsedAt: true } }),
         db.cpApplicationGrant.findMany({ where: listed, select: { applicationId: true, targetKind: true, targetId: true } }),
       ]);
-      return { applications, credentials, grants };
+      return { applications, credentials, grants, nextCursor };
     });
-    return applications.map((application) => {
+    const items = applications.map((application) => {
       const keys = credentials.filter((credential) => credential.applicationId === application.id);
       const granted = grants.filter((grant) => grant.applicationId === application.id);
       const lastUsed = keys.reduce<Date | null>((latest, key) => (key.lastUsedAt && (!latest || key.lastUsedAt > latest) ? key.lastUsedAt : latest), null);
@@ -256,6 +258,7 @@ export class ControlPlaneAdminService {
         lastUsedAt: lastUsed?.toISOString() ?? null,
       };
     });
+    return { items, nextCursor };
   }
 
   async grant(scope: EnvironmentScope, applicationId: string, input: { capability: string; action: string }, actor: string) {
@@ -292,16 +295,22 @@ export class ControlPlaneAdminService {
     return toGrantView(outcome.grant);
   }
 
-  async listGrants(scope: EnvironmentScope, applicationId: string) {
-    const grants = await this.tenant(scope.organizationId, async (db) => {
+  async listGrants(scope: EnvironmentScope, applicationId: string, page: PageQuery) {
+    const rows = await this.tenant(scope.organizationId, async (db) => {
       const application = await this.resolveApplication(db, scope, applicationId);
       return db.cpApplicationGrant.findMany({
-        where: { applicationId: application.id, environmentId: application.environmentId, organizationId: application.organizationId },
+        where: {
+          applicationId: application.id,
+          environmentId: application.environmentId,
+          organizationId: application.organizationId,
+          ...afterCreatedAt(page.after),
+        },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        take: UNPAGED_LIST_CAP + 1,
+        take: page.limit + 1,
       });
     });
-    return capList(grants, `Grants of application ${applicationId}`).map(toGrantView);
+    const { items, nextCursor } = pageFrom(rows, page.limit, (grant) => [grant.createdAt.toISOString(), grant.id]);
+    return { items: items.map(toGrantView), nextCursor };
   }
 
   async revokeGrant(scope: EnvironmentScope, applicationId: string, grantId: string, actor: string) {

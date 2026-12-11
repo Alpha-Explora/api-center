@@ -153,10 +153,12 @@ export class ConsolePeopleController {
   }
 
   @Get("organizations/:organizationId/teams")
-  async listTeams(@Param("organizationId") organizationId: string, @Req() req: ConsoleRequest) {
+  async listTeams(@Param("organizationId") organizationId: string, @Query() query: unknown, @Req() req: ConsoleRequest) {
     const org = parse(organizationIdSchema, organizationId, "organizationId");
+    const page = parsePageQuery(query, 1);
     await this.access.require(actorOf(req), org, "organization.read");
-    return { success: true, data: await this.people.listTeams(org) };
+    const { items, nextCursor } = await this.people.listTeams(org, page);
+    return { success: true, data: items, meta: { nextCursor } };
   }
 
   @Post("organizations/:organizationId/teams")
