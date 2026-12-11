@@ -4,7 +4,6 @@ import { environmentKindSchema, grantSchema, type Me } from "./control-plane";
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
-/** The gateway's limits on a published API (apps/gateway/src/domains/control-plane/console-published-apis.controller.ts, published-api.service.ts). */
 export const MAX_OPERATIONS = 200;
 export const MAX_DESCRIPTION = 300;
 export const MAX_PATH = 300;
@@ -31,7 +30,6 @@ export const publishedApiSchema = z.object({
   operations: z.array(operationSchema),
 });
 
-/** A row of the organization's API catalogue: active APIs only, without upstream URLs. */
 export const catalogApiSchema = z.object({
   id: z.string(),
   projectId: z.string(),
@@ -53,12 +51,10 @@ export const accessRequestSchema = z.object({
   decidedBy: z.string().nullable(),
   decidedAt: z.string().nullable(),
   grantId: z.string().nullable(),
-  /** Why the API's project rejected it, when they said. */
   rejectionReason: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 
-/** POST api-grants: granted at once in the API's own project, otherwise a request its admins decide. */
 export const apiGrantOutcomeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("granted"), grant: grantSchema }),
   z.object({ kind: z.literal("requested"), request: accessRequestSchema }),
@@ -69,9 +65,6 @@ export type CatalogApi = z.infer<typeof catalogApiSchema>;
 export type AccessRequest = z.infer<typeof accessRequestSchema>;
 export type ApiGrantOutcome = z.infer<typeof apiGrantOutcomeSchema>;
 
-// ── Operations editor ───────────────────────────────────────────────────
-
-/** One editable row. `key` only keeps React rows stable while editing. */
 export type OperationDraft = { key: string; method: HttpMethod; path: string; action: string; description: string };
 export type OperationBody = { method: HttpMethod; path: string; action: string; description?: string };
 export type OperationErrors = Partial<Record<"method" | "path" | "action" | "description", string>>;
@@ -79,7 +72,6 @@ export type OperationErrors = Partial<Record<"method" | "path" | "action" | "des
 const SEGMENT = /^([A-Za-z0-9._~-]+|\{[A-Za-z][A-Za-z0-9_]*\})$/;
 export const ACTION_PATTERN = /^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)+$/;
 
-/** "/" or literal segments and `{name}` placeholders; mirrors the gateway's api-operations.ts. */
 export function isValidOperationPath(path: string): boolean {
   if (path === "/") return true;
   if (!path.startsWith("/")) return false;
@@ -87,7 +79,6 @@ export function isValidOperationPath(path: string): boolean {
   return segments.length > 0 && segments.every((segment) => SEGMENT.test(segment) && !/^\.+$/.test(segment));
 }
 
-/** Why a path pattern is invalid, naming the offending part; undefined when it is valid. */
 export function operationPathError(path: string): string | undefined {
   if (isValidOperationPath(path)) return undefined;
   if (!path.startsWith("/")) return "Start the path with /.";
@@ -103,7 +94,6 @@ export function operationKey(operation: { method: string; path: string }) {
   return `${operation.method.toUpperCase()} ${operation.path.trim()}`;
 }
 
-/** Per-row errors (index → field → message) plus one form-level error; empty when the rows can be sent. */
 export function validateOperations(rows: Pick<OperationDraft, "method" | "path" | "action" | "description">[]): {
   rows: Record<number, OperationErrors>;
   form?: string;
@@ -139,7 +129,6 @@ export function hasOperationErrors(result: ReturnType<typeof validateOperations>
   return Boolean(result.form) || Object.keys(result.rows).length > 0;
 }
 
-/** The request body for the rows; the gateway rejects unknown keys, so an empty description is left out. */
 export function toOperationsBody(rows: Pick<OperationDraft, "method" | "path" | "action" | "description">[]): OperationBody[] {
   return rows.map((row) => {
     const description = row.description.trim();
@@ -164,7 +153,6 @@ export function draftsFrom(operations: PublishedApi["operations"]): OperationDra
   );
 }
 
-/** Whether saving the rows would change the API's operations (order is not significant to the gateway). */
 export function operationsChanged(current: PublishedApi["operations"], rows: Pick<OperationDraft, "method" | "path" | "action" | "description">[]) {
   const canonical = (list: { method: string; path: string; action: string; description?: string | null }[]) =>
     list
@@ -174,12 +162,9 @@ export function operationsChanged(current: PublishedApi["operations"], rows: Pic
   return canonical(current) !== canonical(rows);
 }
 
-/** Distinct actions an API declares, in first-seen order. */
 export function apiActions(api: { operations: { action: string }[] }): string[] {
   return [...new Set(api.operations.map((operation) => operation.action))];
 }
-
-// ── Upstream URL ────────────────────────────────────────────────────────
 
 const BLOCKED_HOSTNAMES = new Set(["localhost", "metadata.google.internal", "metadata", "instance-data"]);
 
@@ -206,7 +191,6 @@ function isPrivateIpv6(host: string) {
   if (host === "::" || host === "::1") return true;
   if (host.startsWith("::ffff:")) {
     const mapped = host.slice(7);
-    // URL() normalizes ::ffff:10.0.0.1 to ::ffff:a00:1; read the hex form back as IPv4.
     const hex = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
     if (hex) {
       const [high, low] = [parseInt(hex[1], 16), parseInt(hex[2], 16)];
@@ -217,10 +201,6 @@ function isPrivateIpv6(host: string) {
   return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(host) || host.startsWith("64:ff9b:") || host.startsWith("2001:db8:");
 }
 
-/**
- * The upstream URL's shape, mirroring the gateway's upstream guard. The gateway also resolves the host and
- * rejects private addresses (400 UPSTREAM_NOT_ALLOWED), which the console cannot check.
- */
 export function upstreamUrlError(raw: string): string | undefined {
   const value = raw.trim();
   if (!value) return "Enter the upstream URL.";
@@ -239,7 +219,6 @@ export function upstreamUrlError(raw: string): string | undefined {
   return undefined;
 }
 
-/** The host shown for an upstream in lists; the raw value when it is not a URL. */
 export function upstreamHost(url: string) {
   try {
     return new URL(url).host;
@@ -248,16 +227,12 @@ export function upstreamHost(url: string) {
   }
 }
 
-// ── Access requests ─────────────────────────────────────────────────────
-
-/** The label the gateway records as `requestedBy`/`decidedBy` for this person (console-actor.guard.ts actorLabel). */
 export function actorLabelOf(me: Me | undefined): string | undefined {
   if (!me) return undefined;
   if (me.actor.kind === "member") return me.actor.email;
   return "platform";
 }
 
-/** Pending first (oldest first, so the longest-waiting is on top), then decided ones, newest decision first. */
 export function sortAccessRequests(requests: AccessRequest[]) {
   const pending = requests.filter((request) => request.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const decided = requests
@@ -266,9 +241,6 @@ export function sortAccessRequests(requests: AccessRequest[]) {
   return { pending, decided };
 }
 
-// ── Catalogue ───────────────────────────────────────────────────────────
-
-/** Case-insensitive match on the API's name, slug, project name, or any operation's method, path or action. */
 export function catalogMatches(api: CatalogApi, query: string, projectName?: string) {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;

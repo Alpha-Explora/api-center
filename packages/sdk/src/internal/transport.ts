@@ -1,6 +1,3 @@
-// One HTTPS call to APICenter: the application key, a per-attempt timeout, retries for failures
-// that are safe to repeat, an idempotency key on every write (reused across those retries), and
-// typed errors. Uses only fetch and Web APIs, so it runs on Node, Deno, Bun and edge runtimes.
 import { ApiCenterError, ConnectionError, IdempotencyError, errorFor } from './errors.js';
 import type { RequestHooks, RequestOptions } from '../types.js';
 
@@ -178,8 +175,6 @@ export class ApiCenterTransport {
         error = caught;
         this.hooks.onResponse?.({ method: request.method, url, attempt, status: error.status, durationMs: Date.now() - started, requestId: error.requestId, error });
       }
-      // A retried write answered with an idempotency conflict (outcome unknown, or still in progress) only
-      // says the first attempt's fate is unsettled; the first attempt's error is the one that explains it.
       if (firstError && request.write && error instanceof IdempotencyError) throw firstError;
       firstError ??= error;
       if (request.retry === false) throw error;

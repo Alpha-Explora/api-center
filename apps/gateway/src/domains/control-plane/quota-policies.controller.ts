@@ -1,6 +1,3 @@
-// Editing and deleting quota policies. A project policy needs project.manage on its project; a shared
-// ceiling needs organization.quotas.manage, as for changing a policy's status.
-
 import { Body, Controller, Delete, Param, Put, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ValidationError } from "@shared/errors";
@@ -49,7 +46,6 @@ export class QuotaPoliciesController {
     private readonly access: ConsoleAccessService,
   ) {}
 
-  /** Changes a policy's window, limit, mode or capability (null: every capability). */
   @Put(POLICY)
   async update(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const { organizationId, policyId, actor } = await this.authorize(params, req);
@@ -57,7 +53,6 @@ export class QuotaPoliciesController {
     return { success: true, data: await this.quotas.updatePolicy(organizationId, policyId, change, actorLabel(actor, onBehalfOf)) };
   }
 
-  /** Soft-deletes a policy: it stops applying immediately and is kept only for the audit trail. */
   @Delete(POLICY)
   async remove(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
     const { organizationId, policyId, actor } = await this.authorize(params, req);
@@ -68,7 +63,6 @@ export class QuotaPoliciesController {
     const organizationId = parse(schemas.organizationId, params.organizationId, "organizationId");
     const policyId = parse(schemas.policyId, params.policyId, "policyId");
     const actor = actorOf(req);
-    // Membership first, so a stranger cannot learn which policy IDs exist.
     await this.access.require(actor, organizationId, "organization.read");
     const policy = await this.quotas.policyProject(organizationId, policyId);
     if (policy.scope === "project" && policy.projectId && policy.createdLevel !== "organization") {

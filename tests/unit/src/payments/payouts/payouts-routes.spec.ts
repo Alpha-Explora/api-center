@@ -1,7 +1,6 @@
 import { DEFAULT_PAYOUT_POLICY } from '../../../../../apps/payments/src/features/payouts/payout-policy';
 import type { Server } from 'node:http';
 
-// Only Date is faked, so the HTTP server and fetch keep their real timers.
 const REAL_TIMERS = ['hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
   'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
   'setTimeout', 'clearTimeout'] as const;
@@ -69,7 +68,6 @@ describe('runtime payout routes', () => {
       amount, currency: 'PHP', referenceId: `order-${projectId}`, allocations: [{ payeeId: payee.id, amount }] });
     expect(intent.status).toBe(201);
     const allocationId = intent.body.data.allocations[0].id as string;
-    // Confirm the payment the way its webhook would.
     const { PaymentOwnerStore } = require('../../../../../apps/payments/src/shared/payment-owner-store');
     await PaymentOwnerStore.getInstance().applyVerifiedWebhook({ providerEventId: `evt_${projectId}`, environment: 'test',
       eventType: 'payment.paid', payloadHash: projectId, receiptStatus: 'processed', updates: [],

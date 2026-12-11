@@ -19,13 +19,11 @@ import { createOAuthAppAdminHandler } from './shared/oauth-app-admin';
 import { gauthErrorResponse } from './shared/google-provider';
 import { readRequestProject } from './shared/request-project';
 
-// Throws at startup in production when GOOGLE_OAUTH_STATE_SECRET is missing, so the service never runs unsigned.
 getStateSecret(process.env);
 
 const port = Number(process.env.PORT || 4013);
 const authorizeLimit = Number(process.env.GAUTH_AUTHORIZE_LIMIT_PER_SUBJECT || 20);
 const authorizeWindowMs = Number(process.env.GAUTH_AUTHORIZE_LIMIT_WINDOW_MS || 60_000);
-// In memory per instance, capped so caller-chosen subjects (login hints) cannot grow it without bound.
 const rateLimitStore = createMemoryRateLimitStore({ maxKeys: Number(process.env.GAUTH_RATE_LIMIT_MAX_KEYS || 10_000) });
 const credentialDependencies = {
   store: createOAuthAppStore(process.env),
@@ -58,10 +56,6 @@ const verifyTokenService = new VerifyTokenService({
 
 app.all('/admin/oauth-apps/:projectId/:environment', oauthAppAdminHandler);
 
-/**
- * The project and environment come from the verified control-plane context (see readRequestProject).
- * Production requires it; outside production the headers stand in for local development.
- */
 async function resolveCredentialForRequest(req: Request, res: Response): Promise<GoogleOAuthCredential | null> {
   const redirectUri = typeof req.body?.redirectUri === 'string' ? req.body.redirectUri : null;
   const project = readRequestProject(req);

@@ -29,7 +29,6 @@ import { OperationsEditor } from "./operations-editor";
 
 type FieldErrors = { slug?: string; upstream?: string };
 
-/** Gateway refusals that belong to one field; anything else is a toast. */
 function fieldErrorFrom(error: Error): FieldErrors | undefined {
   if (!(error instanceof ApiError)) return undefined;
   if (error.code === "UPSTREAM_NOT_ALLOWED") return { upstream: `${error.message}. The gateway resolves the host and refuses private addresses.` };
@@ -37,7 +36,6 @@ function fieldErrorFrom(error: Error): FieldErrors | undefined {
   return undefined;
 }
 
-/** Publish a new API in this environment. */
 export function PublishApiSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -46,7 +44,6 @@ export function PublishApiSheet({ open, onOpenChange }: { open: boolean; onOpenC
   );
 }
 
-/** Change an API's upstream and operations. Saving operations replaces all of them. */
 export function EditApiSheet({ api, open, onOpenChange }: { api: PublishedApi; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -192,7 +189,6 @@ function EditForm({ api, onDone }: { api: PublishedApi; onDone: () => void }) {
           event.preventDefault();
           setAttempted(true);
           if (invalid) return;
-          // Live consumers are affected from the next request, so live edits ask first.
           if (kind === "live") setConfirming(true);
           else update.mutate(change);
         }}

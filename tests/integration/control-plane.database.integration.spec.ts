@@ -1,9 +1,3 @@
-// Runs the control plane against a real, migrated PostgreSQL database.
-// Opt-in: APICENTER_CONTROL_PLANE_TEST_URL must name a disposable local database that already
-// has every supabase/migrations file applied (scripts/replay-supabase-migrations.cjs).
-//   APICENTER_CONTROL_PLANE_TEST_URL=postgres://postgres:postgres@localhost:55439/replay \
-//     npx jest --config tests/integration/jest-integration.json control-plane.database
-
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { loadRuntimeContextKeys, reserveDailySmsSend, verifyRuntimeContext } from "@apicenter/runtime";
@@ -48,8 +42,6 @@ databaseSuite("control plane on PostgreSQL", () => {
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: url, max: 2 });
-    // The gateway connects as a login role inside api_center_app without BYPASSRLS, as in
-    // production, so row-level security applies to everything the services below do.
     await pool.query(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'apic_gateway_test') THEN
         CREATE ROLE apic_gateway_test LOGIN PASSWORD 'gateway-test' NOSUPERUSER NOBYPASSRLS IN ROLE api_center_app;

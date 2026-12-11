@@ -1,7 +1,3 @@
-// Delivery history: one record per attempt this service makes for a destination, so the console can
-// show what the consumer's endpoint answered. Kept in this runtime's own schema (shared_webhooks),
-// append-only, never the event body. Recording is best effort: a failed write is logged and never
-// changes whether Pub/Sub retries the event.
 import type { Pool } from "pg";
 import { createPostgresPool } from "@apicenter/runtime";
 import type { DeliveryOutcome } from "./delivery";
@@ -22,7 +18,6 @@ export interface DeliveryAttempt {
 
 export interface DeliveryLog {
   record(attempt: DeliveryAttempt): Promise<void>;
-  /** Newest first. */
   list(destinationId: string, limit: number): Promise<DeliveryAttempt[]>;
 }
 
@@ -30,10 +25,6 @@ export const MAX_LISTED_ATTEMPTS = 100;
 
 const RECORDED = new Set<string>(["delivered", "rejected", "unreachable", "no_active_secret", "disabled"]);
 
-/**
- * The attempt to record for an outcome, or null when nothing reached a known destination
- * (an unknown destination or an event without an ID has no history to attach to).
- */
 export function attemptFor(
   destinationId: string,
   outcome: DeliveryOutcome,
@@ -81,10 +72,6 @@ type Row = {
   attempted_at: Date;
 };
 
-/**
- * The delivery-history pool. Bounded, so a hung database fails history writes and reads quickly instead of
- * piling them up. TLS and idle-client error logging come from the shared runtime pool.
- */
 export function createDeliveryLogPool(connectionString: string): Pool {
   return createPostgresPool({
     connectionString,
@@ -142,11 +129,9 @@ export function createPostgresDeliveryLog(connectionString: string): DeliveryLog
   };
 }
 
-/** No history: records nothing, and listing fails so the admin route answers 503. */
 export function createUnavailableDeliveryLog(): DeliveryLog {
   return {
     async record() {
-      // Delivery never depends on history.
     },
     async list() {
       throw new Error("Delivery history is not configured (DATABASE_URL is not set)");
@@ -154,10 +139,6 @@ export function createUnavailableDeliveryLog(): DeliveryLog {
   };
 }
 
-/**
- * Postgres when DATABASE_URL is set. Without it, production still delivers but keeps no history
- * (listing answers 503) and says so at startup; elsewhere history is kept in memory.
- */
 export function createDeliveryLog(env: NodeJS.ProcessEnv = process.env, warn: (message: string) => void = console.warn): DeliveryLog {
   if (env.DATABASE_URL) return createPostgresDeliveryLog(env.DATABASE_URL);
   if (env.NODE_ENV === "production") {

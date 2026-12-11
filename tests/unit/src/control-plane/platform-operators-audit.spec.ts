@@ -1,7 +1,5 @@
 import { PlatformOperatorsService } from "../../../../apps/gateway/src/domains/control-plane/platform-operators.service";
 
-// Adding or removing a platform operator and its audit event commit together: if the event cannot be
-// written, the transaction (and so the change) fails.
 describe("platform operator changes and their audit events", () => {
   const config = { platformAdminEmails: ["root@example.test"] };
 

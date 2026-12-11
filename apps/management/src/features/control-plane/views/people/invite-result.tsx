@@ -4,7 +4,6 @@ import { CopyButton } from "@/components/patterns/copy-button";
 import { Notice } from "@/components/patterns/notices";
 import { inviteFailureText, type Invite } from "../../model/organizations";
 
-/** Whether a new member's invite email went out; when it did not, the same invite to copy and send yourself. */
 export function InviteResult({ email, invite }: { email: string; invite: Invite }) {
   if (invite.status === "sent") {
     return (

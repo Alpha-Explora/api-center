@@ -1,5 +1,3 @@
-// Quota policy edit and soft delete, outgoing API access requests with rejection reasons, and the
-// workload audiences route.
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { PrismaService } from "../../../../apps/gateway/src/database/prisma.service";
 import type { AuditEventsService } from "../../../../apps/gateway/src/domains/compliance/audit/audit-events.service";
@@ -103,7 +101,6 @@ describe("quota policy edit and delete", () => {
       applicationId: "app_x",
       credentialId: "cred_x",
     };
-    // 10:00:30 is inside both the 10:00 hour and the 10:00 minute.
     const now = new Date("2026-11-20T10:00:30Z");
     await quotas.reserve(identity, "email", "send", "r1", now);
     await quotas.reserve(identity, "email", "send", "r2", now);
@@ -129,14 +126,12 @@ describe("quota policy edit and delete", () => {
     const { project, policy } = await projectPolicy();
     await expect(controller().update(params(policy.id), { maxRequests: 1 }, req(member("dev@example.test")))).rejects.toMatchObject({ status: 403 });
     await expect(controller().remove(params(policy.id), req(member("dev@example.test")))).rejects.toMatchObject({ status: 403 });
-    // A viewer without a project role cannot even see the project.
     await expect(controller().remove(params(policy.id), req(member("viewer@example.test")))).rejects.toMatchObject({ status: 404 });
 
     const shared = await quotas.createSharedPolicy(ORG, [project.id], { environmentKind: "test", windowSeconds: 60, maxRequests: 10, mode: "enforce" }, actor);
     await prisma.cpProjectRoleAssignment.create({
       data: { id: "pra_dev_admin", organizationId: ORG, projectId: project.id, memberEmail: "dev@example.test", teamId: null, role: "admin" },
     });
-    // Written straight to the database, as another gateway instance would: it applies once cached access expires.
     consoleAccessCacheFor(prisma).invalidateOrganization(ORG);
     await expect(controller().update(params(policy.id), { maxRequests: 1 }, req(member("dev@example.test")))).resolves.toBeDefined();
     await expect(controller().update(params(shared.id), { maxRequests: 1 }, req(member("dev@example.test")))).rejects.toMatchObject({ status: 403 });

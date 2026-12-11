@@ -1,7 +1,3 @@
-// Verifies APICenter webhook deliveries. Deliveries follow the Standard Webhooks scheme
-// (https://www.standardwebhooks.com/): the signed content is `${webhook-id}.${webhook-timestamp}.${body}`,
-// signed with HMAC-SHA256 under the endpoint's `whsec_` secret, and sent as `v1,<base64>` in the
-// space-separated `webhook-signature` header (several during a secret rotation). WebCrypto only.
 import { base64ToBytes, equalBytes, fromUtf8, utf8 } from '../internal/encoding.js';
 import { parsePaymentEvent, type PaymentEvent } from '../payment/events.js';
 

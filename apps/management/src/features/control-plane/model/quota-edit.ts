@@ -1,6 +1,5 @@
 import { formatQuotaLimit, quotaFormToBody, WINDOW_PRESETS, type QuotaForm, type QuotaFormErrors, type QuotaPolicy } from "./quotas";
 
-/** What PUT quota-policies/:id accepts. `capability: null` widens a policy to every request. */
 export type QuotaPolicyChange = {
   capability?: string | null;
   windowSeconds?: number;
@@ -8,7 +7,6 @@ export type QuotaPolicyChange = {
   mode?: "enforce" | "observe";
 };
 
-/** The edit form, prefilled with the policy's current values. */
 export function policyToForm(policy: QuotaPolicy): QuotaForm {
   const preset = WINDOW_PRESETS.some((entry) => entry.seconds === policy.windowSeconds);
   return {
@@ -22,7 +20,6 @@ export function policyToForm(policy: QuotaPolicy): QuotaForm {
 
 export type QuotaChangeResult = { kind: "invalid"; errors: QuotaFormErrors } | { kind: "unchanged" } | { kind: "change"; change: QuotaPolicyChange };
 
-/** Only the fields that differ from the policy, so the audit trail records exactly what changed. */
 export function quotaPolicyChange(policy: QuotaPolicy, form: QuotaForm): QuotaChangeResult {
   const parsed = quotaFormToBody(form, policy.environmentKind);
   if (!parsed.ok) return { kind: "invalid", errors: parsed.errors };
@@ -36,10 +33,6 @@ export function quotaPolicyChange(policy: QuotaPolicy, form: QuotaForm): QuotaCh
   return Object.keys(change).length === 0 ? { kind: "unchanged" } : { kind: "change", change };
 }
 
-/**
- * Whether saving should ask first: the change makes an active live policy refuse more requests than
- * before (it starts enforcing, gets a lower limit, a longer window, or a wider capability).
- */
 export function tightensLivePolicy(policy: QuotaPolicy, change: QuotaPolicyChange): boolean {
   if (policy.environmentKind !== "live" || policy.status !== "active") return false;
   const mode = change.mode ?? policy.mode;
@@ -53,7 +46,6 @@ export function tightensLivePolicy(policy: QuotaPolicy, change: QuotaPolicyChang
   );
 }
 
-/** The policy's name in titles and confirmations: its limit, plus the capability it is limited to. */
 export function quotaPolicyName(policy: Pick<QuotaPolicy, "maxRequests" | "windowSeconds" | "capability">): string {
   const limit = formatQuotaLimit(policy.maxRequests, policy.windowSeconds);
   return policy.capability ? `${limit} (${policy.capability})` : limit;

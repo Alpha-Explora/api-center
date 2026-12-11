@@ -63,9 +63,6 @@ export function ProjectSettingsPage() {
   );
 }
 
-// ── General ─────────────────────────────────────────────────────────────────
-
-/** The project's name, slug and ID. Admins rename it; the slug stays, as it appears in copied identifiers. */
 function GeneralPanel() {
   const { organizationId, project, canManage } = useProject();
   const [editing, setEditing] = useState(false);
@@ -130,14 +127,8 @@ function GeneralPanel() {
   );
 }
 
-// ── Test recipients ─────────────────────────────────────────────────────────
-
 const TEST_DEVELOPER_REASON = "You need the developer role on this project to change test recipients.";
 
-/**
- * Test keys deliver only to these recipients. A test send to anyone else succeeds and is recorded,
- * but nothing leaves APICenter; the response carries X-APICenter-Test-Delivery: suppressed.
- */
 function TestRecipientsPanel() {
   const { organizationId, project, access } = useProject();
   const canWrite = access.canWriteEnvironment(project.id, "test");
@@ -211,9 +202,6 @@ function TestRecipientsPanel() {
   );
 }
 
-// ── Archive ─────────────────────────────────────────────────────────────────
-
-/** Archiving stops every request in test and live but deletes nothing, so it can be undone. */
 function ArchivePanel() {
   const { organizationId, project, canManage } = useProject();
   const [confirming, setConfirming] = useState(false);
@@ -264,8 +252,6 @@ function ArchivePanel() {
   );
 }
 
-// ── Project roles ───────────────────────────────────────────────────────────
-
 function RolesPanel() {
   const { organizationId, project, canManage } = useProject();
   const scope = { organizationId, projectId: project.id };
@@ -284,7 +270,6 @@ function RolesPanel() {
       toast.success(`${nameOf(input.assignment)} is now ${input.role} on ${project.name}`);
       setDemoting(null);
     },
-    // A refusal for the last admin is shown in the open dialog instead; it explains what to do.
     onError: (error) => {
       if (!(demoting && isLastAdminRefusal(error))) toast.error(error.message);
     },
@@ -376,7 +361,6 @@ function RolesPanel() {
                         {assignment.teamId ? <StatusBadge tone="info">Team</StatusBadge> : null}
                       </div>
                       {team ? <p className="truncate text-xs text-muted-foreground">{team.members.length ? team.members.join(", ") : "No members yet"}</p> : null}
-                      {/* Phones have no room for a role column, so the role sits under the name. */}
                       <div className="mt-1.5 w-36 sm:hidden">{role}</div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">{role}</TableCell>
@@ -452,7 +436,6 @@ function LastAdminWarning() {
   );
 }
 
-/** The gateway keeps someone able to administer every project (409 LAST_PROJECT_ADMIN). */
 function isLastAdminRefusal(error: unknown): error is ApiError {
   return error instanceof ApiError && error.code === "LAST_PROJECT_ADMIN";
 }
@@ -632,8 +615,6 @@ function AddRoleSheet({
     </Sheet>
   );
 }
-
-// ── Environment status ──────────────────────────────────────────────────────
 
 const STATUS_COPY: Record<string, string> = {
   active: "Accepts requests from its applications.",

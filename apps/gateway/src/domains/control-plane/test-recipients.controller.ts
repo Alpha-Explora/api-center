@@ -1,6 +1,3 @@
-// A project's test recipients. Reading needs read access to the test environment; adding and
-// removing needs write access to it, as for any other test-environment change.
-
 import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ValidationError } from "@shared/errors";

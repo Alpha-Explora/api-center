@@ -24,7 +24,6 @@ import { useProjectsQuery } from "../../view-models/projects";
 import { OutgoingRequestsPanel } from "./outgoing-requests-panel";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
-/** API actions this application holds, and requests for more from the organization's API catalog. */
 export function ApiAccessPanel({ application }: { application: Application }) {
   const { organizationId, project, kind, canWrite } = useProjectEnvironment();
   const grants = useApplicationGrants(application.id);

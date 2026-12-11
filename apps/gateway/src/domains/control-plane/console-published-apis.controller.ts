@@ -1,7 +1,3 @@
-// Console routes for published APIs: publishing and updating them, the organization's catalogue, and
-// the access requests between applications and APIs. Every route resolves a ConsoleActor
-// (ConsoleActorGuard) and checks console-access.policy before running a use case.
-
 import { Body, Controller, Get, Param, Post, Put, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ConsoleAccessService } from "./console-access.service";

@@ -4,12 +4,6 @@ import type { SharedServiceCaller } from '@apicenter/runtime';
 import type { EmailSendRequest } from '@alpha-explora/apicenter-contracts';
 import { DailyLimitReachedError } from './email-policy-errors';
 
-/**
- * The owner platform messages (console invites) are recorded under. It is not a control-plane
- * application: no gateway-signed context exists for it, and its daily limit and sender come from
- * this runtime's defaults (EMAIL_FROM_ADDRESS, EMAIL_DAILY_LIMIT_DEFAULT) unless a sender for project
- * 'apicenter-platform' is configured.
- */
 export const PLATFORM_EMAIL_OWNER: SharedServiceCaller = Object.freeze({
   tribeId: 'apicenter-platform',
   projectId: 'apicenter-platform',
@@ -20,7 +14,6 @@ export const PLATFORM_EMAIL_OWNER: SharedServiceCaller = Object.freeze({
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** How a platform message is presented: the sender's name, and where replies go. */
 export type PlatformMessageOptions = { fromName?: string; replyTo?: string };
 
 type SendEmail = (
@@ -29,15 +22,8 @@ type SendEmail = (
   options?: PlatformMessageOptions,
 ) => Promise<{ messageId: string; status: string; provider: string }>;
 
-/** Counts one send to a recipient against the same per-recipient window `/send` uses. */
 export type ConsumeRecipientLimit = (recipient: string) => Promise<{ allowed: boolean; resetAt: number }>;
 
-/**
- * POST /admin/platform-messages: one message to one recipient, from the gateway, guarded by
- * EMAIL_ADMIN_TOKEN. The gateway uses it to send organization invites. `fromName` is shown in front
- * of the platform address and `replyTo` takes replies (the person who invited). The per-recipient
- * rate limit applies here too, so no caller can flood one inbox through the platform sender.
- */
 export function createPlatformMessageAdminHandler(deps: {
   sendEmail: SendEmail;
   consumeRecipientLimit: ConsumeRecipientLimit;

@@ -26,7 +26,6 @@ const volumeBands = [
   [300_000_001, 'between_1M_and_3M'],
 ] as const;
 
-/** The Accounts sandbox returns a shared static reference and does not create a wallet. */
 export class PayMongoLinkedAccountsSandbox implements LinkedAccountsProvider<MerchantDetails | ConsumerDetails> {
   constructor(private readonly request = paymongoRequest, private readonly kind: 'merchant' | 'consumer' = 'merchant') {}
 
@@ -47,7 +46,6 @@ export class PayMongoLinkedAccountsSandbox implements LinkedAccountsProvider<Mer
   }
 
   async findByReference(reference: string) {
-    // The sandbox returns a static fixture, so repeating the test create cannot create another merchant.
     return this.create(reference);
   }
 

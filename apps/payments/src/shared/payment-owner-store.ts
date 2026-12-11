@@ -5,7 +5,6 @@ import { PayMongoError } from './payment-errors';
 import { mintPublicId, PAYMENT_PROVIDER, type PaymentResourceType } from './payment-id-map';
 import type { Unchecked } from './unchecked';
 
-/** Trusted tenant identity used to scope payment resources. */
 export type PaymentContext = {
   tribeId: string;
   projectId: string;
@@ -18,23 +17,18 @@ export type OwnerRecord = PaymentContext & {
   resourceId: string;
   merchantAccountId?: string;
   referenceId?: string;
-  /** Reference number the payment provider assigned to the resource. Paid payment-link events are matched only on it. */
   providerReference?: string | null;
-  /** The payment provider's ID for this resource. Set once, on insert; never returned to callers. */
   providerResourceId?: string | null;
   snapshot: Record<string, unknown>;
   amountMinor?: string | null;
   currency?: string | null;
   status?: string | null;
   createdAt?: string;
-  /** Counts state changes of this resource. Set by the store; callers never write it. */
   aggregateVersion?: number;
 };
 
-/** An event queued for the dispatcher in the same transaction as the state change it describes. */
 export type WebhookOutboxEvent = {
   eventType: string;
-  /** Type and ID of the owner record whose version is stamped on the event. */
   aggregateType: string;
   aggregateId: string;
   ownerTribeId: string;
@@ -48,40 +42,22 @@ export type VerifiedWebhook = {
   providerEventId: string;
   environment: PaymentContext['environment'];
   eventType: string;
-  /** Hash of the raw body, used to catch a provider event ID that is reused with different content. */
   payloadHash: string;
-  /** Owner records to update. */
   updates: OwnerRecord[];
   outbox?: WebhookOutboxEvent;
   receiptStatus: 'processed' | 'needs_reconciliation';
   receiptNote?: string;
-  /**
-   * Applies nothing (only the receipt is kept, as 'superseded') when the named resource already has one
-   * of these statuses. It is checked under a row lock inside the webhook's transaction, so a concurrent
-   * webhook cannot change the status between the check and the write.
-   */
   unlessCurrentStatus?: { resourceType: string; resourceId: string; statuses: string[]; note: string };
-  /** The resource this webhook confirmed as paid, so payee shares attached to it can be held. */
   paidResource?: { resourceType: 'intent' | 'checkout' | 'payment_link'; resourceId: string; paymentId: string };
-  /** Refunds this webhook confirmed as succeeded, so payee shares of the payment can be cancelled or clawed back. */
   refunds?: Array<{ paymentId: string; refundId: string; refunded: number }>;
 };
 
-/**
- * Work another feature does when a webhook is first applied, inside the same transaction (or, without a
- * database, in the same call), so a replayed webhook never repeats it. Payouts use it to hold shares.
- */
 export interface WebhookEffects {
   apply(webhook: VerifiedWebhook, client?: PoolClient): Promise<void>;
 }
 
-/** `superseded`: the resource already had a status named in `unlessCurrentStatus`; nothing was applied. */
 export type AppliedWebhook = { duplicate: boolean; queued: boolean; superseded?: boolean };
 
-/**
- * Statuses an owner record never leaves once reached: money moved. A write that would replace them
- * (a stale provider read, a late failure, a cancel racing a payment) is skipped.
- */
 export const FINAL_OWNER_STATUSES: Readonly<Record<string, string>> = { intent: 'succeeded', checkout: 'paid' };
 
 function isFinalOwnerStatus(resourceType: string, status: unknown): boolean {
@@ -89,7 +65,6 @@ function isFinalOwnerStatus(resourceType: string, status: unknown): boolean {
   return Boolean(final) && typeof status === 'string' && status.toLowerCase() === final;
 }
 
-/** The pool settings for the payment database. Every query and every wait for a connection is bounded. */
 export function paymentPoolConfig(connectionString: string) {
   const bounded = (name: string, fallback: number) => {
     const value = Number(process.env[name]);
@@ -229,7 +204,6 @@ function decodeCursor(cursor?: string): { createdAt: string; type: string; id: s
   }
 }
 
-/** Persists payment resource ownership and rejects cross-tenant lookups. */
 export class PaymentOwnerStore {
   private static instance: PaymentOwnerStore;
   private readonly memory = new Map<string, OwnerRecord>();
@@ -243,7 +217,6 @@ export class PaymentOwnerStore {
     else if (process.env.NODE_ENV === 'production') throw new Error('Payment database URL is required in production');
   }
 
-  /** The connection pool, shared by features that keep their own tables in the payment database. */
   get databasePool(): Pool | undefined {
     return this.pool;
   }
@@ -269,7 +242,6 @@ export class PaymentOwnerStore {
     this.saveInMemory(record);
   }
 
-  /** Refresh a refund without allowing a stale read to replace a webhook-confirmed terminal status. */
   async reconcileRefund(id: string, context: PaymentContext, fresh: Record<string, unknown> & { status: string }): Promise<OwnerRecord> {
     const merged = { ...((await this.assertOwned('refund', id, context)).snapshot), ...fresh };
     const record = { ...context, resourceType: 'refund', resourceId: id, snapshot: merged };
@@ -305,7 +277,6 @@ export class PaymentOwnerStore {
     return this.memory.get(this.key(context.environment, 'refund', id))!;
   }
 
-  /** Finds refund owners only for a provider payment referenced by a verified webhook. */
   async findWebhookRefundsByPaymentId(paymentId: string, environment: 'test' | 'live'): Promise<OwnerRecord[]> {
     if (this.pool) {
       const result = await this.pool.query(
@@ -321,7 +292,6 @@ export class PaymentOwnerStore {
       && record.resourceType === 'refund' && record.snapshot.paymentId === paymentId);
   }
 
-  /** Refresh checkout facts atomically without regressing a payment confirmed by a concurrent webhook. */
   async reconcileCheckout(id: string, context: PaymentContext, fresh: Record<string, unknown> & { status: string }): Promise<OwnerRecord> {
     if (this.pool) {
       const result = await this.pool.query(
@@ -355,7 +325,6 @@ export class PaymentOwnerStore {
     return this.memory.get(this.key(context.environment, 'checkout', id))!;
   }
 
-  /** Applies PayMongo payment-link fields to the current owner without replacing a confirmed paid state. */
   async reconcilePaymentLink(id: string, context: PaymentContext, fresh: Record<string, unknown>): Promise<OwnerRecord> {
     const freshStatus = typeof fresh.status === 'string' ? fresh.status : null;
     if (this.pool) {
@@ -386,7 +355,6 @@ export class PaymentOwnerStore {
     return this.memory.get(key)!;
   }
 
-  /** Persists a provider read while retaining owner metadata and any already-confirmed terminal status. */
   async reconcileFreshRead(type: 'intent' | 'subscription' | 'invoice', id: string, context: PaymentContext,
     fresh: Record<string, unknown>, providerResourceId?: string): Promise<OwnerRecord> {
     const snapshot = Object.fromEntries(Object.entries(fresh).filter(([, value]) => value !== undefined));
@@ -437,7 +405,6 @@ export class PaymentOwnerStore {
     return updated;
   }
 
-  /** Stores a paid payment discovered inside an owned provider checkout read; this does not create an event. */
   async registerCheckoutPayment(checkout: OwnerRecord, payment: {
     paymentId: string; status: 'paid'; amount: number; currency: string; paymentIntentId?: string;
   }, publicPaymentId?: string): Promise<string> {
@@ -448,7 +415,6 @@ export class PaymentOwnerStore {
       || (payment.paymentIntentId !== undefined && !payment.paymentIntentId.startsWith('pi_'))) {
       throw new PayMongoError('The payment provider did not return valid paid payment facts for the checkout', 502, 'INVALID_PROVIDER_RESPONSE');
     }
-    // `payment` carries the provider's IDs; the stored record and its snapshot carry APICenter's.
     const paymentId = publicPaymentId ?? await this.publicIdFor('payment', payment.paymentId, checkout.environment);
     const intent = payment.paymentIntentId
       ? await this.findByProviderId('intent', payment.paymentIntentId, checkout.environment) : undefined;
@@ -460,11 +426,6 @@ export class PaymentOwnerStore {
     return paymentId;
   }
 
-  /**
-   * Commits a signature-verified webhook as one unit: the receipt, the owner state changes and the outbox
-   * event. A provider event ID that was already received changes nothing, so a redelivery cannot update
-   * state twice or queue a second event.
-   */
   async applyVerifiedWebhook(webhook: VerifiedWebhook): Promise<AppliedWebhook> {
     if (!this.pool) {
       const applied = this.applyWebhookInMemory(webhook);
@@ -474,7 +435,6 @@ export class PaymentOwnerStore {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      // provider_mode holds the environment, so the unique index scopes deduplication by environment.
       const receipt = await client.query(
         `INSERT INTO shared_payment.payment_webhook_events
            (provider, provider_mode, provider_event_id, event_type, status, payload_hash, error_message, processed_at)
@@ -545,7 +505,6 @@ export class PaymentOwnerStore {
             aggregateVersion, JSON.stringify(outbox.payload), outbox.ownerTribeId, outbox.ownerProjectId,
             outbox.consumerServiceId, outbox.referenceId],
         );
-        // An outbox row without a receipt means the receipt was purged. The event was already queued.
         if (!queued.rowCount) {
           await client.query('ROLLBACK');
           return { duplicate: true, queued: false };
@@ -562,7 +521,6 @@ export class PaymentOwnerStore {
     }
   }
 
-  /** Events queued by webhooks when no database is configured. For tests and local development. */
   queuedEvents(): ReadonlyArray<WebhookOutboxEvent & { providerEventId: string; aggregateVersion: number }> {
     return [...this.memoryOutbox];
   }
@@ -652,10 +610,6 @@ export class PaymentOwnerStore {
     return record;
   }
 
-  /**
-   * Finds a resource by the payment provider's ID. Only the signature-verified webhook path and the runtime's
-   * own provider reads may call this: it resolves without a caller context.
-   */
   async findByProviderId(type: string, providerId: string, environment: 'test' | 'live'): Promise<OwnerRecord | undefined> {
     if (this.pool) {
       const result = await this.pool.query(
@@ -671,15 +625,10 @@ export class PaymentOwnerStore {
       && record.resourceType === type && record.providerResourceId === providerId);
   }
 
-  /** The public ID already assigned to a provider resource, or a newly minted one if it has none yet. */
   async publicIdFor(type: PaymentResourceType, providerId: string, environment: 'test' | 'live'): Promise<string> {
     return (await this.findByProviderId(type, providerId, environment))?.resourceId ?? mintPublicId(type);
   }
 
-  /**
-   * Resolves a webhook source by the reference number PayMongo assigned to it. Callers choose reference_id,
-   * so it is never used here. Only the signature-verified webhook path may call this.
-   */
   async findWebhookSourceByProviderReference(type: string, providerReference: string, environment: 'test' | 'live', merchantAccountId = 'parent'):
     Promise<OwnerRecord | undefined> {
     if (this.pool) {
@@ -776,10 +725,6 @@ export class PaymentOwnerStore {
       : {}) };
   }
 
-  /**
-   * One page of the snapshots of one resource type a project owns, newest first. Used for provider
-   * resources created outside APICenter. A page holds at most 200; `nextCursor` continues it.
-   */
   async listOwned(context: PaymentContext, resourceType: string, page: { limit?: number; cursor?: string } = {}):
     Promise<{ records: Array<Record<string, unknown>>; nextCursor?: string }> {
     const limit = Math.min(Math.max(Math.trunc(page.limit ?? 100), 1), 200);

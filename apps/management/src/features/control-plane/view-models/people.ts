@@ -10,7 +10,6 @@ import { useControlPlaneMutation, type MutationCallbacks } from "./mutation";
 import { usePagedList } from "./paged-list";
 import { cpKeys } from "./query-keys";
 
-/** Every member of the organization, for pickers. The People page reads them a page at a time instead. */
 export function useMembersQuery(organizationId: string | undefined, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: cpKeys.members(organizationId ?? "none"),
@@ -19,7 +18,6 @@ export function useMembersQuery(organizationId: string | undefined, options: { e
   });
 }
 
-/** The organization's teams and their members. */
 export function useTeamsQuery(organizationId: string | undefined) {
   return useQuery({
     queryKey: cpKeys.teams(organizationId ?? "none"),
@@ -28,19 +26,15 @@ export function useTeamsQuery(organizationId: string | undefined) {
   });
 }
 
-/** Keys a change to membership makes stale: members (every page), teams, and the person's own roles. */
 export function membershipChangeKeys(organizationId: string) {
   return [cpKeys.members(organizationId), cpKeys.teams(organizationId), cpKeys.me(organizationId)] as const;
 }
 
-/** The People page's member list, a page at a time; idle until the organization is known. */
 export function usePagedMembers(organizationId: string | undefined) {
   return usePagedList(cpKeys.members(organizationId ?? "none"), (cursor) => controlPlane.membersPage(organizationId as string, cursor), {
     enabled: Boolean(organizationId),
   });
 }
-
-// Every membership change below refreshes members, teams and the signed-in person's own roles.
 
 export function useSetMemberRole(organizationId: string, callbacks?: MutationCallbacks<unknown, { email: string; role: string }>) {
   return useControlPlaneMutation(
@@ -52,7 +46,6 @@ export function useSetMemberRole(organizationId: string, callbacks?: MutationCal
 
 export type NewMember = { email: string; role: string; projects: { projectId: string; role: ProjectRole }[] };
 
-/** Adds a member, with project roles in the same step; the projects given roles refresh too. */
 export function useAddMember(organizationId: string, callbacks?: MutationCallbacks<MemberChange, NewMember>) {
   return useControlPlaneMutation(
     (input: NewMember) => memberRoutes.set(organizationId, input.email, input.role, input.projects),
@@ -93,7 +86,6 @@ export function useCreateTeam(organizationId: string, callbacks?: MutationCallba
   );
 }
 
-/** Deleting a team removes the project roles it held, so the person's own roles refresh too. */
 export function useDeleteTeam(organizationId: string, teamId: string, callbacks?: MutationCallbacks<unknown, void>) {
   return useControlPlaneMutation(() => lifecycle.deleteTeam(organizationId, teamId), { invalidates: () => membershipChangeKeys(organizationId) }, callbacks);
 }

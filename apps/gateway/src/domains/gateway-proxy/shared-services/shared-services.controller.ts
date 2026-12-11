@@ -1,6 +1,3 @@
-// /api/v1/shared/:capability/* — calls to the capability runtimes (email, SMS, OTP, geo, Google
-// sign-in). Callers present an application key; ApplicationCapabilityProxy authenticates it,
-// checks the grant, quota and budget, and forwards the call with a signed runtime context.
 import { All, Controller, Param, Req, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { ForbiddenError, UnauthorizedError } from "@shared/errors";

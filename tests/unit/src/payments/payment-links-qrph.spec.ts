@@ -3,7 +3,6 @@ import { PaymentOwnerStore } from '../../../../apps/payments/src/shared/payment-
 import { PayMongoError } from '../../../../apps/payments/src/shared/payment-errors';
 
 describe('payment links and QR Ph', () => {
-  // PayMongo returns a flat payment link object inside data.
   const createdLink = (overrides: Record<string, unknown> = {}) => ({ data: { id: 'link_abc', amount: 25000, currency: 'PHP',
     description: 'Order 1', status: 'active', url: 'https://pm.link/abc', reference_number: 'WTV7Ka2',
     created_at: 1760000000, ...overrides } });

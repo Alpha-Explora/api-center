@@ -1,6 +1,3 @@
-// The geocoding interface (ADR-0010). Services call one GeocodingProvider; adapters translate a provider's
-// answer into APICenter's neutral result. Timeouts, the circuit breaker and metrics wrap the interface here,
-// so every adapter gets the same guards.
 import { createCircuitBreaker, recordProviderMetric, withProviderTimeout } from '@apicenter/runtime';
 import { createGoogleGeocodingAdapter } from './google-geocoding-adapter';
 
@@ -25,19 +22,10 @@ export type GeocodingResult = {
   precision: GeocodingPrecision;
 };
 
-/**
- * Fields the public response still carries while they are deprecated (sunset 2027-03-01). Only the adapter that
- * produced them knows their meaning; remove this type with them.
- */
 export type DeprecatedGeocodingFields = { placeId?: string; types: string[]; raw: unknown | null };
 
 export type GeocodingAnswer = GeocodingResult & { deprecated: DeprecatedGeocodingFields };
 
-/**
- * The provider answered, but not with a place: nothing matches (`not_found`) or it refused the input
- * (`invalid_request`). This is an answer about the request, not a provider failure, so it never counts
- * toward the circuit breaker and is not worth retrying.
- */
 export class GeocodingNoResultError extends Error {
   constructor(readonly reason: 'not_found' | 'invalid_request') {
     super(reason === 'not_found' ? 'No location matches this request' : 'The geocoding request is invalid');
@@ -45,16 +33,12 @@ export class GeocodingNoResultError extends Error {
   }
 }
 
-/** Options every adapter call takes. Adapters pass `signal` to their HTTP call, so a timeout aborts it. */
 export type GeocodingCallOptions = { signal?: AbortSignal };
 
 export interface GeocodingProvider {
-  /** The value of the deprecated `provider` response field. */
   readonly name: string;
-  /** Whether the adapter has what it needs (for example, its key) to answer. */
   readonly configured: boolean;
   geocode(input: { address: string; language?: string; region?: string }, options?: GeocodingCallOptions): Promise<GeocodingAnswer>;
-  /** `hints` are the deprecated resultType/locationType request fields, which only some providers honour. */
   reverse(input: { latitude: number; longitude: number; language?: string;
     hints?: { resultType?: string; locationType?: string } }, options?: GeocodingCallOptions): Promise<GeocodingAnswer>;
 }
@@ -79,16 +63,11 @@ export function createMockGeocodingProvider(): GeocodingProvider {
   };
 }
 
-/** The public geo response: the neutral result, plus the deprecated fields until their sunset. */
 export function publicResult(provider: GeocodingProvider, answer: GeocodingAnswer) {
   const { deprecated, ...result } = answer;
   return { ...result, placeId: deprecated.placeId, types: deprecated.types, provider: provider.name, raw: deprecated.raw };
 }
 
-/**
- * Wraps a provider with a timeout, a circuit breaker and latency metrics. The timeout aborts the adapter's
- * request. A GeocodingNoResultError settles inside the breaker as a value, so only provider failures open it.
- */
 export function guarded(provider: GeocodingProvider, env: NodeJS.ProcessEnv = process.env): GeocodingProvider {
   const timeoutMs = Number(env.GEO_PROVIDER_TIMEOUT_MS || 1500);
   const circuit = createCircuitBreaker({
@@ -131,13 +110,8 @@ function combine(timeout: AbortSignal, caller?: AbortSignal): AbortSignal {
   return caller ? AbortSignal.any([timeout, caller]) : timeout;
 }
 
-/**
- * GEOCODING_PROVIDER selects the adapter: `google` or `mock`. Without it, Google is used when its key is set,
- * and the mock otherwise outside production.
- */
 export function createGeocodingProvider(env: NodeJS.ProcessEnv = process.env): GeocodingProvider {
   const production = (env.NODE_ENV || 'development') === 'production';
-  // Production never falls back to the mock: without a key, requests fail as not configured.
   const choice = env.GEOCODING_PROVIDER || (env.GOOGLE_MAPS_API_KEY || production ? 'google' : 'mock');
   if (choice === 'mock') {
     if (production) throw new Error('The mock geocoding provider is not allowed in production');

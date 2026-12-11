@@ -1,8 +1,3 @@
-// Per-environment capability configuration held by the capability runtimes: the email sender, the
-// pinned SMS sender ID, OTP code settings and the Google sign-in OAuth app of a control-plane project.
-// Secrets stay in the runtime; responses and audit records carry only non-secret fields. Geolocation
-// has no per-project settings: its lookups are stateless and its volume is capped by quotas.
-
 import { HttpException, Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { AuditEventsService } from "@audit/audit-events.service";
@@ -19,7 +14,6 @@ interface ConfigurableCapability {
   tokenHeader: string;
   path: (projectId: string, environment: string) => string;
   methods: Method[];
-  /** Fields safe to echo into audit records. */
   auditFields: string[];
 }
 
@@ -65,7 +59,6 @@ export class CapabilityConfigurationService {
     private readonly audit: AuditEventsService,
   ) {}
 
-  /** Test seam for the HTTP call. */
   useFetch(fetchImpl: FetchLike) {
     this.fetchImpl = fetchImpl;
   }

@@ -61,6 +61,7 @@ npm run test:infra             # Cloud Build and Cloud Run config tests
 ```bash
 npm run lint
 npm run format
+npm run check:comments
 ```
 
 ### Typecheck
@@ -82,6 +83,7 @@ npm run typecheck
 - File naming in `apps/gateway/src/` is kebab-case with Nest suffix patterns (`*.module.ts`, `*.service.ts`, `*.controller.ts`, `*.guard.ts`, `*.dto.ts`).
 - Respect path aliases defined in `apps/gateway/tsconfig.json` (`@config/*`, `@shared/*`, `@auth/*`, etc.).
 - Keep commit messages short and imperative (`feat:`, `fix:`, `refactor:`).
+- Write no prose comments in code ([ADR-0011](docs/adr/0011-no-prose-comments.md)). Say it in a name, a type or a test; record a non-obvious decision in the area's decision register (ADR-0012 to ADR-0017); file an issue for a shortcut. `npm run check:comments` enforces it as a ratchet over `comment-suppressions.json`, and the `delete-comment` skill (`.claude/skills/delete-comment/SKILL.md`) works a baseline down.
 
 
 

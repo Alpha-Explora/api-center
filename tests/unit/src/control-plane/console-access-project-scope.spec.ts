@@ -1,5 +1,3 @@
-// A project named in a console request must belong to the organization in the path, whoever asks.
-// The role policy alone treats an organization owner or admin as admin of any project ID.
 import type { PrismaService } from "../../../../apps/gateway/src/database/prisma.service";
 import type { AuditEventsService } from "../../../../apps/gateway/src/domains/compliance/audit/audit-events.service";
 import { ConsoleAccessService } from "../../../../apps/gateway/src/domains/control-plane/console-access.service";
@@ -57,7 +55,6 @@ beforeEach(() => {
   ]) {
     prisma.organizationMember.rows.push({ organizationId: ORG, email, role, status: "active", subject: null });
   }
-  // both@ also administers the foreign project in its own organization; that must not carry over.
   prisma.organizationMember.rows.push({ organizationId: OTHER_ORG, email: "both@example.test", role: "owner", status: "active", subject: null });
   prisma.cpProjectRoleAssignment.rows.push(
     { id: "pra_dev", organizationId: ORG, projectId: OWN_PROJECT, memberEmail: "dev@example.test", teamId: null, role: "developer" },
@@ -108,7 +105,6 @@ describe("ConsoleAccessService.require with a project", () => {
     await access.require(member("owner@example.test"), ORG, "project.manage", { projectId: OWN_PROJECT });
     expect(prisma.tenantSettings).toEqual([ORG]);
 
-    // A project not yet seen in this organization is looked up again.
     await expect(access.require({ kind: "platform", id: "platform" }, ORG, "project.read", { projectId: FOREIGN_PROJECT })).rejects.toMatchObject({ status: 404 });
     expect(prisma.tenantSettings).toEqual([ORG, ORG]);
   });

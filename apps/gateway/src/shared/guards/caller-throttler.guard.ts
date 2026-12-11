@@ -1,6 +1,3 @@
-// Per-instance request rate limits, counted per caller: an application key's public lookup
-// prefix (never the secret part), or the client IP for anything else. Budgets and quotas per
-// environment are enforced separately by the control plane.
 import { ExecutionContext, Injectable } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import type { Request } from "express";

@@ -1,7 +1,3 @@
-// Environment-wide reads across every application, so the console can show a getting-started
-// checklist and expiring keys without one request per application. Read-only; credentials are
-// listed without verifiers, and only while active (revoked keys are on each application's page).
-
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { NotFoundError } from "@shared/errors";
@@ -14,10 +10,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export class EnvironmentInventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * Active credentials of every application in the environment, soonest expiry first. With
-   * `expiringWithinDays`, only those that expire within that many days or have already expired.
-   */
   async activeCredentials(scope: EnvironmentScope, options: { expiringWithinDays?: number; now?: Date } = {}) {
     const now = options.now ?? new Date();
     const rows = await withTenant(this.prisma, { organizationId: scope.organizationId }, async (db) => {
@@ -47,7 +39,6 @@ export class EnvironmentInventoryService {
       .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime());
   }
 
-  /** Active grants of every application in the environment. */
   async activeGrants(scope: EnvironmentScope) {
     const rows = await withTenant(this.prisma, { organizationId: scope.organizationId }, async (db) => {
       const environment = await this.environment(db, scope);

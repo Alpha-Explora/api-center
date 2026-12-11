@@ -12,7 +12,6 @@ const page = (title: string, body: string) => `<!doctype html>
 a{display:inline-block;margin-top:1rem;padding:.75rem 1.25rem;border-radius:.5rem;background:#1a1a1a;color:#fff;text-decoration:none}</style>
 </head><body>${body}</body></html>`;
 
-/** The HTTPS page payment providers return customers to when the app gave its own link. */
 @Controller("payment-return")
 export class PaymentReturnController {
   constructor(private readonly links: PaymentReturnLinks) {}
@@ -28,7 +27,6 @@ export class PaymentReturnController {
         "<p>This payment return link is not valid. Go back to the app to check your payment.</p>"));
       return;
     }
-    // The redirect opens the app; the button is for browsers that do not follow it.
     res.status(302).location(target).type("html").send(page("Returning to the app",
       `<p>Returning you to the app.</p><a href="${escapeHtml(target)}">Open the app</a>`));
   }

@@ -1,7 +1,3 @@
-// =============================================================================
-// Gateway configuration, read once from the environment. Fatal problems stop startup.
-// =============================================================================
-
 import { databaseConfigured } from "./database-configured";
 import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import dotenv from "dotenv";
@@ -27,16 +23,13 @@ export class ConfigService implements OnApplicationBootstrap {
     resendWebhookSecret: process.env.RESEND_WEBHOOK_SECRET || "",
     twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || "",
     twilioStatusCallbackUrl: process.env.TWILIO_STATUS_CALLBACK_URL || "",
-    /** Sent as X-APICenter-Internal-Token to the email and SMS runtimes' /delivery-events, which require it. */
     deliveryEventsToken: process.env.APICENTER_DELIVERY_EVENTS_TOKEN?.trim() || "",
   };
 
-  /** The credential the management console and operator scripts use for admin routes. */
   get platformAdminSecret(): string {
     return process.env.PLATFORM_ADMIN_SECRET || "";
   }
 
-  /** Lowercased platform operator emails. They act as admin in every organization. */
   get platformAdminEmails(): string[] {
     return (process.env.PLATFORM_ADMIN_EMAILS || "")
       .split(",")

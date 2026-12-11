@@ -1,7 +1,3 @@
-// Console routes for a project's live environment: provisioning, readiness, activation requests and
-// their decisions, activation, and suspending or resuming an environment. Every route resolves a
-// ConsoleActor (ConsoleActorGuard) and checks console-access.policy before running a use case.
-
 import { Body, Controller, Get, Param, Post, Put, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { AppError, ValidationError } from "@shared/errors";
@@ -71,7 +67,6 @@ export class ConsoleLiveEnvironmentController {
     const approvalRequestId = parse(z.string().uuid(), params.approvalRequestId, "approvalRequestId");
     const input = parse(schemas.activationDecision, body, "body");
     const actor = actorOf(req);
-    // A decision needs a named person: the shared platform credential cannot approve its own requests.
     if (actor.kind !== "member") {
       throw new AppError("Approving or rejecting live activation requires a signed-in person", 403, "APPROVER_NOT_A_PERSON");
     }

@@ -2,11 +2,9 @@ import type { SharedServiceCaller } from "@apicenter/runtime";
 import type { EmailSendRequest } from "@alpha-explora/apicenter-contracts";
 
 const mockSend = jest.fn();
-/** The email provider, behind APICenter's EmailSender interface. */
 const sender = { provider: 'fake', configured: () => true, send: mockSend };
 const EMAIL_ID = /^eml_[0-9a-hjkmnp-tv-z]{26}$/;
 
-/** Resolves true if the promise settles within the time limit, false if it is still pending. */
 async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   const timedOut = new Promise<boolean>((resolve) => {

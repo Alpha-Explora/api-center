@@ -1,7 +1,3 @@
-// Console routes for what runs in one project environment: capability switches, applications and
-// their status, grants, credentials and workload identities. Every route resolves a ConsoleActor
-// (ConsoleActorGuard) and checks console-access.policy before running a use case.
-
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ControlPlaneAdminService } from "./control-plane-admin.service";
@@ -57,7 +53,6 @@ export class ConsoleApplicationsController {
     const input = parse(schemas.setCapability, body, "body");
     const { scope, actor } = await authorizeEnvironment(this.access, params, req, "environment.write");
     const label = actorLabel(actor, input.actor);
-    // Switching payments on in live is a gated feature; any other switch is not.
     const gated = params.capability === "payments" && scope.environmentKind === "live" && input.enabled;
     const data = await this.gated.apply({ actor, feature: "payments.live", change: {}, scope, label, gated }, (check) =>
       this.controlPlane.setCapability(scope, params.capability, input.enabled, label, gated ? (enabled) => check({ enabled }) : undefined),
@@ -78,7 +73,6 @@ export class ConsoleApplicationsController {
     return { success: true, data: await this.controlPlane.listApplications(scope) };
   }
 
-  /** Suspends an application (its keys and workload identities are refused) or resumes it. */
   @Put(`${APP}/status`)
   async setApplicationStatus(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const input = parse(schemas.applicationStatus, body, "body");

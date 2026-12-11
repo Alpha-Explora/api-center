@@ -1,6 +1,5 @@
 import { StatusBadge, statusLabel, statusTone } from "@/components/patterns/status-badge";
 
-/** A project's environments at a glance: "Test", "Live · Provisioning", or "No live" when it has none. */
 export function EnvironmentChips({ environments }: { environments: { kind: string; status: string }[] }) {
   const ordered = ["test", "live"].map((kind) => environments.find((environment) => environment.kind === kind));
   return (

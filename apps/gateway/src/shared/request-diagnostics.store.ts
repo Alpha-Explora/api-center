@@ -32,7 +32,6 @@ export type DiagnosticRecord = {
   projectId: string | null;
   environment: string | null;
   route: string;
-  /** The action the request was authorized for, such as payments:intents:read; null before authorization. */
   action: string | null;
   method: string;
   statusCode: number;
@@ -92,7 +91,6 @@ export class RequestDiagnosticsStore {
     );
   }
 
-  /** One project environment's requests, newest first, keyset-paginated. Never bodies or query strings. */
   async listForProject(filter: {
     projectId: string;
     environment: "test" | "live";
@@ -100,7 +98,6 @@ export class RequestDiagnosticsStore {
     statusRange: [number, number];
     from: Date;
     to: Date;
-    /** Rows strictly older than this one; `at` is the microsecond text from `cursorAt`. */
     before?: { at: string; id: string };
     take: number;
   }) {
@@ -126,7 +123,6 @@ export class RequestDiagnosticsStore {
 export interface ProjectRequestRow {
   requestId: string;
   occurredAt: Date;
-  /** created_at at full (microsecond) precision, for the next page's cursor. */
   cursorAt: string;
   applicationId: string | null;
   method: string;

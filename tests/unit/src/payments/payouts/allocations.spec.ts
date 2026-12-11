@@ -59,7 +59,6 @@ describe('allocations', () => {
     else process.env.PAYMONGO_TEST_WEBHOOK_SECRET = previousSecret;
   });
 
-  /** APICenter's ID for the payment the provider calls `providerId`. */
   async function paymentIdOf(providerId: string): Promise<string> {
     return (await owners.findByProviderId('payment', providerId, 'test'))!.resourceId;
   }
@@ -151,7 +150,6 @@ describe('allocations', () => {
     now = new Date('2026-11-27T12:05:00Z');
     await runPayouts(deps(), 'test', { kind: 'schedule' });
     const [first] = [...store.payouts.values()];
-    // Settle the first payout as paid, as the reconciler would once PayMongo confirms it.
     await store.recordOutcome('test', first.id, 'provider_succeeded');
     expect(store.allocations.get(allocation.id)!.status).toBe('paid');
 
@@ -169,7 +167,6 @@ describe('allocations', () => {
     expect(store.payouts.get(secondId)).toMatchObject({ gross: 20_000, net: 11_500 });
   });
 
-  // Review finding: a refund confirmed before the payment's own paid webhook found no shares to cancel.
   it('applies a refund that was confirmed before the payment was', async () => {
     owners.useWebhookEffects(payoutWebhookEffects(store, async (paymentId) =>
       (await owners.findWebhookRefundsByPaymentId(paymentId, 'test'))
@@ -177,7 +174,6 @@ describe('allocations', () => {
         .map((record) => ({ paymentId, refundId: record.resourceId, refunded: Number(record.snapshot.amount) }))));
     const allocation = await intentWithShare();
     const service = new WebhooksService(owners);
-    // The refund was made through the API against the recorded payment, before its paid webhook arrived.
     await owners.save({ ...owner, resourceType: 'payment', resourceId: 'pay_public1', providerResourceId: 'pay_1',
       snapshot: { paymentId: 'pay_public1' } });
     await owners.save({ ...owner, resourceType: 'refund', resourceId: 'ref_early', providerResourceId: 'ref_early',
@@ -189,7 +185,6 @@ describe('allocations', () => {
     expect(store.allocations.get(allocation.id)).toMatchObject({ status: 'cancelled', paymentId: 'pay_public1' });
   });
 
-  // Review finding: a partial refund then a cancel charged the payee for a share they never received.
   it('voids a clawback when its share is cancelled', async () => {
     const allocation = await intentWithShare();
     const service = new WebhooksService(owners);
@@ -209,8 +204,6 @@ describe('allocations', () => {
     expect(parseAllocations({ allocations: [{ payeeId: 'pye_1', amount: 5_000_000 }] })).toHaveLength(1);
   });
 
-  // Audit finding: a refund made in the PayMongo dashboard has no APICenter record, so its webhook was
-  // acknowledged as ignored and the payee was still paid out the refunded share.
   it('applies a refund APICenter has no record of, found through its payment', async () => {
     const allocation = await intentWithShare();
     const service = new WebhooksService(owners);
@@ -240,7 +233,6 @@ describe('allocations', () => {
     } finally {
       warn.mockRestore();
     }
-    // The receipt was kept: a redelivery is a duplicate, not a second chance to drop it.
     await expect(service.processWebhook(event, signed(event))).resolves.toMatchObject({ event: 'duplicate' });
     expect(store.allocations.get(allocation.id)!.status).toBe('held');
   });
@@ -251,7 +243,6 @@ describe('allocations', () => {
     await expect(new WebhooksService(owners).processWebhook(event, signed(event))).resolves.toMatchObject({ event: 'ignored' });
   });
 
-  // Review finding: a retried create stored every share again.
   it('stores each share once when the create is retried', async () => {
     const first = await intentWithShare();
     const [again] = await attachAllocations(deps(), context, { type: 'intent', id: 'pi_1', gross: 50_000, referenceId: 'ORDER-1' },

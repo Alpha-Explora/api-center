@@ -1,18 +1,14 @@
-// One HTTPS POST to a consumer endpoint: public addresses only (checked at connect), no redirects
-// followed, a hard deadline for the whole exchange, and at most a small slice of the response read.
 import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { publicOnlyLookup } from "./public-network";
 
 export interface SendResult {
   status: number;
-  /** The start of the response body, for the delivery log. */
   responseSnippet: string;
 }
 
 export type Sender = (url: string, headers: Record<string, string>, body: string) => Promise<SendResult>;
 
-/** The request function the sender uses; https.request in production, replaceable in tests. */
 export type Transport = (url: URL, options: RequestOptions, callback: (res: IncomingMessage) => void) => ClientRequest;
 
 const RESPONSE_LIMIT = 2048;
@@ -39,7 +35,6 @@ export function createHttpsSender(options: { timeoutMs?: number; transport?: Tra
           method: "POST",
           headers: { ...headers, "content-length": Buffer.byteLength(body).toString() },
           lookup,
-          // An idle socket fails sooner; the deadline below bounds the exchange however the bytes trickle.
           timeout: timeoutMs,
         },
         (res) => {
@@ -48,7 +43,6 @@ export function createHttpsSender(options: { timeoutMs?: number; transport?: Tra
           res.setEncoding("utf8");
           res.on("data", (chunk: string) => {
             snippet += chunk.slice(0, RESPONSE_LIMIT - snippet.length);
-            // The status is all that decides the outcome; stop reading a large body.
             if (snippet.length >= RESPONSE_LIMIT) {
               done();
               res.destroy();

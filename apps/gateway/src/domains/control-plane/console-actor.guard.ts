@@ -1,12 +1,3 @@
-// Identifies who is acting in the console.
-//
-// 1. The calling server must authenticate as the platform (ScopedAdminGuard: the platform secret).
-//    The management console is such a server.
-// 2. When it forwards who is signed in, the gateway verifies it here and acts as that member,
-//    enforcing their roles: the console's own session in X-APICenter-User-Session (verified with
-//    MANAGEMENT_SESSION_PUBLIC_KEYS), or a Google ID token in X-APICenter-User-Token. Without either
-//    the caller acts as the platform itself (operator scripts and break-glass access).
-
 import { CanActivate, ExecutionContext, Injectable, Optional } from "@nestjs/common";
 import { OAuth2Client } from "google-auth-library";
 import { ScopedAdminGuard } from "@auth/guards/scoped-admin.guard";
@@ -24,7 +15,6 @@ const GOOGLE_ISSUERS = new Set(["accounts.google.com", "https://accounts.google.
 export interface VerifiedConsoleUser {
   email: string;
   subject: string;
-  /** The account's display name, when Google sent one. */
   name?: string;
 }
 
@@ -34,7 +24,6 @@ export interface ConsoleRequest extends AuthenticatedRequest {
   consoleActor?: ConsoleActor;
 }
 
-/** Verifies a Google ID token for one of the console's OAuth client IDs. */
 export function createGoogleConsoleUserVerifier(clientIds: string[], client = new OAuth2Client()): ConsoleUserVerifier {
   return async (token) => {
     if (clientIds.length === 0) {
@@ -98,7 +87,6 @@ export class ConsoleActorGuard implements CanActivate {
   }
 }
 
-/** The audit label for an actor. Platform callers may name the person they act for. */
 export function actorLabel(actor: ConsoleActor, onBehalfOf?: string): string {
   if (actor.kind === "member") return actor.email;
   return onBehalfOf ? `${actor.id}:${onBehalfOf}` : actor.id;

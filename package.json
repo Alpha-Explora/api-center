@@ -68,7 +68,10 @@
     "docs:test": "npm test --workspace @apicenter/docs",
     "check:documentation": "node scripts/check-documentation.mjs",
     "test:documentation": "node --test tests/integration/scripts/check-documentation.test.mjs",
-    "test:infra": "node --test tests/integration/scripts/hosted-build-config.test.mjs"
+    "test:infra": "node --test tests/integration/scripts/hosted-build-config.test.mjs",
+    "check:comments": "eslint -c eslint.comments.config.mjs --suppressions-location comment-suppressions.json .",
+    "check:comments:update": "eslint -c eslint.comments.config.mjs --suppressions-location comment-suppressions.json --prune-suppressions .",
+    "comments:inventory": "node scripts/comments/comment-inventory.mjs"
   },
   "dependencies": {
     "@google-cloud/pubsub": "^5.3.1",

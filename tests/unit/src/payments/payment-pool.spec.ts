@@ -6,8 +6,6 @@ const URL = 'postgres://payments:secret-password@db.example.test:5432/postgres';
 const TLS_KEYS = ['NODE_ENV', 'DATABASE_SSL_CA', 'DATABASE_SSL_REJECT_UNAUTHORIZED'] as const;
 const sslOf = (pool: Pool) => (pool as unknown as { options: { ssl?: unknown } }).options.ssl;
 
-// The payment pools sent production traffic with { rejectUnauthorized: false } or no TLS options at all,
-// and had no 'error' listener, so a dropped idle connection ended the process.
 describe('payment database pools', () => {
   const saved: Record<string, string | undefined> = {};
   const pools: Pool[] = [];

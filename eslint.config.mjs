@@ -4,8 +4,6 @@ import globals from "globals";
 import tsEslintPlugin from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
 
-// Lints the gateway, the shared runtimes and the shared packages. apps/management and apps/docs have their own
-// configs (Next.js). Workspace lint scripts run `eslint --max-warnings 0 src`, so a warning fails the build.
 const SOURCE_DIRS = [
   "apps/gateway/src",
   "apps/payments/src",
@@ -43,7 +41,6 @@ export default [
     plugins: { "@typescript-eslint": tsEslintPlugin },
     rules: {
       ...js.configs.recommended.rules,
-      // TypeScript checks undefined names and redeclared overloads itself.
       "no-undef": "off",
       "no-redeclare": "off",
       "no-unused-vars": "off",
@@ -53,7 +50,6 @@ export default [
     },
   },
   {
-    // packages/runtime is plain CommonJS with hand-written declarations in src/index.d.ts.
     files: SOURCE_DIRS.flatMap((dir) => [`${dir}/**/*.js`, `${dir}/**/*.cjs`]),
     languageOptions: {
       parser: tsParser,
@@ -64,7 +60,6 @@ export default [
     rules: {
       ...js.configs.recommended.rules,
       ...sharedRules,
-      // The JS rule set reports unused variables itself; use the TS rule's options for both.
       "no-unused-vars": "off",
     },
   },

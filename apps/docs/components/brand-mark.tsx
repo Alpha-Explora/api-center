@@ -3,12 +3,7 @@ import { useId } from "react";
 const LANE_RADII = [30, 21.5, 13];
 const LANE_OPACITY = [1, 0.7, 0.42];
 
-/**
- * The APICenter logo, as in the console: three lanes form a gateway and one emerald request passes through.
- * The lanes take the text color, so the mark works in light and dark mode.
- */
 export function BrandMark({ size = 24 }: { size?: number }) {
-  // SVG ids are document-wide, so each mark needs its own gradient and filter ids.
   const id = useId().replace(/[^\w-]/g, "");
   return (
     <svg aria-hidden viewBox="14 17 72 72" width={size} height={size} className="shrink-0">
@@ -33,7 +28,6 @@ export function BrandMark({ size = 24 }: { size?: number }) {
   );
 }
 
-/** The logo and product name, for the navbar and the docs sidebar. */
 export function BrandTitle() {
   return (
     <span className="inline-flex items-center gap-2 text-[15px] font-semibold tracking-tight">

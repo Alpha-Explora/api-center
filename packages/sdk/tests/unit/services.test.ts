@@ -177,7 +177,6 @@ describe('payments', () => {
     ]);
   });
 
-  /** Serves `pages[cursor]` as a plain array, naming the next page in X-Next-Cursor. */
   function pagedList(pages: Record<string, { items: unknown[]; next?: string }>) {
     const paths: string[] = [];
     const fetchImpl = jest.fn(async (url: string | URL | Request) => {

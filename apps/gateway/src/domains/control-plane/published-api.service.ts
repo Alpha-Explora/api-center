@@ -1,9 +1,3 @@
-// Publishing APIs and granting applications access to them.
-//
-// An application in the API's own project can be granted directly. An application in another
-// project of the organization gets an access request that the API project's administrators decide.
-// Grants never cross organizations or environment kinds.
-
 import { Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
@@ -18,7 +12,6 @@ import type { EnvironmentScope } from "./control-plane-admin.service";
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const ACTION_PATTERN = /^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)+$/;
-/** The newest access requests a project list shows, incoming or outgoing; older ones are decided history. */
 export const ACCESS_REQUEST_LIST_LIMIT = 200;
 
 function newId(prefix: "api" | "acr"): string {
@@ -92,7 +85,6 @@ export class PublishedApiService {
   }
 
   async listForEnvironment(scope: EnvironmentScope) {
-    // One transaction for the list and every API's operations, not one per API.
     return this.tenant(scope.organizationId, async (db) => {
       const environment = await requireEnvironment(db, scope);
       const apis = await db.cpPublishedApi.findMany({ where: { organizationId: scope.organizationId, environmentId: environment.id } });
@@ -108,7 +100,6 @@ export class PublishedApiService {
     });
   }
 
-  /** The organization's API catalogue for consumers: no upstream URLs. */
   async catalogue(organizationId: string, environmentKind: "test" | "live") {
     return this.tenant(organizationId, async (db) => {
       const apis = await db.cpPublishedApi.findMany({ where: { organizationId, environmentKind, status: "active" }, orderBy: { slug: "asc" } });
@@ -126,7 +117,6 @@ export class PublishedApiService {
     });
   }
 
-  /** Changes an API in this exact project and environment; a test path never reaches a live API. */
   async update(scope: EnvironmentScope, apiId: string, change: { status?: "active" | "disabled"; upstreamUrl?: string; operations?: OperationInput[] }, actor: string) {
     if (change.operations) validateOperations(change.operations);
     if (change.upstreamUrl) await assertPublicUpstream(change.upstreamUrl, upstreamGuardOptions());
@@ -153,10 +143,6 @@ export class PublishedApiService {
     return this.get(organizationId, apiId);
   }
 
-  /**
-   * Grants an application an API action. Same project: granted now. Another project: a pending
-   * access request for the API project's administrators.
-   */
   async requestAccess(consumer: EnvironmentScope, applicationId: string, apiId: string, action: string, actor: string) {
     const outcome = await this.tenant(consumer.organizationId, async (db) => {
       const environment = await requireEnvironment(db, consumer);
@@ -225,10 +211,6 @@ export class PublishedApiService {
     });
   }
 
-  /**
-   * The requests a project made for other projects' APIs, newest first, with the API's name so the
-   * requester can tell them apart. A rejection carries the deciding project's reason, if it gave one.
-   */
   async listOutgoingRequests(organizationId: string, consumerProjectId: string) {
     return this.tenant(organizationId, async (db) => {
       const requests = await db.cpApiAccessRequest.findMany({ where: { organizationId, consumerProjectId }, orderBy: { createdAt: "desc" }, take: ACCESS_REQUEST_LIST_LIMIT });
@@ -245,15 +227,12 @@ export class PublishedApiService {
     });
   }
 
-  /** `reason` is kept only for a rejection, and the requester sees it. */
   async decide(organizationId: string, requestId: string, approve: boolean, actor: string, reason?: string) {
     const decided = await this.tenant(organizationId, async (db) => {
       const request = await db.cpApiAccessRequest.findFirst({ where: { id: requestId, organizationId } });
       if (!request) throw new NotFoundError(`Access request '${requestId}' was not found`);
       if (request.status !== "pending") throw new AppError(`Access request is already ${request.status}`, 409, "ACCESS_REQUEST_DECIDED");
       if (request.requestedBy === actor) throw new AppError("An access request cannot be decided by its requester", 403, "SELF_APPROVAL");
-      // Claim the decision first. A concurrent decision waits on this row and then finds it no
-      // longer pending, so an approval and a rejection can never both land.
       const claimed = await db.cpApiAccessRequest.updateMany({
         where: { id: requestId, organizationId, status: "pending" },
         data: { status: approve ? "approved" : "rejected", decidedBy: actor, decidedAt: new Date(), rejectionReason: approve ? null : (reason ?? null) },

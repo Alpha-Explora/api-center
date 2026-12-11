@@ -1,5 +1,3 @@
-// Migration 20261124001800 replaces provider SMS message IDs with APICenter IDs. Builds a fresh database up to
-// the migration before it, seeds old-format data, applies the migration, and checks callbacks still match.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client, Pool } from 'pg';

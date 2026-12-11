@@ -5,7 +5,6 @@ import { RuntimeContextSigner } from '../../apps/gateway/src/domains/control-pla
 import { PaymentOwnerStore } from '../../apps/payments/src/shared/payment-owner-store';
 import { describeWithDatabase } from './support/database';
 
-// The deployed test environment: provider test mode, where payee wallet onboarding runs on a simulated identity check.
 const databaseUrl = process.env.LINKED_ACCOUNTS_TEST_DATABASE_URL;
 const testDatabase = describeWithDatabase('LINKED_ACCOUNTS_TEST_DATABASE_URL');
 

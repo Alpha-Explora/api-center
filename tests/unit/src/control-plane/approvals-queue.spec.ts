@@ -44,9 +44,7 @@ beforeEach(() => {
   ]) {
     prisma.organizationMember.rows.push({ organizationId: ORG, email, role, status: "active", subject: null });
   }
-  // lead@ administers Billing only.
   prisma.cpProjectRoleAssignment.rows.push({ id: id("pra", 1), organizationId: ORG, projectId: BILLING, memberEmail: "lead@example.test", role: "admin" });
-  // Billing publishes an API that Shop's application asked for.
   prisma.cpPublishedApi.rows.push({ id: API, organizationId: ORG, projectId: BILLING, environmentId: "env_b", environmentKind: "test", slug: "invoices", name: "Invoices" });
   prisma.cpApplication.rows.push({ id: APP, organizationId: ORG, projectId: SHOP, environmentId: "env_s", slug: "storefront", name: "Storefront" });
   prisma.cpApiAccessRequest.rows.push(
@@ -156,7 +154,6 @@ describe("approvals queue", () => {
   });
 
   it("shows a project admin only what their projects decide", async () => {
-    // lead@ administers Billing (the API's project) but not Shop, whose live activation they requested.
     const { data } = await controller.forOrganization(ORG, undefined, req(member("lead@example.test")));
     expect(data.map((item) => item.id)).toEqual([id("acr", 1)]);
     expect((await controller.forOrganization(ORG, undefined, req(member("viewer@example.test")))).data).toEqual([]);

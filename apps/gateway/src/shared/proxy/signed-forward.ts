@@ -1,13 +1,9 @@
-// Forwards an authorized control-plane request upstream with only the signed context and an
-// allowlisted set of headers. The caller's own credentials never leave the gateway.
-
 import { HttpException } from "@nestjs/common";
 import type { Response } from "express";
 import { AppError, BadGatewayError } from "../errors";
 import type { AuthenticatedRequest } from "../../types";
 
 export const FORWARDED_REQUEST_HEADERS = ["idempotency-key", "accept"];
-// Deprecation and Sunset announce a deprecated field or route the runtime still serves (ADR-0010).
 export const RETURNED_RESPONSE_HEADERS = ["content-type", "x-idempotency-replayed", "retry-after", "deprecation", "sunset"];
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<globalThis.Response>;
@@ -24,14 +20,9 @@ export interface SignedForwardInput {
   fetchImpl: FetchLike;
   cloudRunAuthorizer: CloudRunAuthorizer;
   timeoutMs: number;
-  /**
-   * Called once the call ends, however it ends: with the upstream status, or with the status of
-   * the error the gateway answers when the upstream timed out or could not be reached.
-   */
   onComplete?: (statusCode: number) => Promise<void>;
 }
 
-/** Returns the upstream status after writing the response. */
 export async function forwardSigned(input: SignedForwardInput): Promise<number> {
   let statusCode: number | undefined;
   try {
@@ -78,7 +69,6 @@ async function forward(input: SignedForwardInput): Promise<number> {
       redirect: "manual",
     });
   } catch (error) {
-    // AbortSignal.timeout rejects with a DOMException, which is not an Error in every realm.
     if ((error as { name?: unknown } | null)?.name === "TimeoutError") {
       throw new AppError(`${input.label} did not respond in time`, 504, "UPSTREAM_TIMEOUT");
     }
@@ -95,7 +85,6 @@ async function forward(input: SignedForwardInput): Promise<number> {
   return upstream.status;
 }
 
-/** `/api/v1/<namespace>/<id>/a/b` → `/a/b`. Rejects traversal and encoded separators. */
 export function relativeUpstreamPath(requestPath: string, prefix: string): string {
   if (!requestPath.startsWith(`${prefix}/`)) {
     throw new AppError("Request path is invalid", 400, "INVALID_UPSTREAM_PATH");

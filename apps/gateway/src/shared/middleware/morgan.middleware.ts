@@ -1,9 +1,3 @@
-// =============================================================================
-// src/shared/middleware/morgan.middleware.ts — HTTP request logging
-// =============================================================================
-// NestJS middleware that logs every HTTP request using Morgan + Winston.
-// =============================================================================
-
 import { Injectable, NestMiddleware } from "@nestjs/common";
 import { Request, Response, NextFunction } from "express";
 import morgan from "morgan";

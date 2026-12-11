@@ -160,11 +160,9 @@ describe("console access through the control plane API", () => {
 
     await expect(withConfig.writeConfiguration(params, { codeLength: 8, messageTemplate: "Visit evil.example {{code}}" }, developer)).rejects.toMatchObject({ status: 403 });
     expect(puts()).toBe(0);
-    // The current template unchanged, or none at all, keeps the developer's test rights.
     await withConfig.writeConfiguration(params, { codeLength: 8, messageTemplate: " Acme code: {{code}} " }, developer);
     await withConfig.writeConfiguration(params, { codeLength: 8, messageTemplate: null }, developer);
     expect(puts()).toBe(2);
-    // Other capabilities are unaffected; a project admin changes the template without a lookup.
     await withConfig.writeConfiguration({ ...env(project.id), capability: "sms" }, { senderId: "Acme" }, developer);
     configure.mockClear();
     await withConfig.writeConfiguration(params, { messageTemplate: "Your Acme code is {{code}}" }, req(member("owner@example.test")));
@@ -186,7 +184,6 @@ describe("console access through the control plane API", () => {
     const params = (decision: string) => ({ organizationId: ORG, projectId: project.id, approvalRequestId: APPROVAL_ID, decision });
 
     await expect(withLive.decideActivation(params("approve"), {}, req(platform))).rejects.toMatchObject({ code: "APPROVER_NOT_A_PERSON" });
-    // The project is invisible to someone without a role on it.
     await expect(withLive.decideActivation(params("approve"), {}, req(member("viewer@example.test")))).rejects.toMatchObject({ status: 404 });
     await expect(withLive.decideActivation(params("reject"), {}, req(member("owner@example.test")))).rejects.toThrow("reason is required");
     await expect(withLive.decideActivation(params("delete"), {}, req(member("owner@example.test")))).rejects.toMatchObject({ status: 400 });

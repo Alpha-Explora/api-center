@@ -1,6 +1,3 @@
-// Replay records for payment mutations, keyed by caller, operation and Idempotency-Key. With a
-// database they live in apic_governance.payment_idempotency_keys so every gateway instance sees
-// them; without one (local runs and tests) they live in this process, and production refuses that.
 import { databaseConfigured } from "@config/database-configured";
 import { createHash } from "node:crypto";
 import { BadRequestException, ConflictException, Injectable, Optional, ServiceUnavailableException } from "@nestjs/common";
@@ -31,8 +28,6 @@ export type IdempotencyLookup = { replay: StoredResponse } | { miss: true };
 
 const TTL_SECONDS = 7 * 24 * 60 * 60;
 const LEASE_MS = 30_000;
-// PayMongo expires provider idempotency keys after 24 hours. Leave a one-hour
-// margin for request/clock uncertainty before stopping automatic retries.
 const UNKNOWN_RETRY_WINDOW_MS = 23 * 60 * 60 * 1000;
 const TABLE = "apic_governance.payment_idempotency_keys";
 
@@ -45,11 +40,6 @@ export class PaymentIdempotencyService {
 
   constructor(@Optional() private readonly prisma?: PrismaService) {}
 
-  /**
-   * The stored response for a completed request with this key and body, without reserving anything.
-   * Lets a retry replay before per-request limits count it; anything else returns undefined and the
-   * request goes through lookupOrValidate as usual.
-   */
   async peekReplay(input: {
     principal: PaymentPrincipal;
     method: string;
@@ -123,7 +113,6 @@ export class PaymentIdempotencyService {
     const fingerprint = this.fingerprint(input.body);
     const db = this.db();
     if (db) {
-      // Storing the response also releases the lease and starts the replay TTL.
       await db.$executeRawUnsafe(
         `INSERT INTO ${TABLE} (storage_key, fingerprint, response, expires_at) VALUES ($1, $2, $3::jsonb, now() + make_interval(secs => $4::double precision))
          ON CONFLICT (storage_key) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, response = EXCLUDED.response,
@@ -143,8 +132,6 @@ export class PaymentIdempotencyService {
     const storageKey = this.storageKey(input.principal, input.method, input.path, input.key);
     const db = this.db();
     if (db) {
-      // Unresolved outcomes never expire, so an old key can never become a fresh charge after the
-      // provider forgets it. The lease is renewed so a concurrent retry waits for this one.
       const rows = await db.$queryRawUnsafe<Array<{ storage_key: string }>>(
         `UPDATE ${TABLE}
             SET unknown_since = CASE WHEN response IS NULL THEN COALESCE(unknown_since, now()) ELSE unknown_since END,
@@ -165,7 +152,6 @@ export class PaymentIdempotencyService {
     if (this.leases.has(storageKey)) this.leases.set(storageKey, Date.now() + LEASE_MS);
   }
 
-  /** The database, or undefined for the in-process store that only non-production may use. */
   private db(): PrismaService | undefined {
     if (this.databaseEnabled && this.prisma) return this.prisma;
     if (process.env.NODE_ENV === 'production') throw new ServiceUnavailableException('Payment idempotency storage is unavailable');
@@ -202,7 +188,6 @@ export class PaymentIdempotencyService {
       return {
         fingerprint: row.fingerprint,
         response: row.response ?? undefined,
-        // A record with a response no longer needs its reservation time.
         createdAt: row.response ? undefined : new Date(row.created_at).getTime(),
         unknownSince: row.unknown_since ? new Date(row.unknown_since).getTime() : undefined,
       };
@@ -217,11 +202,6 @@ export class PaymentIdempotencyService {
       createdAt: value.createdAt, unknownSince: value.unknownSince };
   }
 
-  /**
-   * Reserve the key with a lease. A reservation stays until a response is stored: if the gateway
-   * crashes during a provider call, expiry must not turn the old key into a new charge after
-   * PayMongo forgets its idempotency key. Only an expired completed record can be reserved again.
-   */
   private async writeIfAbsentAndClaimLease(key: string, value: StoredRecord): Promise<boolean> {
     const db = this.db();
     if (db) {

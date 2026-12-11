@@ -1,9 +1,3 @@
-// A fetch for tenant-chosen upstreams that connects only to addresses it has checked. Checking a
-// host's addresses and then calling fetch() resolves the name twice, so a tenant controlling DNS
-// could answer the check with a public address and the connection with a private one (DNS
-// rebinding). Here the address check runs inside the socket's own lookup, so the address that
-// passed is the address connected to.
-
 import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
@@ -13,10 +7,8 @@ import type { FetchLike } from "./signed-forward";
 
 export interface PinnedFetchOptions {
   allowHttp?: boolean;
-  /** Local development only: skip the address checks (see upstreamGuardOptions). */
   allowPrivateForTesting?: boolean;
   resolve?: AddressResolver;
-  /** Which resolved addresses are refused; private, loopback, link-local and metadata by default. */
   isBlocked?: (address: string) => boolean;
 }
 
@@ -39,7 +31,6 @@ export function createPinnedFetch(options: PinnedFetchOptions = {}): FetchLike {
   };
 
   return async (url, init) => {
-    // IP literals never reach `lookup`, so their shape check here is the address check.
     const target = assertUpstreamUrlShape(url, options);
     const client = target.protocol === "https:" ? https : http;
     const signal = init.signal ?? undefined;

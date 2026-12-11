@@ -4,13 +4,7 @@ import { cn } from "@/lib/utils";
 const LANE_RADII = [30, 21.5, 13];
 const LANE_OPACITY = [1, 0.7, 0.42];
 
-/**
- * The APICenter logo: three lanes form a gateway and one emerald request passes through.
- * The lanes take the text color, so the mark works in light and dark mode.
- * The same mark is in public/brand/apicenter-mark.svg and in the docs site's brand-mark.tsx.
- */
 export function BrandMark({ size = 24, className }: { size?: 24 | 32; className?: string }) {
-  // SVG ids are document-wide, so each mark needs its own gradient and filter ids.
   const id = useId().replace(/[^\w-]/g, "");
   return (
     <svg

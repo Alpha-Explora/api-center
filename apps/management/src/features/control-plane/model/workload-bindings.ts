@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** A Google service account bound to an application; its ID tokens authenticate as that application. */
 export const workloadBindingSchema = z.object({
   id: z.string(),
   applicationId: z.string(),
@@ -18,7 +17,6 @@ export type WorkloadBinding = z.infer<typeof workloadBindingSchema>;
 
 export type WorkloadBindingForm = { subject: string; audience: string; description: string };
 
-/** A select of the gateway's audiences when it lists any, else free text (unknown or empty list). */
 export function audienceInput(audiences: string[] | undefined): { kind: "select"; audiences: string[] } | { kind: "text" } {
   const unique = [...new Set((audiences ?? []).map((audience) => audience.trim()).filter(Boolean))];
   return unique.length ? { kind: "select", audiences: unique } : { kind: "text" };
@@ -26,7 +24,6 @@ export function audienceInput(audiences: string[] | undefined): { kind: "select"
 export type WorkloadBindingBody = { subject: string; audience: string; description?: string };
 export type WorkloadBindingErrors = Partial<Record<keyof WorkloadBindingForm, string>>;
 
-/** The gateway's bind body from the form, or what is wrong with it. */
 export function workloadBindingFormToBody(form: WorkloadBindingForm): { ok: true; body: WorkloadBindingBody } | { ok: false; errors: WorkloadBindingErrors } {
   const subject = form.subject.trim();
   const audience = form.audience.trim();

@@ -1,5 +1,3 @@
-// GET /api/v1/whoami: the application, project and environment an application key belongs to,
-// and its grants. The SDK's startup check; it reads no tenant data beyond the key's own.
 import { Controller, Get, Headers } from "@nestjs/common";
 import { UnauthorizedError } from "@shared/errors";
 import { ApplicationAccessService } from "./application-access.service";

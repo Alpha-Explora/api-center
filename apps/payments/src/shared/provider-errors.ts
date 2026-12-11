@@ -1,7 +1,3 @@
-// Provider-neutral payment errors (ADR-0010). A provider's own error codes, messages and response bodies are
-// logged, never returned: callers receive APICenter codes and neutral reasons. During the deprecation window
-// the provider's code alone is also returned as `deprecatedProviderCode`.
-
 export type NeutralPaymentErrorCode = 'PAYMENT_DECLINED' | 'PAYMENT_REQUEST_INVALID' | 'NOT_FOUND'
   | 'PROVIDER_RATE_LIMITED' | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_ERROR';
 
@@ -11,7 +7,6 @@ export type DeclineReason = 'insufficient_funds' | 'card_expired' | 'invalid_car
 export type TransferFailureCode = 'insufficient_funds' | 'invalid_destination' | 'rate_limited'
   | 'wallet_not_configured' | 'rejected' | 'failed';
 
-/** The date `deprecatedProviderCode` stops being returned (listed in contracts/public/provider-terms.json). */
 export const PROVIDER_CODE_SUNSET = '2027-03-01';
 
 const DECLINES: Record<string, DeclineReason> = {
@@ -60,7 +55,6 @@ export function declineMessage(reason: DeclineReason): string {
   return DECLINE_MESSAGES[reason];
 }
 
-/** Translates a provider HTTP error into the error APICenter returns. */
 export function toNeutralError(status: number, providerCode: string | undefined):
   { status: number; code: NeutralPaymentErrorCode; message: string; reason?: DeclineReason } {
   if (status === 400 || status === 402 || status === 422) {
@@ -80,7 +74,6 @@ export function toNeutralError(status: number, providerCode: string | undefined)
   return { status: 502, code: 'PROVIDER_ERROR', message: 'The payment provider could not complete the request.' };
 }
 
-/** Translates a provider's transfer failure into the payout failure code APICenter returns. */
 export function toTransferFailure(providerCode: string | null | undefined): TransferFailureCode | null {
   if (!providerCode) return null;
   const code = providerCode.toLowerCase();

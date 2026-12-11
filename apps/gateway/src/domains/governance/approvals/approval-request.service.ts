@@ -32,10 +32,6 @@ interface ApprovalPrisma {
   approvalRequest: ApprovalRequestDelegate;
 }
 
-/**
- * How long an approval stays usable. An approval vouches for the state its approver saw; after a
- * week the project, its readiness and the approver's own role may all have changed.
- */
 export const APPROVAL_VALIDITY_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Injectable()
@@ -48,7 +44,6 @@ export class ApprovalRequestService {
     this.approvalPrisma = prisma as unknown as ApprovalPrisma;
   }
 
-  /** `transaction`: create it in the caller's transaction, so it commits with whatever else that writes. */
   async createRequest(
     input: CreateApprovalRequestInput,
     transaction?: Prisma.TransactionClient,
@@ -74,7 +69,6 @@ export class ApprovalRequestService {
     });
   }
 
-  /** The latest requests for one action on one target, newest first. */
   async listForTarget(actionType: ApprovalRequest["actionType"], targetId: string): Promise<ApprovalRequest[]> {
     return this.approvalPrisma.approvalRequest.findMany({
       where: { actionType, targetId },
@@ -83,7 +77,6 @@ export class ApprovalRequestService {
     });
   }
 
-  /** One request, only when it is for this action and target; otherwise undefined. */
   async findForTarget(
     approvalRequestId: string,
     actionType: ApprovalRequest["actionType"],
@@ -93,12 +86,10 @@ export class ApprovalRequestService {
     return request && request.actionType === actionType && request.targetId === targetId ? request : undefined;
   }
 
-  /** Whether an approved request can no longer be used. */
   static isExpired(request: Pick<ApprovalRequest, "status" | "approvedAt">, now = Date.now()): boolean {
     return request.status === "approved" && request.approvedAt != null && now - new Date(request.approvedAt).getTime() > APPROVAL_VALIDITY_MS;
   }
 
-  /** Pending requests for one action, newest first, optionally only for these targets. */
   async listPending(actionType: ApprovalRequest["actionType"], targetIds?: string[]): Promise<ApprovalRequest[]> {
     if (targetIds && targetIds.length === 0) return [];
     return this.approvalPrisma.approvalRequest.findMany({
@@ -108,7 +99,6 @@ export class ApprovalRequestService {
     });
   }
 
-  /** Requests for one action decided since `since` (approved, rejected, applied or cancelled), newest first. */
   async listDecided(actionType: ApprovalRequest["actionType"], since: Date, targetIds?: string[]): Promise<ApprovalRequest[]> {
     if (targetIds && targetIds.length === 0) return [];
     return this.approvalPrisma.approvalRequest.findMany({
@@ -253,10 +243,6 @@ export class ApprovalRequestService {
     }
   }
 
-  /**
-   * Moves a request out of `fromStatus` in one conditional update. If another
-   * request already moved it, the update matches nothing and the caller gets a 409.
-   */
   private async transition(
     approvalRequestId: string,
     fromStatus: ApprovalRequestStatus,

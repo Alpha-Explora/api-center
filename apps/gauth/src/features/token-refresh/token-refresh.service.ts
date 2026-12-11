@@ -3,7 +3,6 @@ import { postGoogleTokenRequest } from '../../shared/google-provider';
 
 const googleTokenUrl = process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token';
 
-/** The request body fields the token refresh reads. */
 export interface TokenRefreshRequest {
   refreshToken?: string;
 }

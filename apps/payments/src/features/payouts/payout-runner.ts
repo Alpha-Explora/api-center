@@ -1,9 +1,3 @@
-// The scheduled payout job. `schedule` runs hourly: it settles open transfers, pays every pool whose
-// weekly slot has passed (isDue decides per project), then publishes the events it queued.
-// `reconcile` runs every few minutes and only settles and publishes.
-//
-//   node dist/features/payouts/payout-runner.js schedule|reconcile
-
 import { createPaymentEventPool, drainPaymentEventOutbox } from '../../events/paymentEventDispatcher';
 import { hasPaymentEventTopic } from '../../events/pubsubPublisher';
 import { PaymentOwnerStore } from '../../shared/payment-owner-store';
@@ -33,7 +27,6 @@ export async function main(argv: string[], deps?: RunnerDeps): Promise<number> {
     runner.log(JSON.stringify({ type: 'apicenter_payout_run', command, environment: runner.environment, reconciled,
       ...(report ? { paid: report.paid.length, skipped: report.skipped.length, floatLow: report.floatLow,
         failed: report.failed.length } : {}) }));
-    // The other pools were still paid, but a failed pool must fail the job so it is noticed.
     return report?.failed.length ? 1 : 0;
   } catch (error) {
     runner.log(JSON.stringify({ type: 'apicenter_payout_run_failed', command, environment: runner.environment,

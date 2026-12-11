@@ -51,7 +51,6 @@ describe("project role changes keep an administrator", () => {
     prisma = createFakeControlPlanePrisma();
     prisma.organization.rows.push({ id: ORG, status: "active" });
     prisma.cpProject.rows.push({ id: PROJECT, organizationId: ORG, slug: "guarded", name: "Guarded", status: "active" });
-    // A legacy organization: nobody is an owner or admin, so only explicit project admins administer.
     for (const email of ["dev@example.test", "dev2@example.test"]) {
       prisma.organizationMember.rows.push({ organizationId: ORG, email, role: "operator", status: "active", subject: null });
     }
@@ -117,7 +116,6 @@ describe("project role changes keep an administrator", () => {
     prisma.cpTeamMember.rows.push({ organizationId: ORG, teamId: "tm_ops", email: "dev@example.test" });
     await assign({ teamId: "tm_ops" }, "admin");
     await expect(people.removeTeamMember(ORG, "tm_ops", "dev@example.test", actor)).rejects.toMatchObject({ code: "LAST_PROJECT_ADMIN" });
-    // Leaving the organization removes the team's last active person too.
     await expect(people.removeMember(ORG, "dev@example.test", actor)).rejects.toMatchObject({ code: "LAST_PROJECT_ADMIN" });
 
     prisma.cpTeamMember.rows.push({ organizationId: ORG, teamId: "tm_ops", email: "dev2@example.test" });

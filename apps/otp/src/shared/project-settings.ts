@@ -1,12 +1,3 @@
-// Per-project OTP settings. Code length and expiry are the project's defaults: a request's `digits`
-// or `ttlSeconds` still wins, within the platform bounds. The attempt cap and the message template
-// always apply. A null field means the platform default.
-//
-// The template is sent through APICenter's own Twilio and Resend senders, so it is held to one line
-// of body text around the code: no links, web addresses or phone numbers. {{project}} is the
-// project's name, which also names the email's sender and subject. Changing the template needs a
-// project admin at the gateway.
-
 import type { SmsDeliverySettings } from '@apicenter/runtime';
 
 export interface OtpProjectSettings extends SmsDeliverySettings {
@@ -24,21 +15,16 @@ export type OtpSettingsUpdate = Pick<OtpProjectSettings, 'projectId' | 'environm
 export const OTP_BOUNDS = {
   codeLength: { min: 4, max: 10, default: 6 },
   expirySeconds: { min: 60, max: 3600, default: 300 },
-  // Without a cap, a 4-digit code with a one-hour expiry allowed about 300 guesses at the verify rate limit.
   maxAttempts: { min: 1, max: 10, default: 5 },
   messageTemplateMaxLength: 300,
 } as const;
 
 export const DEFAULT_OTP_MESSAGE_TEMPLATE = 'Your {{project}} verification code is {{code}}';
 
-/** The name messages carry when the gateway did not send the project's name. */
 export const FALLBACK_PROJECT_NAME = 'APICenter';
 
-// Spaces only inside the braces: the table's check finds {{code}} after removing spaces, not newlines.
 const PLACEHOLDER = /\{\{[ ]*([A-Za-z]+)[ ]*\}\}/g;
-/** A URL scheme, www., or anything shaped like a domain name (example.com, bit.ly, a@b.co). */
 const LINK = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/i;
-/** Seven or more digits, allowing one space, dot, dash or bracket between them. */
 const PHONE = /\+?\d(?:[\s().-]?\d){6,}/;
 const KNOWN_PLACEHOLDERS = new Set(['code', 'minutes', 'project']);
 
@@ -49,7 +35,6 @@ export function hasOtpSettings(values: OtpSettingsValues | null | undefined): bo
     (values!.codeLength !== null || values!.expirySeconds !== null || values!.maxAttempts !== null || values!.messageTemplate !== null);
 }
 
-/** Parses a PUT body. Omitted fields are cleared, so a PUT replaces the whole configuration. */
 export function parseOtpSettingsInput(body: unknown): { ok: true; value: OtpSettingsValues } | { ok: false; message: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, message: 'Expected a JSON object.' };
   const input = body as Record<string, unknown>;
@@ -81,7 +66,6 @@ export function parseOtpSettingsInput(body: unknown): { ok: true; value: OtpSett
   return { ok: true, value: { codeLength: codeLength.value, expirySeconds: expirySeconds.value, maxAttempts: maxAttempts.value, messageTemplate } };
 }
 
-/** Why a message template is unusable, or null when it is fine. */
 export function otpTemplateProblem(template: string): string | null {
   if (!template) return 'messageTemplate must not be empty.';
   if (template.length > OTP_BOUNDS.messageTemplateMaxLength) {
@@ -106,7 +90,6 @@ export interface OtpPolicy {
   template: string;
 }
 
-/** The policy one generation uses: request values, then project settings, then platform defaults. */
 export function resolveOtpPolicy(request: { digits?: unknown; ttlSeconds?: unknown }, settings: OtpSettingsValues | null): OtpPolicy {
   const pick = (requested: unknown, configured: number | null | undefined, bounds: { min: number; max: number; default: number }) => {
     const value = Number(requested) || configured || bounds.default;
@@ -125,17 +108,11 @@ export function renderOtpMessage(template: string, code: string, ttlSeconds: num
   return template.replace(PLACEHOLDER, (_match, name: string) => (name === 'code' ? code : name === 'project' ? projectName : minutes));
 }
 
-/**
- * The project name a message may carry. A name with a link, web or email address, or phone number
- * falls back to APICenter's: messages leave from APICenter's own senders, which the template rules
- * keep free of those, and a project name must not reopen that.
- */
 export function messageProjectName(name: string | undefined): string {
   if (!name) return FALLBACK_PROJECT_NAME;
   return LINK.test(name) || PHONE.test(name) ? FALLBACK_PROJECT_NAME : name;
 }
 
-/** The expiry as whole minutes, at least one. */
 export function expiryMinutes(ttlSeconds: number): number {
   return Math.max(1, Math.round(ttlSeconds / 60));
 }

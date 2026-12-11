@@ -6,7 +6,6 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
       "@tests": fileURLToPath(new URL("./tests", import.meta.url)),
-      // Tests import lib/server modules directly, as the server does, so use server-only's server (empty) build.
       "server-only": fileURLToPath(new URL("../../node_modules/server-only/empty.js", import.meta.url)),
     },
   },

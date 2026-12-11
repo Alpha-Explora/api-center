@@ -2,7 +2,6 @@ import { isValidElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "@/app/(management)/settings/page";
 
-/** Every string and prop value in a server component's output: what its RSC payload would carry. */
 function serializedValues(node: ReactNode, out: string[] = []): string[] {
   if (node === null || node === undefined || typeof node === "boolean") return out;
   if (typeof node === "string" || typeof node === "number") {

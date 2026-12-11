@@ -33,10 +33,8 @@ import { PaymentReturnLinks } from "../payment-return/payment-return-links";
 const internalBaseUrl = paymentRuntimeUrl;
 const internalToken = paymentRuntimeToken;
 
-/** `deprecatedProviderCode` is returned until this date (ADR-0010; contracts/public/provider-terms.json). */
 export const PROVIDER_CODE_SUNSET = "Mon, 01 Mar 2027 00:00:00 GMT";
 
-/** Whether a response still carries a deprecated value: the provider's own code, or a provider_wallet destination. */
 export function usesDeprecatedProviderCode(body: unknown): boolean {
   const record: {
     error?: { details?: { deprecatedProviderCode?: unknown } };
@@ -76,8 +74,6 @@ export class PaymentsController {
       });
       return;
     }
-    // The key needs a grant for this operation's action. Records belong to its organization and
-    // project.
     const call = await this.applications.authorizeAction({
       bearer,
       capability: "payments",
@@ -93,7 +89,6 @@ export class PaymentsController {
       environment: call.identity.environmentKind,
     };
     authReq.caller = call.identity;
-    // The request log shows the action this request was authorized for.
     res.locals.diagnosticAction = call.action;
     res.on("finish", () => {
       void this.applications.recordOutcome(call, res.statusCode);
@@ -147,8 +142,6 @@ export class PaymentsController {
     const idempotencyKey = req.get("Idempotency-Key")?.trim() || undefined;
     if (operation.resource === "payeeOnboarding") res.setHeader("Cache-Control", "no-store");
     const idempotencyInput = { principal, method: req.method, path, key: idempotencyKey, body: req.body };
-    // A retry of a completed request replays its stored response; it is not a new payment, so it
-    // neither counts toward the rate limit nor meets a limit lowered after the original succeeded.
     const replay = await this.idempotency.peekReplay(idempotencyInput);
     if (!replay) await this.enforceLimits(principal, req.method, runtimeBody);
     const lookup = replay ? { replay } : await this.idempotency.lookupOrValidate(idempotencyInput);
@@ -166,8 +159,6 @@ export class PaymentsController {
 
     const headers: Record<string, string> = {
       "content-type": "application/json",
-      // The runtime scopes records by this signed context once it has the verification keys; the
-      // unsigned headers below remain for runtimes that do not have them yet, and must match it.
       "x-apicenter-context": call.signedContext,
       "x-apicenter-environment": env,
       "x-apicenter-consumer-service-id": principal.consumerServiceId,
@@ -175,15 +166,11 @@ export class PaymentsController {
       "x-apicenter-project-id": principal.projectId,
     };
     headers.authorization = `Bearer ${token}`;
-    // The payments runtime reads its internal token from Authorization. Cloud Run
-    // checks the caller's Google identity in X-Serverless-Authorization and
-    // forwards Authorization to the container unchanged.
     let cloudRunAuthorization: string | undefined;
     try {
       cloudRunAuthorization = await getCloudRunAuthorizationHeader(upstreamUrl);
     } catch (error: unknown) {
       await this.preserveUnknownOutcome({ principal, method: req.method, path, key: idempotencyKey });
-      // The cause can name internal hosts; it goes to the log, and the caller gets a fixed message.
       this.logger.error(`Payment upstream authentication failed: ${error instanceof Error ? error.message : String(error)}`);
       res.status(HttpStatus.BAD_GATEWAY).json({
         success: false,
@@ -201,7 +188,6 @@ export class PaymentsController {
       method: req.method,
       url: upstreamUrl,
       headers,
-      // A paged list sends the runtime only its page; other routes pass their query on.
       params: operation.paged ? pageQuery(req.query) : req.query,
       data: runtimeBody,
       timeout: Number(process.env.APICENTER_PAYMENTS_TIMEOUT_MS || 15000),
@@ -344,7 +330,6 @@ export class PaymentsController {
       "paymentLinkId",
       "customerId",
       "planId",
-      // A payout also names its payee, so its own id is checked first.
       "payoutId",
       "allocationId",
       "payeeId",
@@ -366,8 +351,6 @@ export class PaymentsController {
     try {
       await this.idempotency.markUnknown(input);
     } catch {
-      // The durable reservation created before the upstream request remains in
-      // place, so stale provider keys still fail closed if the database is unavailable.
       this.logger.error(
         "Unable to update the payment idempotency outcome marker",
       );

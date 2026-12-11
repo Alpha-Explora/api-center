@@ -3,11 +3,9 @@ import { DEFAULT_SMS_PREFIXES, parseSmsDeliverySettings, smsDailyLimitDefault, r
 import type { SmsRepositoryInterface } from './sms-repository.interface';
 import { isValidSmsSenderId } from './project-sender';
 
-/** GET reads, PUT pins and DELETE clears one project environment's SMS sender ID. */
 export function createSmsSenderAdminHandler(deps: {
   store: SmsRepositoryInterface;
   expectedToken: string | undefined;
-  /** Whether the platform has its own sender for projects that pin none. */
   platformSenderConfigured: boolean;
 }) {
   return async (req: Request, res: Response): Promise<void> => {

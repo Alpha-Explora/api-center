@@ -70,7 +70,6 @@ export class PlatformOperatorsService {
     this.cache = undefined;
   }
 
-  /** Written in the change's transaction: an operator is never added or removed without its audit event. */
   private async record(db: Prisma.TransactionClient, action: "added" | "removed", email: string, actor: string) {
     await this.audit.recordRequired({
       type: `platform.operator.${action}`, actionFamily: "lifecycle", severity: "info",

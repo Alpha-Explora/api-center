@@ -1,7 +1,3 @@
-// Forwards a capability request made with a control-plane application credential. The caller's
-// key never leaves the gateway: the runtime receives only an allowlisted set of request headers
-// and the signed runtime context.
-
 import { Injectable, Optional } from "@nestjs/common";
 import type { Response } from "express";
 import { randomUUID } from "node:crypto";
@@ -61,9 +57,7 @@ export class ApplicationCapabilityProxy {
       throw error;
     }
     req.caller = call.identity;
-    // The request log shows the action this request was authorized for.
     res.locals.diagnosticAction = call.action;
-    // Tells the developer why a test message never arrived.
     if (call.deliverySuppressed) res.setHeader("X-APICenter-Test-Delivery", "suppressed");
     const route = this.routing.resolve(capability, call.identity.environmentKind);
     await forwardSigned({
@@ -77,13 +71,11 @@ export class ApplicationCapabilityProxy {
       fetchImpl: this.fetchImpl,
       cloudRunAuthorizer: this.authorizeUpstream,
       timeoutMs: this.timeoutMs,
-      // Recorded on a timeout or an unreachable runtime too, so usage shows the failure.
       onComplete: (status) => this.access.recordOutcome(call, status),
     });
   }
 }
 
-/** `/api/v1/shared/email/status/abc` → `/status/abc`. Rejects traversal and encoded separators. */
 export function relativeCapabilityPath(requestPath: string, capability: string): string {
   try {
     return relativeUpstreamPath(requestPath, `${PATH_PREFIX}/${capability}`);

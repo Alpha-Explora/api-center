@@ -1,7 +1,3 @@
-// Checks that each shared-service runtime role runs its own queries and is refused on other schemas.
-// Runs against a database built by "npm run db:verify:replay".
-//
-//   DATABASE_URL=postgres://... npm run db:test:runtime-roles
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');
@@ -21,7 +17,6 @@ test.after(async () => {
   if (client) await client.end();
 });
 
-// Runs one statement as the given role inside a transaction that is always rolled back.
 async function asRole(role, sql) {
   await client.query('begin');
   try {

@@ -35,7 +35,6 @@ describe('OTP settings parsing', () => {
 
   it('keeps the template to one line of text: no newlines, links, addresses or phone numbers', () => {
     expect(otpTemplateProblem('Your Acme code is {{code}}.\nCall us')).toMatch(/one line/);
-    // A newline inside the braces passes no placeholder check, so the table never sees it either.
     expect(otpTemplateProblem('Code {{\ncode}}')).not.toBeNull();
     expect(otpTemplateProblem('Code {{ code }}')).toBeNull();
     for (const template of [
@@ -58,7 +57,6 @@ describe('OTP settings parsing', () => {
 describe('OTP policy', () => {
   it('prefers request values, then project settings, then platform defaults', () => {
     expect(resolveOtpPolicy({}, null)).toEqual({ digits: 6, ttlSeconds: 300, maxAttempts: 5, template: DEFAULT_OTP_MESSAGE_TEMPLATE });
-    // A project that sets no cap still gets the platform's five wrong attempts.
     expect(resolveOtpPolicy({}, { codeLength: 8, expirySeconds: null, maxAttempts: null, messageTemplate: null }).maxAttempts).toBe(5);
     const settings = { codeLength: 8, expirySeconds: 600, maxAttempts: 3, messageTemplate: 'Code {{code}}' };
     expect(resolveOtpPolicy({}, settings)).toEqual({ digits: 8, ttlSeconds: 600, maxAttempts: 3, template: 'Code {{code}}' });

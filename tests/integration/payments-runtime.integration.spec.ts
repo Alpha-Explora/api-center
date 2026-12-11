@@ -9,7 +9,6 @@ import { PaymentLimitsService } from '../../apps/gateway/src/domains/payments/fe
 import { ApplicationAccessService } from '../../apps/gateway/src/domains/control-plane/application-access.service';
 
 const KEY = 'ak_test_aaaaaaaaaaaaaaaa_' + 'b'.repeat(43);
-// The control plane accepts KEY for the integration application, organization and project.
 const applications = {
   authorizeAction: jest.fn(async ({ bearer, action }: { bearer: string; action: string }) => {
     if (bearer !== KEY) throw Object.assign(new Error('Invalid application key'), { status: 401 });
@@ -60,7 +59,6 @@ describe('payment gateway to runtime integration', () => {
       controllers: [PaymentsController],
       providers: [
         PaymentIdempotencyService,
-        // Without DATABASE_ENABLED the real limits service applies plan defaults in memory.
         { provide: PaymentLimitsService, useFactory: () => new PaymentLimitsService({} as never) },
         { provide: ApplicationAccessService, useValue: applications },
         PaymentReturnLinks,

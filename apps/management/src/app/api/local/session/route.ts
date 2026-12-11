@@ -4,7 +4,6 @@ import { sessionErrorResponse } from "@/lib/server/session-error-response";
 import { clearedSessionCookie, isSecureConsole, issueSessionToken, sessionCookie, sessionKeyFrom } from "@/lib/server/console-session";
 import { getManagementAuthConfig } from "@/lib/server/management-auth";
 
-/** The signed-in person: from the session cookie, or a Google ID token from a tab that signed in before it. */
 export async function GET(request: Request) {
   try {
     const { session } = await authenticateConsoleRequest(request);
@@ -14,10 +13,6 @@ export async function GET(request: Request) {
   }
 }
 
-/**
- * Signs in: checks the Google ID token in the body and the account's APICenter access, then sets the
- * console session cookie (12 hours, HttpOnly).
- */
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return forbidden();
   const body = (await request.json().catch(() => undefined)) as { credential?: unknown } | undefined;
@@ -45,7 +40,6 @@ export async function POST(request: Request) {
   }
 }
 
-/** Signs out of this browser. */
 export async function DELETE(request: Request) {
   if (!isSameOriginRequest(request)) return forbidden();
   const response = NextResponse.json({ success: true });

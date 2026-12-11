@@ -1,6 +1,3 @@
-// Operators see all requests. Organization members can follow feature requests for projects they
-// can read and see activation and API access requests for projects they manage.
-
 import { Controller, Get, Param, Query, Req, UseGuards } from "@nestjs/common";
 import { ForbiddenError, ValidationError } from "@shared/errors";
 import { ConsoleAccessService } from "./console-access.service";
@@ -37,13 +34,11 @@ export class ApprovalsQueueController {
   }
 }
 
-/** Marks the actor's own requests: the decide routes refuse a requester deciding their own. */
 function withRequester(actor: ConsoleActor, items: ApprovalItem[]) {
   const self = actor.kind === "member" ? actor.email : undefined;
   return items.map((item) => ({ ...item, requestedByYou: self !== undefined && item.requestedBy.toLowerCase() === self }));
 }
 
-/** `?state=decided` asks for recently decided items; anything else (or nothing) means waiting ones. */
 function queueState(raw: unknown): "pending" | "decided" {
   if (raw === undefined || raw === "pending") return "pending";
   if (raw === "decided") return "decided";

@@ -5,10 +5,6 @@ export const PAYMENT_METHODS = ['card', 'gcash', 'paymaya', 'qrph'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 const WALLET_METHODS = ['gcash', 'paymaya'] as const;
 
-/**
- * The methods an environment offers: APICENTER_PAYMENT_METHODS_TEST / _LIVE, comma-separated. A method
- * the PayMongo account is not approved for belongs out of the list, so apps can hide it.
- */
 export function enabledPaymentMethods(environment: 'test' | 'live', env: NodeJS.ProcessEnv = process.env): PaymentMethod[] {
   const configured = env[`APICENTER_PAYMENT_METHODS_${environment.toUpperCase()}`];
   if (configured === undefined) return [...PAYMENT_METHODS];
@@ -19,8 +15,6 @@ export function enabledPaymentMethods(environment: 'test' | 'live', env: NodeJS.
 const money = z.object({ amountMinor: z.number().int().positive(), currency: z.literal('PHP') });
 const reference = z.string().min(1).max(255);
 const link = z.string().min(1).max(2048);
-/** Payee shares of a payment; held when it is paid, paid out once the project releases them. */
-// One share is paid in one transfer, so it can be no larger than one InstaPay transfer (₱50,000).
 const allocationAmount = z.object({ amountMinor: z.number().int().positive().max(5_000_000), currency: z.literal('PHP') });
 const allocations = z.array(z.object({ payeeId: z.string().regex(/^pye_[A-Za-z0-9]+$/), amount: allocationAmount }).strict())
   .min(1).max(20).optional();
@@ -30,7 +24,6 @@ const schemas = {
   checkout: z.object({ referenceId: reference, amount: money, successUrl: link, cancelUrl: link,
     paymentMethods: z.array(z.enum(PAYMENT_METHODS)).min(1).max(PAYMENT_METHODS.length).optional(),
     metadata: z.record(z.string(), z.string()).optional(), allocations }),
-  // A wallet intent names its wallet and where the wallet returns the customer; a plain intent has neither.
   intent: z.object({ referenceId: reference, amount: money, paymentMethod: z.enum(WALLET_METHODS).optional(),
     returnUrl: link.optional(), description: z.string().max(255).optional(),
     billing: z.object({ name: z.string().trim().min(1).max(255).optional(), email: z.email().optional(),
@@ -55,7 +48,6 @@ const schemas = {
   destination: z.discriminatedUnion('type', [
     z.object({ type: z.literal('instapay'), bic: z.string().regex(/^[A-Z0-9]{8}([A-Z0-9]{3})?$/), accountNumber, accountName }).strict(),
     z.object({ type: z.literal('wallet'), accountNumber, accountName }).strict(),
-    // Deprecated: the same as `wallet`, accepted until 2027-03-01 (ADR-0010).
     z.object({ type: z.literal('provider_wallet'), accountNumber, accountName }).strict(),
   ]),
   archive: z.object({ archive: z.boolean() }),
@@ -75,10 +67,6 @@ const schemas = {
 type Shape = keyof typeof schemas;
 type Resource = 'checkout' | 'intent' | 'qrph' | 'payment_link' | 'customer' | 'plan' | 'refund' | 'subscription' | 'invoice'
   | 'payee' | 'payeeOnboarding' | 'allocation' | 'payout' | 'capabilities' | 'records';
-/**
- * `paged`: a list the runtime pages with `limit` (1-200) and `cursor`. Its body stays a plain array and
- * the next page's cursor travels in the X-Next-Cursor response header.
- */
 type Operation = { method: string; pattern: RegExp; scope: string; target: (match: RegExpMatchArray) => string;
   resource: Resource; shape?: Shape; paged?: true };
 
@@ -127,21 +115,17 @@ const operations: Operation[] = [
 
 export const NEXT_CURSOR_HEADER = 'X-Next-Cursor';
 const PAGE_QUERY = ['limit', 'cursor'] as const;
-// Runtime cursors are base64url; anything else is not passed on as a response header.
 const CURSOR = /^[A-Za-z0-9_-]{1,2048}$/;
 
-/** The page a paged list asks the runtime for: `limit` and `cursor` when given as single values. */
 export function pageQuery(query: unknown): Partial<Record<(typeof PAGE_QUERY)[number], string>> {
   const values = query && typeof query === 'object' ? (query as Record<string, unknown>) : {};
   return Object.fromEntries(PAGE_QUERY.flatMap((name) => (typeof values[name] === 'string' ? [[name, values[name]]] : [])));
 }
 
-/** The runtime's cursor for the next page, when it sent a well-formed one. */
 export function nextCursor(header: unknown): string | undefined {
   return typeof header === 'string' && CURSOR.test(header) ? header : undefined;
 }
 
-/** Resolve a public payment route to its authorized runtime operation. */
 export function resolvePaymentOperation(method: string, path: string) {
   const operation = operations.find((candidate) => candidate.method === method.toUpperCase()
     && candidate.pattern.test(path));
@@ -153,7 +137,6 @@ export function resolvePaymentOperation(method: string, path: string) {
 export interface PaymentRequestContext {
   serviceId: string;
   enabledMethods: readonly PaymentMethod[];
-  /** The link to hand the provider for a customer-facing return URL. */
   returnLink: (url: string) => string;
 }
 
@@ -163,7 +146,6 @@ function assertEnabled(methods: readonly string[], enabled: readonly PaymentMeth
     message: `Not enabled for this environment: ${unavailable.join(', ')}` });
 }
 
-/** Validate and translate a public payment request before proxying it to the runtime. */
 export function paymentRequestBody(shape: Shape | undefined, input: unknown, context: PaymentRequestContext): unknown {
   if (!shape) return undefined;
   const result = schemas[shape].safeParse(input || {});
@@ -217,7 +199,6 @@ function responseCurrency(raw: Record<string, unknown>): string | undefined {
   return typeof raw.currency === 'string' ? raw.currency : undefined;
 }
 
-/** The public view of a payee's destination: the account number is masked to its last four digits. */
 function publicDestination(value: unknown) {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
@@ -256,7 +237,6 @@ function withAllocations<T extends Record<string, unknown>>(view: T, raw: Record
     ? { ...view, allocations: (raw.allocations as Record<string, unknown>[]).map(publicAllocation) } : view;
 }
 
-/** Project a runtime result onto the provider-neutral public payment response shape. */
 export function paymentResponseBody(resource: Resource, upstream: unknown, includeHostedVerification = true): unknown {
   if (!upstream || typeof upstream !== 'object') return upstream;
   const envelope = upstream as { success?: boolean; data?: unknown; error?: unknown };
@@ -302,7 +282,6 @@ export function paymentResponseBody(resource: Resource, upstream: unknown, inclu
     }
   };
   const data = envelope.data as Record<string, unknown>;
-  // Payee and payout lists are cursor pages: map each record and keep the cursor.
   if ((resource === 'payee' || resource === 'payout') && Array.isArray(data.records)) {
     return { success: true, data: { records: data.records.map(map), ...(data.nextCursor ? { nextCursor: data.nextCursor } : {}) } };
   }

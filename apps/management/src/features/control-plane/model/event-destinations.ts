@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-/**
- * Where an application receives payment events: a signed HTTPS webhook, or a Pub/Sub push endpoint.
- * A webhook can be limited to chosen event types (`eventTypes`, empty for all); a Pub/Sub push
- * destination always receives every type.
- */
 export const destinationStatusSchema = z.enum(["provisioning", "active", "failed", "disabled"]);
 
 export const eventDestinationSchema = z.object({
@@ -20,7 +15,6 @@ export const eventDestinationSchema = z.object({
   subscriptionName: z.string().nullable(),
   webhookUrl: z.string().nullable(),
   secretRotatedAt: z.string().nullable(),
-  /** Event types delivered; empty or missing (gateways before the filter) delivers every type. */
   eventTypes: z.array(z.string()).optional(),
   status: destinationStatusSchema,
   lastError: z.string().nullable(),
@@ -39,22 +33,18 @@ export const rotatedSecretSchema = eventDestinationSchema.extend({
 });
 export type RotatedSecret = z.infer<typeof rotatedSecretSchema>;
 
-/** Standard Webhooks headers every delivery carries. */
 export const WEBHOOK_HEADERS = ["webhook-id", "webhook-timestamp", "webhook-signature"] as const;
 
 export const TRANSPORT_LABELS: Record<EventDestination["transport"], string> = { webhook: "Webhook", "pubsub-push": "Pub/Sub push (Google Cloud)" };
 
-/** Where deliveries go: the customer's URL for a webhook (the push endpoint is APICenter's relay), the push endpoint for Pub/Sub. */
 export function destinationEndpoint(destination: EventDestination): string {
   return destination.transport === "webhook" ? (destination.webhookUrl ?? destination.pushEndpoint) : destination.pushEndpoint;
 }
 
-/** The gateway allows one destination per application unless it is disabled. */
 export function liveDestinationFor(applicationId: string, destinations: EventDestination[]): EventDestination | undefined {
   return destinations.find((destination) => destination.recipientApplicationId === applicationId && destination.status !== "disabled");
 }
 
-/** Disabled destinations last, newest first within each group. */
 export function sortDestinations(destinations: EventDestination[]): EventDestination[] {
   return [...destinations].sort((a, b) => {
     const disabled = Number(a.status === "disabled") - Number(b.status === "disabled");
@@ -62,7 +52,6 @@ export function sortDestinations(destinations: EventDestination[]): EventDestina
   });
 }
 
-/** What the person should be told after a create call returned. Provisioning can fail with a 200. */
 export type CreateOutcome<T extends EventDestination> = { kind: "created"; destination: T } | { kind: "failed"; destination: T; error: string };
 
 export function createOutcome<T extends EventDestination>(destination: T): CreateOutcome<T> {
@@ -75,7 +64,6 @@ export function createOutcome<T extends EventDestination>(destination: T): Creat
 const APPLICATION_ID = /^app_[a-z0-9]{24}$/;
 const BLOCKED_HOSTS = new Set(["localhost", "metadata.google.internal", "metadata", "instance-data"]);
 
-/** The gateway's URL shape checks: https, no credentials, not an obviously private host. DNS is checked by the gateway. */
 export function publicHttpsUrlProblem(value: string): string | null {
   let url: URL;
   try {
@@ -117,7 +105,6 @@ export const webhookFormSchema = z.object({ recipientApplicationId: recipient, u
 export type WebhookForm = { recipientApplicationId: string; url: string };
 export type WebhookBody = z.infer<typeof webhookFormSchema> & { eventTypes?: string[] };
 
-/** An empty `eventTypes` (every type) is left out of the body. */
 export function webhookBody(form: WebhookForm, eventTypes: string[] = []): WebhookBody {
   return { ...webhookFormSchema.parse(form), ...(eventTypes.length ? { eventTypes } : {}) };
 }

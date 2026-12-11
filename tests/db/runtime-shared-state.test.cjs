@@ -1,7 +1,3 @@
-// Runs the runtime idempotency and send-limit stores (which replaced Redis) as each runtime's own
-// database role, against a database built by "npm run db:verify:replay".
-//
-//   DATABASE_URL=postgres://... npm run db:test:shared-state
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');
@@ -15,7 +11,6 @@ const runtimes = [
   { schema: 'shared_otp', role: 'otp_runtime' },
 ];
 
-/** A connection that acts as the runtime's role, as the deployed runtime does. */
 function urlAs(role) {
   const url = new URL(databaseUrl);
   url.searchParams.set('options', `-c role=${role}`);
@@ -47,7 +42,6 @@ for (const { schema, role } of runtimes) {
 
     await store.complete('k1', body, { messageId: 'm1' });
     assert.deepEqual(await store.claim('k1', body), { status: 'replay', response: { messageId: 'm1' } });
-    // A second completion keeps the first response.
     await store.complete('k1', body, { messageId: 'other' });
     assert.deepEqual(await store.claim('k1', body), { status: 'replay', response: { messageId: 'm1' } });
 

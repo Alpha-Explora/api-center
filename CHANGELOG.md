@@ -73,6 +73,7 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ### Changed
 
+- Code no longer carries prose comments ([ADR-0011](docs/adr/0011-no-prose-comments.md)). The 2,710 comments were deleted (about 3,500 lines); their decisions moved into decision registers (ADR-0012 to ADR-0017) and the shortcuts they excused are tracked as issues. `npm run check:comments` fails CI on any new prose comment. Directives, JSDoc type annotations in JavaScript and the SDK's and contracts' published JSDoc stay.
 - Payments: a retried payment request with the same `Idempotency-Key` is answered from the stored response before rate and amount limits are counted, so a retry of a payment that succeeded no longer gets 429 or 422.
 - Payments: the paid-webhook path publishes only its own event. Follow-on events such as `allocation.held` go out on the next scheduled dispatcher run, a little later than before. Published outbox rows are kept 90 days (migration `20261210001000`).
 - Payments: a PayMongo webhook whose signed timestamp is more than 15 days from now is refused, in the gateway and the payments runtime (`PAYMONGO_WEBHOOK_TOLERANCE_SECONDS` overrides the runtime's window). Replays inside the window are still caught by event ID.

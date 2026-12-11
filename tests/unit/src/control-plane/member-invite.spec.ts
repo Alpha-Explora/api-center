@@ -46,7 +46,6 @@ beforeEach(() => {
   audit = {
     record: jest.fn().mockResolvedValue(undefined),
     recordRequired: requiredAudit(),
-    // Answers from the fake audit table, as AuditEventsService.hasEventSince does from the real one.
     hasEventSince: jest.fn(async (query: { action: string; resourceType: string; resourceId: string; since: Date }) =>
       prisma.auditEvent.rows.some(
         (row) =>
@@ -190,7 +189,6 @@ describe("MemberInviteService", () => {
     expect(await invites.invite(input)).toMatchObject({ status: "not_sent", reason: "RECENTLY_INVITED" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(audit.record).toHaveBeenLastCalledWith(expect.objectContaining({ type: "control_plane.member.invite_not_sent", payload: expect.objectContaining({ reason: "RECENTLY_INVITED" }) }));
-    // Another organization, or another person, is a different invite.
     prisma.organization.rows.push({ id: "6f1c1d1e-0000-4000-8000-0000000000d2", name: "Other", slug: "other", status: "active" });
     expect(await invites.invite({ ...input, organizationId: "6f1c1d1e-0000-4000-8000-0000000000d2" })).toMatchObject({ status: "sent" });
     expect(await invites.invite({ ...input, email: "ana@serbizio.ph" })).toMatchObject({ status: "sent" });
@@ -254,7 +252,6 @@ describe("adding a member", () => {
     const invite = jest.fn().mockResolvedValue({ status: "sent" });
     const controller = controllerWith(invite);
     const body = { role: "developer", projects: [{ projectId: "prj_ssssssssssssssssssssssss", role: "admin" }] };
-    // The project role's audit event cannot be written, so the role step fails after the member was written.
     audit.recordRequired.mockImplementation(async (event: { type: string }) => {
       if (event.type === "control_plane.project_role.set") throw new Error("audit store unavailable");
     });
@@ -297,7 +294,6 @@ describe("adding a member", () => {
     expect(changed.data).toMatchObject({ previousRole: "developer", invite: null });
     expect(invite).toHaveBeenCalledTimes(1);
 
-    // The inviter's Google name goes into the email when the guard read one.
     const named = { consoleActor: { ...owner, name: "Owner Person" } } as ConsoleRequest;
     await controller.setMember({ organizationId: ORG, email: "ana@serbizio.ph" }, { role: "viewer" }, named);
     expect(invite).toHaveBeenLastCalledWith(expect.objectContaining({ email: "ana@serbizio.ph", invitedByName: "Owner Person" }));
@@ -313,11 +309,9 @@ describe("adding a member", () => {
     await controller.setMember({ organizationId: ORG, email: "ana@serbizio.ph" }, { role: "developer" }, req);
     expect(row()).toMatchObject({ status: "invited", inviteExpiresAt: expect.any(Date) });
 
-    // Expired before the first sign-in: no access.
     row().inviteExpiresAt = new Date(Date.now() - 1000);
     await expect(access.require(newcomer, ORG, "organization.read")).rejects.toMatchObject({ status: 404 });
 
-    // Renewed: the first verified sign-in accepts it and links the identity.
     await controller.resendInvite({ organizationId: ORG, email: "ana@serbizio.ph" }, req);
     expect(invite).toHaveBeenCalledTimes(2);
     consoleAccessCacheFor(prisma).invalidateOrganization(ORG);

@@ -1,7 +1,3 @@
-// Builds every console controller under admin/control-plane from the services a test provides and
-// returns their route handlers as one object, so a test can call any console route by name.
-// Services a test does not use may be left out.
-
 import type { CapabilityConfigurationService } from "../../../../apps/gateway/src/domains/control-plane/capability-configuration.service";
 import { CapabilityConfigurationUseCase } from "../../../../apps/gateway/src/domains/control-plane/capability-configuration.use-case";
 import type { ConsoleAccessService } from "../../../../apps/gateway/src/domains/control-plane/console-access.service";

@@ -12,7 +12,6 @@ function invoice(data: Unchecked) {
   };
 }
 
-/** Provides invoice reads through the shared payment provider client. */
 export class InvoicesService {
   async listForSubscription(subscriptionId: string) {
     if (isMockMode()) return [];

@@ -31,11 +31,6 @@ function failure(status: number, code: string, message: string): ResolveCredenti
   return { ok: false, status, code, message };
 }
 
-/**
- * Picks the Google client for a calling project and environment. A registered row with its own client uses that
- * client, and a row without one uses APICenter's shared client. The redirect URI must be one the row lists;
- * when the caller omits it, the first listed URI is used.
- */
 export async function resolveGoogleOAuthCredential(
   request: CredentialRequest,
   deps: CredentialDependencies,

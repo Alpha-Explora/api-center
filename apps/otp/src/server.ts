@@ -39,11 +39,9 @@ const generateWindowMs = Number(process.env.OTP_GENERATE_LIMIT_WINDOW_MS || 60_0
 const verifyLimit = Number(process.env.OTP_VERIFY_LIMIT_PER_OTP || 5);
 const verifyWindowMs = Number(process.env.OTP_VERIFY_LIMIT_WINDOW_MS || 60_000);
 
-/** Audience the gateway signs control-plane application contexts for. */
 const RUNTIME_AUDIENCE = 'apicenter-runtime:otp';
 
 export interface OtpAppDependencies {
-  /** The process's one Postgres pool; opened from DATABASE_URL when omitted. */
   pool?: Pool;
   store?: OtpRepositoryInterface;
   senders?: { sms: SmsSender; email: EmailSender };
@@ -51,7 +49,6 @@ export interface OtpAppDependencies {
   rateLimitStore?: RateLimitStore;
 }
 
-/** Builds the OTP runtime. Every store shares one Postgres pool. */
 export function createOtpApp(deps: OtpAppDependencies = {}) {
   const pool = deps.pool ?? (process.env.DATABASE_URL
     ? createPostgresPool({ connectionString: process.env.DATABASE_URL, name: 'otp' })
@@ -123,10 +120,8 @@ export function createOtpApp(deps: OtpAppDependencies = {}) {
         if (error instanceof SmsDeliveryPolicyError) {
           return { performed: false, response: createFailureResponse(error.statusCode, error.code, error.message) };
         }
-        // The provider's own answer stays in the log; callers get APICenter's message (ADR-0010).
         logMessagingProviderError('apicenter_otp_provider_error', error);
         const message = error instanceof MessagingProviderError ? error.message : 'The code could not be delivered';
-        // A refused send reached no one, so the same key may try again; anything else may have been delivered.
         return messagingOutcome(error) === 'not_sent'
           ? { performed: false, response: createFailureResponse(502, 'DELIVERY_FAILED', message) }
           : { performed: 'unknown', response: createFailureResponse(502, 'DELIVERY_FAILED', message) };
@@ -161,7 +156,6 @@ export function createOtpApp(deps: OtpAppDependencies = {}) {
       },
       execute: async () => {
         const outcome = await verifyOtpService.execute(req.body, caller);
-        // A failed verification is an error response, so `data.verified` is always true (OtpVerifyResponse).
         return outcome.verified
           ? createSuccessResponse(outcome)
           : createFailureResponse(outcome.reason === 'OTP_NOT_FOUND' ? 404 : 400, outcome.reason,

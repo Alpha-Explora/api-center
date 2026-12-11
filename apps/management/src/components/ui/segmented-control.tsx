@@ -9,15 +9,9 @@ import { cn } from "@/lib/utils"
 export type SegmentedOption<T extends string> = {
   value: T
   label: ReactNode
-  /** Extra classes for this option, e.g. the live accent. */
   className?: string
 }
 
-/**
- * A row of mutually exclusive options (test/live, a time range, a theme). Built on Base UI's radio group, so
- * it is one Tab stop and the arrow keys move the choice, as screen-reader and keyboard users expect.
- * Style the chosen option with `data-checked:` classes.
- */
 export function SegmentedControl<T extends string>({
   label,
   value,
@@ -26,7 +20,6 @@ export function SegmentedControl<T extends string>({
   className,
   itemClassName,
 }: {
-  /** The accessible name of the group. */
   label: string
   value: T
   onValueChange: (value: T) => void

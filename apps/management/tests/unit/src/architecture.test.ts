@@ -1,13 +1,3 @@
-// Layering rules for the console, checked by reading the source. scripts/check-boundaries.js covers the
-// monorepo; these cover the console's own layers.
-//
-// 1. Views (features/*/views/**) and shared components (components/**) render; they do not fetch. They read
-//    and change data only through view-model hooks, so each query is defined once and each change refreshes
-//    the cache in one place. They may not import a data/ module or call React Query themselves.
-// 2. Nothing a "use client" module imports, directly or through other modules, may be under lib/server, so
-//    server code (the platform secret, google-auth-library) stays out of browser bundles. Every lib/server
-//    module also imports server-only, which fails the Next.js build; this test reports the import chain sooner.
-
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,11 +6,8 @@ import { describe, expect, it } from "vitest";
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../../src");
 const SERVER = join(SRC, "lib", "server");
 
-/** Modules allowed to use React Query directly although they live under components/, with the reason. */
 const QUERY_CLIENT_EXCEPTIONS: Record<string, string> = {
-  // Clears every cached query when the person signs in or out, so nothing of another person's shows.
   "components/management-auth-gate.tsx": "session lifecycle",
-  // ErrorPanel's Try again refetches whichever queries failed; it reads and changes no data itself.
   "components/patterns/notices.tsx": "generic retry",
 };
 
@@ -36,7 +23,6 @@ const toPosix = (path: string) => relative(SRC, path).split("\\").join("/");
 
 type Import = { specifier: string; typeOnly: boolean; names: string };
 
-/** Static imports and re-exports of a module; `import type` and `export type` are type-only. */
 function importsOf(source: string): Import[] {
   const found: Import[] = [];
   const pattern = /(?:^|\n)\s*(?:import|export)\s+(type\s+)?([\s\S]*?)\s+from\s+["']([^"']+)["']|(?:^|\n)\s*import\s+["']([^"']+)["']/g;
@@ -44,7 +30,6 @@ function importsOf(source: string): Import[] {
     if (match[4]) found.push({ specifier: match[4], typeOnly: false, names: "" });
     else {
       const names = match[2];
-      // `import { type A, type B } from` is type-only as well.
       const inner = names.match(/^\{([\s\S]*)\}$/)?.[1];
       const everyNameIsType = inner !== undefined && inner.split(",").every((name) => !name.trim() || /^type\s/.test(name.trim()));
       found.push({ specifier: match[3], typeOnly: Boolean(match[1]) || everyNameIsType, names });

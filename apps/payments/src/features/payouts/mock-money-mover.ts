@@ -1,6 +1,3 @@
-// An in-memory money mover for development, tests and mock-mode runtimes. Transfers are accepted as
-// pending and reported as succeeded on lookup; tests can force the next submission to fail.
-
 import { randomUUID } from 'node:crypto';
 import { isMockMode, simulatesTestWallets } from '../../shared/paymongo-client';
 import type { MerchantAccount } from './merchant-accounts';
@@ -29,7 +26,6 @@ export class MockMoneyMover implements MoneyMover {
     this.submitted.push(request);
     const transferId = `tr_mock_${randomUUID().replace(/-/g, '')}`;
     this.transfers.set(transferId, { referenceNumber: request.referenceNumber });
-    // An unknown outcome still records the transfer: the money may have moved, which is what lookup must find.
     if (failure === 'unknown') return { kind: 'unknown', reason: 'Mock timeout' };
     return { kind: 'accepted', transferId, status: 'pending', fee: 1_000 };
   }

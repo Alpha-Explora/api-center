@@ -1,7 +1,6 @@
 import { formatActor } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Who made a change: the person or script, and a quiet note when they acted through the platform credential. */
 export function ActorLabel({ actor, className }: { actor: string | null | undefined; className?: string }) {
   const { name, via } = formatActor(actor);
   return (

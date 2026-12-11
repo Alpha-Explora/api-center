@@ -1,11 +1,7 @@
-// How the audit log reads: grouped by day, with runs of the same change collapsed, and an event's payload as
-// "what changed" rather than raw JSON. Pure, so it is tested directly.
-
 import type { AuditEntry } from "./observability";
 
 export interface AuditRow {
   entry: AuditEntry;
-  /** Later events that repeat this one (same action, actor, project, environment and outcome), newest first. */
   repeats: AuditEntry[];
 }
 
@@ -15,10 +11,6 @@ export interface AuditDay {
   rows: AuditRow[];
 }
 
-/**
- * Groups events (newest first) by local day, collapsing consecutive repeats within a day: a smoke test
- * that suspends and restores an environment 24 times reads as two rows, not 48.
- */
 export function groupAuditEntries(entries: AuditEntry[], now = Date.now()): AuditDay[] {
   const days: AuditDay[] = [];
   for (const entry of entries) {
@@ -52,7 +44,6 @@ function dayKey(date: Date): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-/** "Today", "Yesterday", "Wed, 18 Nov", or with the year when it is not this year. */
 export function dayLabel(date: Date, now = Date.now()): string {
   const today = new Date(now);
   const yesterday = new Date(now);
@@ -67,19 +58,13 @@ export function dayLabel(date: Date, now = Date.now()): string {
 
 export interface AuditChange {
   label: string;
-  /** The value before the change, when the event recorded one. */
   before?: string;
   after: string;
 }
 
 const BEFORE_PREFIXES = ["previous", "old", "from"];
 
-/**
- * An event's payload as label/value lines. A field recorded with its earlier value (role and previousRole,
- * status and oldStatus) reads as one "before → after" line. Nested objects and secrets stay in the raw view.
- */
 export function auditChanges(details: Record<string, unknown>): AuditChange[] {
-  // Some events record { before: {...}, after: {...} }: one line per field that is in either.
   if (isRecord(details.before) && isRecord(details.after)) {
     const before = details.before;
     const after = details.after;
@@ -114,7 +99,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A primitive as text; null reads as "none"; objects, arrays and redacted values are left to the raw view. */
 function display(value: unknown): string | undefined {
   if (value === null) return "none";
   if (typeof value === "string") return value === "[redacted]" ? undefined : value;
@@ -122,7 +106,6 @@ function display(value: unknown): string | undefined {
   return undefined;
 }
 
-/** "memberEmail" -> "Member email", "project_id" -> "Project id". */
 export function humanize(key: string): string {
   const words = key
     .replace(/_/g, " ")

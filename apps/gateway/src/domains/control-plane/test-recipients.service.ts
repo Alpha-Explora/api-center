@@ -1,8 +1,3 @@
-// Test recipients: who a project's test environment may really deliver email, SMS and OTP to.
-// A test send to anyone else still succeeds and is recorded, but the gateway marks its signed
-// runtime context so the runtime never calls Twilio or Resend. Test keys therefore cannot message
-// arbitrary people from APICenter's provider accounts.
-
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { AuditEventsService } from "@audit/audit-events.service";
@@ -15,7 +10,6 @@ export const MAX_TEST_RECIPIENTS = 50;
 const E164 = /^\+[1-9]\d{6,14}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** The stored form: E.164 without separators, or a lower-case email. Undefined when neither. */
 export function normalizeRecipient(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const value = raw.trim();
@@ -27,10 +21,6 @@ export function normalizeRecipient(raw: unknown): string | undefined {
   return E164.test(phone) ? phone : undefined;
 }
 
-/**
- * The recipients a capability request would deliver to, or undefined when it delivers nothing
- * (status reads, OTP verification, other capabilities).
- */
 export function deliveryRecipients(capability: string, method: string, relativePath: string, body: unknown): string[] | undefined {
   if (method.toUpperCase() !== "POST") return undefined;
   const fields = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
@@ -85,10 +75,8 @@ export class TestRecipientsService {
     return { recipient, removed: true };
   }
 
-  /** Whether a test send must be recorded without delivery: any recipient is not registered. */
   async shouldSuppress(organizationId: string, projectId: string, recipients: string[]): Promise<boolean> {
     const normalized = recipients.map(normalizeRecipient);
-    // An unparseable recipient is the runtime's to reject; it is never delivered either way.
     if (normalized.some((value) => value === undefined)) return true;
     const registered = await withTenant(this.prisma, { organizationId }, (db) =>
       db.cpTestRecipient.count({ where: { organizationId, projectId, recipient: { in: normalized as string[] } } }),

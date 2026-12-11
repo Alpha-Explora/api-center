@@ -21,17 +21,13 @@ import { useCapabilityCatalog } from "../../view-models/catalog";
 import { ApiAccessPanel } from "./api-access-panel";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
-/** Capability and API actions this application may call. Enabling a capability grants nothing by itself. */
 export function AccessTab({ application }: { application: Application }) {
   const { project, kind, environment, canWrite } = useProjectEnvironment();
   const grants = useApplicationGrants(application.id);
   const catalog = useCapabilityCatalog();
   const [granting, setGranting] = useState(false);
-  // One grant, or every grant of one capability.
   const [revoking, setRevoking] = useState<{ label: string; grants: Grant[] } | null>(null);
-  // Capabilities whose actions are folded away; large grant lists start folded.
   const [folded, setFolded] = useState<Set<string> | null>(null);
-  // Some may be revoked before a failure; the hook refreshes the grants either way.
   const revoke = useRevokeGrants(application.id, {
     onSuccess: (count) => {
       toast.success(count === 1 ? "Access revoked" : `Revoked ${count} actions`);
@@ -260,7 +256,6 @@ function GrantSheet({
   );
 }
 
-/** Grants grouped by capability, by capability name, actions in order. */
 export function groupGrants(grants: Grant[], nameOf: (capability: string) => string) {
   const groups = new Map<string, Grant[]>();
   for (const grant of grants) {

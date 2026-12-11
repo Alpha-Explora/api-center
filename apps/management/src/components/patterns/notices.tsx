@@ -10,11 +10,6 @@ import { cn } from "@/lib/utils";
 
 const TRANSIENT_MESSAGE = "APICenter is busy or starting up. This usually clears in a few seconds.";
 
-/**
- * An inline failure; never hidden behind an empty state. A failure that may clear by itself (busy,
- * restarting, offline) reads as such and offers Try again, which refetches every failed query on the
- * page. The gateway's code stays available under Details for support.
- */
 export function ErrorPanel({
   error,
   title = "Something went wrong",
@@ -67,7 +62,6 @@ export function ErrorPanel({
   );
 }
 
-/** A quiet notice for a limitation, a rule or a next step. */
 export function Notice({
   tone = "info",
   title,

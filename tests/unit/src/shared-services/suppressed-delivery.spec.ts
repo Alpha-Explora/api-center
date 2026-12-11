@@ -1,5 +1,3 @@
-// A test send to a recipient the project has not registered is recorded and never delivered.
-
 import { generateKeyPairSync } from "node:crypto";
 import { loadRuntimeContextKeys, verifyRuntimeContext, type SharedServiceCaller } from "@apicenter/runtime";
 import { RuntimeContextSigner } from "../../../../apps/gateway/src/domains/control-plane/runtime-context.signer";
@@ -20,7 +18,6 @@ describe("suppressed test delivery", () => {
   const savedNodeEnv = process.env.NODE_ENV;
   const savedOtpMode = process.env.OTP_DELIVERY_MODE;
   beforeEach(() => {
-    // As in production: no mock mode, so only suppression can keep these from the providers.
     process.env.NODE_ENV = "production";
     process.env.OTP_HASH_SECRET = "test-only-otp-hash-secret";
     delete process.env.OTP_DELIVERY_MODE;

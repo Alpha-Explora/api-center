@@ -1,9 +1,5 @@
 import { ServiceUnavailableError } from "../errors";
 
-/**
- * The runtime base URL for a shared service in one environment, from
- * SHARED_SERVICE_ROUTE_<SERVICE>_<ENVIRONMENT> (uppercased, hyphens as underscores).
- */
 export function resolveSharedServiceRoute(
   sharedServiceId: string,
   environment: "test" | "live",

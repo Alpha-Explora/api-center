@@ -2,8 +2,6 @@ import { createSearchAPI } from "fumadocs-core/search/server";
 import { getDetailedOperations } from "@/lib/contracts";
 import { getPublishedGuides } from "@/lib/guides";
 
-// The docs are a static export, so search runs in the browser on this prebuilt index: every guide by its
-// headings and text, and every API operation by its summary, method and path.
 export const revalidate = false;
 
 export const { staticGET: GET } = createSearchAPI("advanced", {

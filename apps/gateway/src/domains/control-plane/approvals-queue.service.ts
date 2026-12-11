@@ -1,5 +1,3 @@
-// Loads feature, live activation and API access requests for one organization or for the platform.
-
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { ApprovalRequestService } from "@approvals/approval-request.service";
@@ -7,14 +5,8 @@ import { buildApprovalItems, type ApprovalItem } from "./approvals-queue";
 import { withTenant, type TenantScope } from "./tenant-transaction";
 import { featureRequestView } from "./features/feature-request.service";
 
-/** How far back the "recently decided" view reaches. */
 export const DECIDED_WINDOW_DAYS = 30;
-/**
- * The most waiting items of each kind one queue view loads, longest-waiting first, so nothing old
- * is hidden; newer ones appear as those are decided. The view sorts them newest first.
- */
 export const QUEUE_PENDING_LIMIT = 500;
-/** The most recently decided items of each kind one view loads. */
 export const QUEUE_DECIDED_LIMIT = 200;
 
 @Injectable()
@@ -24,14 +16,11 @@ export class ApprovalsQueueService {
     private readonly approvals: ApprovalRequestService,
   ) {}
 
-  /** Waiting items, or (`decided`) those decided in the last DECIDED_WINDOW_DAYS days. */
   async list(scope: TenantScope, state: "pending" | "decided" = "pending", now = new Date()): Promise<ApprovalItem[]> {
     const inOrganization = scope === "platform" ? {} : { organizationId: scope.organizationId };
     const since = new Date(now.getTime() - DECIDED_WINDOW_DAYS * 24 * 60 * 60 * 1000);
     const projectFields = { id: true, organizationId: true, name: true } as const;
     const loaded = await withTenant(this.prisma, scope, async (db) => {
-      // An organization's activation requests are matched to its projects, so those are loaded
-      // first. The platform view loads only the projects its items name, not every project.
       const organizationProjects = scope === "platform" ? undefined : await db.cpProject.findMany({ where: inOrganization, select: projectFields });
       const accessRequests = await db.cpApiAccessRequest.findMany({
         where:

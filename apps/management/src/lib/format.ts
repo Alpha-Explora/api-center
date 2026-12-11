@@ -10,7 +10,6 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
-/** "3 days ago", "in 2 months"; under a minute reads "just now". */
 export function formatRelative(value: string | Date | null | undefined, now = Date.now()): string {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;
@@ -28,11 +27,6 @@ export function formatDateTime(value: string | Date | null | undefined): string 
   return Number.isNaN(date.getTime()) ? "—" : absolute.format(date);
 }
 
-/**
- * An audit actor label as people read it. Operator scripts and the platform credential are recorded
- * as "platform" or "platform:<who>"; the person (or script) is the name and the platform is how they
- * acted.
- */
 export function formatActor(label: string | null | undefined): { name: string; via?: "platform" } {
   if (!label) return { name: "System" };
   if (label === "platform") return { name: "APICenter platform" };
@@ -44,7 +38,6 @@ export function formatNumber(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : value.toLocaleString("en");
 }
 
-/** URL-safe slug from a display name, within the control plane's 64-character limit. */
 export function toSlug(value: string): string {
   return value
     .toLowerCase()

@@ -8,11 +8,7 @@ import { useControlPlaneMutation, type MutationCallbacks } from "./mutation";
 import { payoutsKey } from "./payouts";
 import { cpKeys } from "./query-keys";
 
-// Feature access: which gated features a project environment has, the requests for them, and the
-// platform's switches over them (project switches, environment-wide pauses, operators).
-
 export const featureKeys = {
-  /** Every environment's feature views; a pause changes all of them. */
   root: ["features"] as const,
   environment: (scope: FeatureScope) => ["features", scope.organizationId, scope.projectId, scope.kind] as const,
   projectSwitch: (scope: FeatureScope, feature: ProjectPayoutFeature) =>
@@ -25,7 +21,6 @@ export function useFeatures(scope: FeatureScope) {
   return useQuery({ queryKey: featureKeys.environment(scope), queryFn: () => featureAccess.list(scope) });
 }
 
-/** Asks APICenter for a feature change; the request then waits in Approvals. */
 export function useRequestFeature(scope: FeatureScope, change: FeatureChange, callbacks?: MutationCallbacks<unknown, string>) {
   return useControlPlaneMutation(
     (reason: string) => featureAccess.request(scope, { ...change, reason }),
@@ -44,7 +39,6 @@ export function useCancelFeatureRequest(scope: FeatureScope, callbacks?: Mutatio
 
 type FeatureDecision = { approve: true } | { approve: false; note: string };
 
-/** A platform operator's decision on a feature request; it changes that environment's features. */
 export function useDecideFeatureRequest(requestId: string, scope: FeatureScope, callbacks?: MutationCallbacks<unknown, FeatureDecision>) {
   return useControlPlaneMutation(
     (decision: FeatureDecision) => featureAccess.decide(requestId, decision),
@@ -57,7 +51,6 @@ export function useProjectSwitch(scope: FeatureScope, feature: ProjectPayoutFeat
   return useQuery({ queryKey: featureKeys.projectSwitch(scope, feature), queryFn: () => featureAccess.projectSwitch(scope, feature) });
 }
 
-/** Turns a payout feature on or off for one project environment; the payouts overview reflects it. */
 export function useSetProjectSwitch(scope: FeatureScope, feature: ProjectPayoutFeature, callbacks?: MutationCallbacks<unknown, boolean>) {
   return useControlPlaneMutation(
     (enabled: boolean) => featureAccess.setProjectSwitch(scope, feature, enabled),
@@ -72,7 +65,6 @@ export function useFeaturePauses(kind: EnvironmentKind) {
   return useQuery({ queryKey: featureKeys.pauses(kind), queryFn: () => featureAccess.pauses(kind) });
 }
 
-/** Pauses or resumes a payout feature for a whole environment; every project's feature views change. */
 export function useToggleFeaturePause(kind: EnvironmentKind, callbacks?: MutationCallbacks<unknown, { row: FeaturePause; reason: string }>) {
   return useControlPlaneMutation(
     ({ row, reason }: { row: FeaturePause; reason: string }) => featureAccess.setPause(kind, row.feature, !row.paused, reason),

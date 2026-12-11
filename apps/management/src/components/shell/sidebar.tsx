@@ -196,10 +196,6 @@ function subscribeLastEnvironment(onChange: () => void) {
   return () => window.removeEventListener(LAST_ENVIRONMENT_EVENT, onChange);
 }
 
-/**
- * The environment the project nav links to. On an environment page it is that page's; on a project page that
- * covers both (Settings) it is the one last visited, so leaving Settings returns to where the person was.
- */
 function useNavEnvironment(projectId: string, current: EnvironmentKind | undefined) {
   const remembered = useSyncExternalStore(subscribeLastEnvironment, () => readLastEnvironment(projectId), () => undefined);
   const remember = useCallback(
@@ -207,7 +203,6 @@ function useNavEnvironment(projectId: string, current: EnvironmentKind | undefin
       try {
         window.sessionStorage.setItem(`${LAST_ENVIRONMENT_KEY}:${projectId}`, value);
       } catch {
-        // Remembering is a convenience only.
       }
       window.dispatchEvent(new Event(LAST_ENVIRONMENT_EVENT));
     },
@@ -226,7 +221,6 @@ function ProjectNav({
   onNavigate,
 }: {
   projectId: string;
-  /** Undefined on project pages that cover both environments. */
   environment: EnvironmentKind | undefined;
   sectionId: string | undefined;
   onNavigate?: () => void;
@@ -281,7 +275,6 @@ function ProjectNav({
         onChange={(next) => {
           const href = switchEnvironmentPath(pathname, next);
           if (!href) {
-            // A page covering both environments stays put; the section links follow the switch.
             remember(next);
             return;
           }
@@ -340,7 +333,6 @@ function NavLink({
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Shown at the end of the row: a number becomes a count pill (pending approvals); anything else renders as given. */
   badge?: ReactNode;
   active: boolean;
   onNavigate?: () => void;

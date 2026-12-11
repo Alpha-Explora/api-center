@@ -1,6 +1,3 @@
-// Who may do what in the console. Pure: callers pass the actor and the roles already loaded.
-// Console roles govern human actions only; they never authorize application API requests.
-
 import { AppError, ForbiddenError } from "@shared/errors";
 import type { EnvironmentKind } from "./control-plane.types";
 
@@ -14,13 +11,11 @@ export type ConsoleActor =
       email: string;
       subject: string;
       platformAdmin: boolean;
-      /** The Google account's display name, for messages such as invites. Never used for access. */
       name?: string;
     };
 
 export interface MemberAccess {
   organizationRole: OrganizationRole | undefined;
-  /** Effective role per project: the strongest of direct and team assignments. */
   projectRoles: Map<string, ProjectRole>;
 }
 
@@ -39,7 +34,6 @@ export type ConsoleAction =
 
 const PROJECT_RANK: Record<ProjectRole, number> = { viewer: 1, developer: 2, admin: 3 };
 
-/** Stored legacy roles keep their meaning: operator = developer, observer = viewer. */
 export function normalizeOrganizationRole(stored: string): OrganizationRole | undefined {
   switch (stored) {
     case "owner":
@@ -70,7 +64,6 @@ export function requireOperatorPerson(actor: ConsoleActor): string {
   return actor.email;
 }
 
-/** The project role an actor effectively holds. Organization owners and admins administer every project. */
 export function effectiveProjectRole(access: MemberAccess, projectId: string): ProjectRole | undefined {
   if (access.organizationRole === "owner" || access.organizationRole === "admin") return "admin";
   if (!access.organizationRole) return undefined;
@@ -114,17 +107,12 @@ export function canPerform(
     case "project.manage":
       return projectRole === "admin";
     case "environment.write":
-      // Developers configure test; live changes need a project admin.
       return target.environmentKind === "test" ? PROJECT_RANK[projectRole] >= PROJECT_RANK.developer : projectRole === "admin";
     default:
       return false;
   }
 }
 
-/**
- * Whose audit events an actor may read in one organization: platform callers, owners and admins
- * read every event; a project admin reads the events of the projects they administer.
- */
 export type AuditScope = { kind: "organization" } | { kind: "projects"; projectIds: string[] };
 
 export function auditScope(actor: ConsoleActor, access: MemberAccess): AuditScope | undefined {

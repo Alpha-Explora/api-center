@@ -1,6 +1,3 @@
-// The gateway's Ed25519 signing key, APICENTER_RUNTIME_CONTEXT_SIGNING_KEY: a single-line private JWK with
-// a kid. It signs runtime contexts (control plane) and payment return links (payments).
-
 import { createPrivateKey, type KeyObject } from "node:crypto";
 
 export interface SigningKey {

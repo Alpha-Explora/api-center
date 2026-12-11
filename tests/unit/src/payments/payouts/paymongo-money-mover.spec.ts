@@ -104,8 +104,6 @@ describe('PayMongo money mover', () => {
     await expect(new PayMongoMoneyMover().lookup(account, { referenceNumber: 'NOPE', since: new Date() })).resolves.toEqual({ found: false });
   });
 
-  // Audit finding: a reference lookup read only the newest 100 batches, so a transfer that went out on a
-  // busy wallet was never found.
   it('pages back through batches until it reaches the submission window', async () => {
     const pages: Record<string, unknown> = {
       first: { has_more: true, data: [
@@ -132,7 +130,6 @@ describe('PayMongo money mover', () => {
     expect(calls).toHaveLength(1);
   });
 
-  // Audit finding: a non-JSON error page threw a SyntaxError that aborted the whole payout run.
   it('reports an unreadable provider response as an unknown outcome', async () => {
     respond = () => new Response('<html>502 Bad Gateway</html>', { status: 502 });
     await expect(new PayMongoMoneyMover().submit(request())).resolves.toMatchObject({ kind: 'unknown',

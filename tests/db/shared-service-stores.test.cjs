@@ -1,6 +1,3 @@
-// Runs the compiled Postgres SMS, OTP, and email stores against a database built by "npm run db:verify:replay".
-//
-//   DATABASE_URL=postgres://... npm run db:test:shared-stores
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');
@@ -8,7 +5,6 @@ const { Client } = require('pg');
 const databaseUrl = process.env.DATABASE_URL;
 const skip = databaseUrl ? false : 'DATABASE_URL is not set';
 
-// Two services in one project share records. The other project and the live environment do not.
 const alice = { tribeId: 'tribe-a', projectId: 'project-a', serviceId: 'service-a', environment: 'test' };
 const sibling = { tribeId: 'tribe-a', projectId: 'project-a', serviceId: 'service-b', environment: 'test' };
 const otherProject = { tribeId: 'tribe-b', projectId: 'project-b', serviceId: 'service-b', environment: 'test' };
@@ -45,7 +41,6 @@ test.beforeEach(async () => {
   await client.query('truncate shared_sms.sms_messages, shared_sms.sms_delivery_events, shared_otp.otp_challenges, shared_email.email_messages, shared_email.project_senders, shared_email.email_delivery_events, shared_sms.project_senders, shared_otp.project_settings');
 });
 
-/** APICenter's own email message ID (mintId('eml')). */
 const EMAIL_ID = /^eml_[0-9a-hjkmnp-tv-z]{26}$/;
 
 function smsRecord(messageId) {
@@ -72,7 +67,6 @@ function approveAliceSender(dailyLimit) {
   });
 }
 
-// Counts advisory locks and connections idle inside an open transaction in this test database.
 async function heldLocksAndTransactions() {
   const { rows } = await client.query(
     `select
@@ -205,7 +199,6 @@ test('email: approved sender and daily limit are enforced from persisted project
 });
 
 test('email: Resend delivery events update once and repeated provider IDs are a no-op', { skip }, async () => {
-  // Delivery events name Resend's ID; the record keeps APICenter's.
   const record = await emailStore.sendWithinDailyLimit(alice, emailMessage(), async () => 're_email_webhook');
   const event = {
     providerEventId: 'svix_email_evt_1', provider: 'resend', providerMessageId: 're_email_webhook', status: 'delivered',
@@ -220,7 +213,6 @@ test('email: Resend delivery events update once and repeated provider IDs are a 
 });
 
 test('SMS: Twilio delivery events update once and repeated provider IDs are a no-op', { skip }, async () => {
-  // Delivery events name Twilio's message SID; the record keeps APICenter's ID.
   await smsStore.save(smsRecord('sms_webhook_1'), alice, { provider: 'twilio', id: 'SM_webhook_1' });
   const event = {
     providerEventId: 'twilio_event_1', provider: 'twilio', providerMessageId: 'SM_webhook_1', status: 'delivered',
@@ -253,7 +245,6 @@ test('email: a send reserves a pending row, calls the provider with no lock or t
   assert.equal(duringSend.advisory_locks, 0, 'the project lock is released before the provider call');
   assert.equal(duringSend.open_transactions, 0, 'no pooled connection waits inside a transaction');
 
-  // The reservation keeps its APICenter ID and gains Resend's ID for delivery events.
   assert.equal(record.messageId, duringSend.rows[0].message_id);
   assert.equal(record.status, 'queued');
   const { rows } = await client.query('select message_id, provider_message_id, status, project_id, environment from shared_email.email_messages');
@@ -273,7 +264,6 @@ test('email: a provider failure marks the reservation failed and does not use up
   assert.match(failed[0].message_id, EMAIL_ID);
   assert.equal(failed[0].status, 'failed');
 
-  // A provider that returns no ID still leaves a queued record under APICenter's ID.
   const record = await emailStore.sendWithinDailyLimit(alice, emailMessage(), async () => undefined);
   assert.match(record.messageId, EMAIL_ID);
   assert.equal(record.status, 'queued');
@@ -322,7 +312,6 @@ test('email: a Resend event that arrives during the send is retried, then applie
   };
   let earlyAttempt;
   const record = await emailStore.sendWithinDailyLimit(alice, emailMessage(), async () => {
-    // Resend can call the webhook before the send call returns, before the row has Resend's ID.
     earlyAttempt = await emailStore.applyDeliveryEvent(event).then(() => 'applied', (error) => error.message);
     return 're_in_flight';
   });

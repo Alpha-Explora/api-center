@@ -142,7 +142,6 @@ describe("PayoutsPage", () => {
   it("resolving a payout requires a note and posts the outcome", async () => {
     payouts.resolve.mockResolvedValue({ ...stuck, status: "failed" });
     renderPage();
-    // The reference to look up in the provider's dashboard: the payout id without po_, upper case.
     expect(await screen.findByText("AB12")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resolve po_ab12" }));
     fireEvent.click(await screen.findByText("Mark as failed"));

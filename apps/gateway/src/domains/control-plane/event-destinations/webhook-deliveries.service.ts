@@ -1,10 +1,3 @@
-// What happened to a signed webhook's deliveries, and a way to trigger one on demand. History comes
-// from the webhooks runtime; a test event goes through the same Pub/Sub topic and filtered
-// subscription as real payment events, so the consumer receives a correctly signed request.
-//
-// Test events are limited to one per destination every TEST_EVENT_COOLDOWN_MS on each gateway
-// instance, so a held-down button cannot flood a consumer's endpoint or the topic.
-
 import { Inject, Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { AuditEventsService } from "@audit/audit-events.service";
@@ -18,7 +11,6 @@ export const TEST_EVENT_COOLDOWN_MS = 10_000;
 
 @Injectable()
 export class WebhookDeliveriesService {
-  /** destinationId -> when its last test event was accepted on this instance. */
   private readonly lastTestEvent = new Map<string, number>();
   private now: () => number = Date.now;
 
@@ -29,18 +21,15 @@ export class WebhookDeliveriesService {
     @Inject(WEBHOOK_TEST_EVENT_PUBLISHER) private readonly publisher: TestEventPublisher,
   ) {}
 
-  /** Test seam for the cooldown clock. */
   useClock(now: () => number) {
     this.now = now;
   }
 
-  /** The destination's most recent delivery attempts, newest first. */
   async list(scope: EnvironmentScope, destinationId: string, limit: number) {
     await this.findWebhook(scope, destinationId);
     return this.history.list(destinationId, limit);
   }
 
-  /** Publishes a `webhook.test` event for an active webhook destination and returns its event ID. */
   async sendTestEvent(scope: EnvironmentScope, destinationId: string, actor: string) {
     const { destination, owner } = await this.findWebhook(scope, destinationId);
     if (destination.status !== "active") {
@@ -62,7 +51,6 @@ export class WebhookDeliveriesService {
     try {
       messageId = await this.publisher.publish(scope.environmentKind, message);
     } catch (error) {
-      // Nothing was sent, so the caller may try again straight away.
       this.lastTestEvent.delete(destinationId);
       if (error instanceof AppError) throw error;
       throw new BadGatewayError(`The test event could not be published: ${(error as Error).message}`.slice(0, 300));
@@ -94,7 +82,6 @@ export class WebhookDeliveriesService {
     this.lastTestEvent.set(destinationId, now);
   }
 
-  /** A webhook destination in this exact environment, with the resource owner its events carry. */
   private async findWebhook(scope: EnvironmentScope, destinationId: string) {
     const found = await withTenant(this.prisma, { organizationId: scope.organizationId }, async (db) => {
       const environment = await db.cpEnvironment.findFirst({

@@ -15,7 +15,6 @@ const mockedAxios = axios as jest.Mocked<typeof axios>;
 const KEY = 'ak_test_aaaaaaaaaaaaaaaa_' + 'b'.repeat(43);
 const RETURN_PAGE = 'https://api.example.test/api/v1/payment-return/';
 const signingKey = JSON.stringify({ ...generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' }), kid: 'test' });
-// The control plane accepts KEY and resolves it to its application, organization and project.
 const applications = {
   authorizeAction: jest.fn(async ({ bearer, action }: { bearer: string; action: string }) => {
     if (bearer !== KEY) throw Object.assign(new Error('Invalid application key'), { status: 401, response: { code: 'INVALID_CREDENTIAL' } });

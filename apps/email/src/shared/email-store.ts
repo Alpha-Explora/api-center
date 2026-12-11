@@ -82,7 +82,6 @@ export class MemoryEmailStore implements EmailRepositoryInterface {
     return this.markQueued(reservation.messageId, providerMessageId, owner);
   }
 
-  /** Checks the sender and the UTC-day recipient limit, then stores a 'pending' message. Callers hold the project lock. */
   private reserve(key: string, owner: SharedServiceCaller, message: EmailSendReservation): { messageId: string; fromAddress: string } {
     const config = this.projectSenders.get(key);
     const fromAddress = config?.fromAddress ?? message.defaultFrom;
@@ -90,7 +89,6 @@ export class MemoryEmailStore implements EmailRepositoryInterface {
     const dailyLimit = config?.dailyLimit ?? message.defaultDailyLimit;
     const now = new Date();
     const dayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    // The limit counts recipients, so one message to many addresses uses as much as many messages.
     const used = [...this.store.values()].filter(({ owner: messageOwner, record }) => {
       const createdAt = Date.parse(record.createdAt);
       return sameProject(messageOwner, owner) && record.status !== 'failed' &&
@@ -133,7 +131,6 @@ export class MemoryEmailStore implements EmailRepositoryInterface {
     }
   }
 
-  /** Runs fn after earlier holders of the same project lock finish. */
   private async withProjectLock<T>(key: string, fn: () => T | Promise<T>): Promise<T> {
     const prior = this.projectLocks.get(key) ?? Promise.resolve();
     let release!: () => void;
@@ -160,10 +157,6 @@ export class MemoryEmailStore implements EmailRepositoryInterface {
   }
 }
 
-/**
- * Uses Postgres when DATABASE_URL is set, on `pool` when the runtime passes its own. Production refuses to
- * start without a database.
- */
 export function createEmailStore(pool?: Pool): EmailRepositoryInterface {
   if (pool) return new PostgresEmailStore(pool);
   if (process.env.DATABASE_URL) return new PostgresEmailStore();

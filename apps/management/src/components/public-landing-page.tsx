@@ -417,8 +417,6 @@ function Line({ children, muted }: { children: ReactNode; muted?: boolean }) {
   return <span className={cn("block whitespace-pre", muted && "text-muted-foreground")}>{children}</span>;
 }
 
-/* Small console fragments for the platform section. */
-
 function EnvironmentFragment() {
   return (
     <div className="flex flex-col gap-2">
@@ -495,8 +493,6 @@ function EnvironmentSwitchPreview({ value }: { value: "test" | "live" }) {
     </div>
   );
 }
-
-/* The hero preview: the console's application page, built from the console's own components and tokens. */
 
 const previewGrants = [
   { action: "email:send", capability: "Email", description: "Send an email", granted: "3 days ago" },

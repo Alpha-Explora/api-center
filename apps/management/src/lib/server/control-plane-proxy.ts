@@ -6,7 +6,6 @@ import { sessionErrorResponse } from "./session-error-response";
 
 const ROOTS = new Set(["capabilities", "plans", "organizations", "approvals"]);
 const METHODS_WITH_BODY = new Set(["POST", "PUT", "PATCH"]);
-/** Platform-wide routes; the gateway refuses them unless the caller is a platform operator. */
 const PLATFORM_ROOTS = new Set(["audit-events", "feature-requests", "payouts", "platform"]);
 
 export type ControlPlaneProxyDependencies = {
@@ -14,12 +13,6 @@ export type ControlPlaneProxyDependencies = {
   forward?: typeof apiCenterAdminRequest;
 };
 
-/**
- * Forwards a console request to /api/v1/admin/control-plane/*. The gateway enforces every role:
- * this route only requires a signed-in session and passes who the person is (the console session as
- * X-APICenter-User-Session, or a Google ID token as X-APICenter-User-Token), so the gateway acts as that
- * member rather than as the platform.
- */
 export async function proxyControlPlane(
   request: Request,
   segments: string[],

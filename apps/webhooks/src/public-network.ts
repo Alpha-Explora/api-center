@@ -1,7 +1,3 @@
-// Consumer webhook URLs are untrusted. The gateway checks a URL when it is registered; this check
-// runs again at every connection, against the addresses actually dialled, because DNS can change.
-// The ranges match the gateway's upstream guard (apps/gateway/src/shared/proxy/upstream-guard.ts);
-// a unit test keeps the two in step.
 import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from "node:dns";
 import { isIP } from "node:net";
 
@@ -22,7 +18,6 @@ export function isPrivateAddress(address: string): boolean {
     );
   }
   if (isIP(address) !== 6) return true;
-  // WHATWG URL and DNS give the compressed form; normalise anything else to it first.
   const value = new URL(`http://[${address}]/`).hostname.slice(1, -1);
   if (value === "::" || value === "::1") return true;
   const embedded = embeddedIPv4(value);
@@ -30,10 +25,6 @@ export function isPrivateAddress(address: string): boolean {
   return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(value) || value.startsWith("64:ff9b:") || value.startsWith("2001:db8:");
 }
 
-/**
- * The IPv4 address an IPv6 address reaches when it embeds one: mapped (::ffff:a.b.c.d, which URL and DNS
- * write as ::ffff:a00:1), translated (::ffff:0:…) and the deprecated compatible form (::a.b.c.d).
- */
 function embeddedIPv4(value: string): string | undefined {
   const match = /^::(?:ffff:(?:0:)?)?(.+)$/.exec(value);
   if (!match) return undefined;
@@ -47,7 +38,6 @@ function embeddedIPv4(value: string): string | undefined {
 
 type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
 
-/** A `lookup` for http(s).request that refuses to connect to any private or internal address. */
 export function publicOnlyLookup(hostname: string, options: LookupOptions, callback: LookupCallback): void {
   dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
     if (error) return callback(error, []);

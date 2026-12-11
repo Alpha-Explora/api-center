@@ -24,14 +24,7 @@ import {
 import { getCloudRunAuthorizationHeader } from "@shared/proxy/cloud-run-auth";
 import { SharedServiceRoutingService } from "./shared-service-routing.service";
 
-/**
- * How far a PayMongo signature timestamp may be from now before the delivery counts as a replay.
- * PayMongo retries for hours and the dashboard resends events for two weeks, and its docs do not say
- * whether a retry is re-signed, so the window covers that span. The payments runtime's permanent
- * event-id receipts stop replays inside it.
- */
 export const PAYMONGO_SIGNATURE_TOLERANCE_SECONDS = 15 * 24 * 60 * 60;
-/** How long the payments runtime has to answer a forwarded webhook. */
 export const PAYMENT_WEBHOOK_FORWARD_TIMEOUT_MS = 10_000;
 
 @Controller("shared/payment/webhooks")
@@ -75,8 +68,6 @@ export class PaymentWebhookController {
     } else if (!signatureHeader) {
       throw new UnauthorizedError("Invalid PayMongo webhook signature");
     }
-    // A captured delivery must not be replayable later. The timestamp is signed, so for a child
-    // account the payments runtime's signature check binds the value read here.
     assertFreshSignatureTimestamp(signatureHeader);
 
     const upstream = this.resolvePaymentWebhookUpstream(targetEnvironment);
@@ -115,7 +106,6 @@ export class PaymentWebhookController {
       "Paymongo-Signature": signatureHeader,
       "X-APICenter-Environment": targetEnvironment,
     };
-    // The payments runtime holds the child secrets and verifies this signed body against this account.
     if (accountId) headers["X-APICenter-Webhook-Account"] = accountId;
     if (cloudRunAuthorization) {
       headers.Authorization = cloudRunAuthorization;
@@ -133,7 +123,6 @@ export class PaymentWebhookController {
       body: rawBody,
       signal: AbortSignal.timeout(PAYMENT_WEBHOOK_FORWARD_TIMEOUT_MS),
     }).catch(() => {
-      // The cause can name internal hosts; the provider only needs to know to retry.
       throw new BadGatewayError("Payment webhook upstream unavailable");
     });
 
@@ -241,7 +230,6 @@ function assertValidPayMongoSignature(
   }
 }
 
-/** Rejects a signature header without a timestamp, or one more than the tolerance away from now. */
 export function assertFreshSignatureTimestamp(signatureHeader: string, nowMs = Date.now()): void {
   const raw = parsePayMongoSignature(signatureHeader).get("t")?.[0];
   const timestamp = raw && /^\d{1,12}$/.test(raw) ? Number(raw) : Number.NaN;

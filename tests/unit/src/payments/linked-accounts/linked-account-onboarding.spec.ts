@@ -106,8 +106,6 @@ describe('linked account onboarding', () => {
     await onboarding.applyProviderEvent('test', { providerEventId: 'evt_late_failure', providerAccountId, sessionId: currentSession, event: failure });
     await expect(onboarding.current(context)).resolves.toMatchObject({ status: 'activation_pending', attempts: 0 });
   });
-  // Audit finding: PayMongo was called while the project lock held a database transaction, so slow
-  // provider calls could hold every pooled connection.
   it('never calls the provider while it holds the project lock', async () => {
     const { store, switches, provider, onboarding } = setup();
     await switches.setProject('test', context.projectId, true, 'operator');

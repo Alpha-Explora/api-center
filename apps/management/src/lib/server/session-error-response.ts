@@ -2,12 +2,6 @@ import "server-only";
 import { CONSOLE_ERROR_CODES } from "../console-errors";
 import { AccessCheckUnavailableError, ManagementAccessError, ManagementAuthError, ManagementConfigError } from "./management-errors";
 
-/**
- * The response for a console request whose caller could not be established or allowed. Only a missing or
- * rejected credential is 401, the one status that signs the browser out. A failed membership lookup is 503,
- * so the console retries; a known person without access is 403; anything else, including broken sign-in
- * settings, is 500, so a server fault never reads as "sign in again".
- */
 export function sessionErrorResponse(error: unknown): Response {
   if (error instanceof AccessCheckUnavailableError) {
     console.error("management access check unavailable", { reason: error.reason });

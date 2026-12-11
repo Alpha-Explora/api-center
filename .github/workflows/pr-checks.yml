@@ -72,6 +72,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: No new prose comments
+        run: npm run check:comments
+
       - name: Boundaries and deployment config
         run: npm run check:boundaries && npm run check:boundaries:test && npm run check:monorepo && npm run check:environment-naming && npm run test:infra
 

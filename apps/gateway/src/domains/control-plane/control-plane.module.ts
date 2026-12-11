@@ -49,12 +49,6 @@ import { PlatformOperatorsService } from "./platform-operators.service";
 import { PlatformMailService } from "./platform-mail.service";
 import { FeatureNotifications } from "./features/feature-notifications";
 
-/**
- * Control plane v2: organization-owned projects, environment-bound applications, explicit
- * grants, application credentials and console roles. See
- * docs/superpowers/specs/2026-11-14-control-plane-rebuild-design.md.
- * ApplicationAccessService is the public entry point for the request path.
- */
 @Module({
   imports: [DatabaseModule, AuthModule, ApprovalsModule],
   controllers: [

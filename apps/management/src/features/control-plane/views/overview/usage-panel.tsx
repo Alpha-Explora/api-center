@@ -24,7 +24,6 @@ const RANGE_TITLES: Record<UsageRange, string> = {
   "30d": "Last 30 days",
 };
 
-/** Admitted requests over time, by application and action, and today's progress toward the daily budget. */
 export function UsagePanel() {
   const { project, kind } = useProjectEnvironment();
   const [range, setRange] = useState<UsageRange>("24h");
@@ -134,7 +133,6 @@ export function UsagePanel() {
   );
 }
 
-/** Today's (UTC) progress toward the plan's or test default's daily request budget. */
 function DailyBudget() {
   const { organizationId, project, kind } = useProjectEnvironment();
   const meters = useQuotaUsage(organizationId, project.id, kind);

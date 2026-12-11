@@ -10,7 +10,6 @@ import { useEventTypeCatalogue, useSetEventTypes } from "../../view-models/event
 import { useProjectEnvironment } from "../../view-models/project-environment";
 import { EventTypesPicker } from "./event-types-picker";
 
-/** Changes which payment events a webhook receives. It takes effect within about 30 seconds. */
 export function EventTypesSheet({
   destination,
   applicationName,

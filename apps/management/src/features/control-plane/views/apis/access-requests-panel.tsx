@@ -28,10 +28,6 @@ const SELF_REASON = "You made this request; another project admin has to decide 
 
 type Decision = { request: AccessRequest; approve: boolean };
 
-/**
- * Requests from applications in other projects to call this environment's APIs. Only the API project's admins
- * decide them, and never the person who asked.
- */
 export function AccessRequestsPanel({ apis, title = "Access requests" }: { apis: PublishedApi[]; title?: string }) {
   const { organizationId, kind, canManage } = useProjectEnvironment();
   const requests = useAccessRequests();
@@ -45,7 +41,6 @@ export function AccessRequestsPanel({ apis, title = "Access requests" }: { apis:
   const { pending, decided } = sortAccessRequests(mine);
   const self = actorLabelOf(me.data);
 
-  // Application names live in the consumer projects; resolve the ones this person can read, else show IDs.
   const consumerProjects = [...new Set(mine.map((request) => request.consumerProjectId))];
   const applicationNames = useApplicationNames(organizationId, consumerProjects, kind);
   const projectNames = new Map((projects.data ?? []).map((entry) => [entry.id, entry.name]));

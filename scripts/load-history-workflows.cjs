@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Opt-in local PostgreSQL load test for the control-plane write paths whose
-// history tables have retention policies. This intentionally does not run in CI.
 const { randomUUID } = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 const { Pool } = require('pg');
@@ -33,9 +31,6 @@ async function main() {
   const role = await adminPool.query("select exists(select 1 from pg_roles where rolname = 'api_center_app') as present");
   if (!role.rows[0].present) throw new Error('api_center_app role is missing; replay the migrations first');
 
-  // Registry workflow uses the same transaction boundaries and child-row rewrite
-  // as PostgresRegistryStoreService.upsert. Every operation creates/updates a
-  // distinct service while upserting the shared default organization.
   const registry = async (client, worker, sequence) => {
     const serviceId = `load-${runId.slice(0, 8)}-${worker}-${sequence}`;
     await client.query('begin');
@@ -102,9 +97,6 @@ async function main() {
     );
   };
 
-  // There is currently no gateway writer for apic_runtime.usage_rollups. This
-  // models the table's Prisma unique key and additive aggregate upsert directly.
-  // Stable non-null service UUIDs make concurrent updates contend on one hourly bucket.
   const consumerId = uuidFor(0, 0);
   const targetId = uuidFor(0, 1);
   const usage = async (client, worker, sequence) => {

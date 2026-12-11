@@ -4,14 +4,9 @@ import { formatNumber } from "@/lib/format";
 import { bucketLabel, niceCeiling, type UsageSeries } from "../../model/observability";
 
 const PLOT_HEIGHT = 140;
-/** Share of each bucket's slot left empty on both sides of its bar. */
 const SLOT_PADDING = 0.18;
 const FAILED_GAP = 2;
 
-/**
- * Requests per bucket as thin bars on one axis; failed requests are the bar's lower segment in the danger
- * color, separated by a 2px surface gap. Hover or focus a bucket for its counts.
- */
 export function UsageChart({ usage }: { usage: UsageSeries }) {
   const clipId = useId();
   const [active, setActive] = useState<number | null>(null);
@@ -65,7 +60,6 @@ export function UsageChart({ usage }: { usage: UsageSeries }) {
                 return (
                   <g key={point.start} opacity={dim ? 0.45 : 1}>
                     {okHeight > 0 ? (
-                      // Extends 4px below its base so only the top corners show rounded.
                       <rect
                         x={x}
                         width={width}
@@ -120,7 +114,6 @@ export function UsageChart({ usage }: { usage: UsageSeries }) {
           ) : null}
           <div className="relative mt-1.5 h-3 text-[11px] leading-none text-muted-foreground" aria-hidden>
             {usage.series.map((point, index) =>
-              // Anchored on the current bucket and evenly spaced back from it.
               (usage.series.length - 1 - index) % labelEvery === 0 ? (
                 <span key={point.start} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${(index + 0.5) * slot}%` }}>
                   {bucketLabel(point.start, usage.bucket)}

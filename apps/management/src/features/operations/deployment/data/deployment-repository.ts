@@ -11,7 +11,6 @@ const deploymentInfoSchema = z.object({
 
 export type DeploymentInfo = z.infer<typeof deploymentInfoSchema>;
 
-/** How this console deployment reaches the gateway (platform operators only). */
 export async function loadDeploymentInfo(): Promise<DeploymentInfo> {
   const result = await request<unknown>("/api/local/deployment");
   return z.object({ data: deploymentInfoSchema }).parse(result).data;

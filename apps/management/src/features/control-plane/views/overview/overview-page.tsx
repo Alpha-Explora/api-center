@@ -78,7 +78,6 @@ export function OverviewPage() {
   );
 }
 
-/** The environment's plan at a glance; it is changed on Quotas, beside the allowance it sets. */
 function PlanPanel() {
   const { project, kind } = useProjectEnvironment();
   const plans = usePlans();

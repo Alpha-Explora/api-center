@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-/** Title row for a console page: one line of context and the page's primary actions. */
 export function PageHeader({
   title,
   description,

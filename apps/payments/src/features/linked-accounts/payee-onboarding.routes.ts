@@ -13,7 +13,6 @@ export function registerPayeeOnboardingRoutes(app: Express, options: {
   helpers: RouteHelpers;
   persistent: boolean;
   publish: () => Promise<void>;
-  /** In the deployed test environment: provider events the simulated identity check queued, applied after each step. */
   simulatedEvents?: { takeEvents(): AccountEvent[] };
 }): void {
   const { onboarding, payees, helpers, persistent, publish, simulatedEvents } = options;

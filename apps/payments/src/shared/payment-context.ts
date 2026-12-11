@@ -1,8 +1,3 @@
-// Who a payment request acts for. The gateway signs that in X-APICenter-Context (audience
-// apicenter-runtime:payments), as for every other runtime. The X-APICenter-* identity headers are
-// the older, unsigned form: anyone holding the runtime token could name any project with them, so
-// they are accepted only while this runtime has no context public keys to verify with.
-
 import { readRuntimeApplicationContext } from '@apicenter/runtime';
 import { PayMongoError } from './payment-errors';
 import type { PaymentContext } from './payment-owner-store';
@@ -12,10 +7,8 @@ export const PAYMENTS_RUNTIME_AUDIENCE = 'apicenter-runtime:payments';
 type HeaderSource = { get(name: string): string | undefined };
 
 export interface PaymentContextOptions {
-  /** Whether APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS is set, so signed contexts can be verified. */
   canVerify: boolean;
   production: boolean;
-  /** For tests: verification keys and clock. */
   contextKeys?: Map<string, unknown>;
   now?: number;
   requireSigned?: boolean;
@@ -61,7 +54,6 @@ function headerContext(req: HeaderSource): PaymentContext {
   return { tribeId, projectId, consumerServiceId, environment };
 }
 
-/** The gateway still sends the unsigned headers during rollout; when it does, they must match. */
 function assertHeadersAgree(req: HeaderSource, context: PaymentContext): void {
   const pairs: [string, string][] = [
     ['X-APICenter-Owner-Tribe-ID', context.tribeId],

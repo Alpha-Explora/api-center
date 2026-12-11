@@ -1,7 +1,3 @@
-// Payment providers send the customer back to an HTTPS page. An app's own link (myapp://booking/1)
-// becomes an APICenter page that forwards to it. The page only forwards to links the gateway signed
-// itself, so it cannot be used to send people anywhere else.
-
 import { BadRequestException, Injectable, Optional } from "@nestjs/common";
 import { createPublicKey, sign, verify, type KeyObject } from "node:crypto";
 import { ServiceUnavailableError } from "@shared/errors";
@@ -12,7 +8,6 @@ const SIGNING_CONTEXT = "apicenter-payment-return\n";
 const UNSAFE_SCHEMES = new Set(["javascript:", "data:", "file:", "vbscript:", "blob:", "about:", "filesystem:"]);
 const MAX_URL_LENGTH = 2048;
 
-/** `web` links go to the provider as they are; `app` links go through the forwarding page. */
 export function returnUrlKind(value: string): "web" | "app" {
   let url: URL;
   try {
@@ -43,7 +38,6 @@ export class PaymentReturnLinks {
     this.publicBaseUrl = env.APICENTER_PUBLIC_URL?.replace(/\/$/, "") || undefined;
   }
 
-  /** The link to give the provider for a customer-facing return URL. */
   forProvider(value: string, requestOrigin: string): string {
     if (returnUrlKind(value) === "web") return value;
     if (!this.key) throw new ServiceUnavailableError("Payment return links are not configured");
@@ -52,7 +46,6 @@ export class PaymentReturnLinks {
     return `${this.publicBaseUrl ?? requestOrigin}${PAYMENT_RETURN_PATH}/${token}`;
   }
 
-  /** The app link a forwarding token names, or undefined when the gateway did not sign it. */
   target(token: string): string | undefined {
     if (!this.publicKey) return undefined;
     const [encoded, signature, extra] = token.split(".");

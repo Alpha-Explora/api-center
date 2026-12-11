@@ -10,13 +10,11 @@ import { DescriptionList, Panel } from "@/components/patterns/panel";
 import { useRenameOrganizationName } from "../../view-models/organizations";
 import { useAccess, useOrganization } from "../../view-models/use-organization";
 
-/** The current organization: its name (owners rename it), slug and ID, and where its people are managed. */
 export function OrganizationSettingsPanel() {
   const { organizationId, organization } = useOrganization();
   const { access } = useAccess(organizationId);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
-  // Renaming is offered only once the organization is known (see the guard below).
   const rename = useRenameOrganizationName(organizationId ?? "none", {
     onSuccess: (renamed) => {
       toast.success(`Renamed to ${renamed.name}`);

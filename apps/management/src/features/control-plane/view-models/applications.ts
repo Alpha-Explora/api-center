@@ -14,7 +14,6 @@ import { useProjectEnvironment } from "./project-environment";
 import { apiKeys } from "./published-apis";
 import { cpKeys } from "./query-keys";
 
-/** The applications of one project environment; idle until the organization and project are known. */
 export function useApplicationsQuery(
   organizationId: string | undefined,
   projectId: string | undefined,
@@ -28,7 +27,6 @@ export function useApplicationsQuery(
   });
 }
 
-/** Application names across several projects, for lists that show other projects' applications. Unreadable projects are skipped. */
 export function useApplicationNames(organizationId: string, projectIds: readonly string[], kind: EnvironmentKind) {
   const results = useQueries({
     queries: projectIds.map((projectId) => ({
@@ -44,7 +42,6 @@ function useScope() {
   return { organizationId, projectId: project.id, kind };
 }
 
-/** The current environment's applications. */
 export function useEnvironmentApplications() {
   const { organizationId, projectId, kind } = useScope();
   return useApplicationsQuery(organizationId, projectId, kind);
@@ -68,13 +65,10 @@ export function useSetApplicationStatus(applicationId: string, callbacks?: Mutat
   );
 }
 
-// ── Grants ──────────────────────────────────────────────────────────────────
-
 export function grantsKey(organizationId: string, projectId: string, kind: EnvironmentKind, applicationId: string) {
   return [...cpKeys.application(organizationId, projectId, kind, applicationId), "grants"] as const;
 }
 
-/** Capability and API actions the application holds. */
 export function useApplicationGrants(applicationId: string) {
   const { organizationId, projectId, kind } = useScope();
   return useQuery({
@@ -83,10 +77,6 @@ export function useApplicationGrants(applicationId: string) {
   });
 }
 
-/**
- * Grants each action in turn. A failure part-way leaves the earlier grants in place, so the grants are
- * refreshed either way.
- */
 export function useGrantActions(applicationId: string, callbacks?: MutationCallbacks<void, { capability: string; action: string }[]>) {
   const { organizationId, projectId, kind } = useScope();
   return useControlPlaneMutation(
@@ -98,7 +88,6 @@ export function useGrantActions(applicationId: string, callbacks?: MutationCallb
   );
 }
 
-/** Revokes grants in turn and resolves to how many; refreshes after a failure too, since some may be revoked. */
 export function useRevokeGrants(applicationId: string, callbacks?: MutationCallbacks<number, string[]>) {
   const { organizationId, projectId, kind } = useScope();
   return useControlPlaneMutation(
@@ -111,11 +100,8 @@ export function useRevokeGrants(applicationId: string, callbacks?: MutationCallb
   );
 }
 
-// ── API access from an application ──────────────────────────────────────────
-
 export const outgoingRequestsKey = (organizationId: string, projectId: string) => [...apiKeys.accessRequests(organizationId, projectId), "outgoing"] as const;
 
-/** Every active API in the organization, for choosing what an application may call. */
 export function useApiCatalog(organizationId: string | undefined) {
   return useQuery({
     queryKey: apiKeys.catalog(organizationId ?? "none"),
@@ -124,7 +110,6 @@ export function useApiCatalog(organizationId: string | undefined) {
   });
 }
 
-/** Requests this project's applications sent for other projects' APIs. */
 export function useOutgoingRequests() {
   const { organizationId, projectId } = useScope();
   return useQuery({ queryKey: outgoingRequestsKey(organizationId, projectId), queryFn: () => publishedApis.outgoingRequests(organizationId, projectId) });
@@ -132,7 +117,6 @@ export function useOutgoingRequests() {
 
 type AccessRequestInput = { api: CatalogApi; action: string };
 
-/** Asks for an API action: granted at once within the project, otherwise a request the owner decides. */
 export function useRequestApiAccess(
   applicationId: string,
   callbacks?: MutationCallbacks<Awaited<ReturnType<typeof publishedApis.requestAccess>>, AccessRequestInput>,
@@ -148,12 +132,9 @@ export function useRequestApiAccess(
   );
 }
 
-// ── Keys ────────────────────────────────────────────────────────────────────
-
 const credentialsKey = (organizationId: string, projectId: string, kind: EnvironmentKind, applicationId: string) =>
   [...cpKeys.application(organizationId, projectId, kind, applicationId), "credentials"] as const;
 
-/** The application's keys, a page at a time. */
 export function useApplicationCredentials(applicationId: string) {
   const { organizationId, projectId, kind } = useScope();
   return usePagedList(credentialsKey(organizationId, projectId, kind, applicationId), (cursor) =>
@@ -161,7 +142,6 @@ export function useApplicationCredentials(applicationId: string) {
   );
 }
 
-/** Key changes refresh the application's keys and the environment's key inventory (overview, sidebar). */
 function useCredentialChangeKeys(applicationId: string) {
   const { organizationId, projectId, kind } = useScope();
   return () => [credentialsKey(organizationId, projectId, kind, applicationId), environmentCredentialsKey(organizationId, projectId, kind)];
@@ -190,8 +170,6 @@ export function useRevokeCredential(applicationId: string, callbacks?: MutationC
   );
 }
 
-// ── Workload identities ─────────────────────────────────────────────────────
-
 const workloadBindingsKey = (organizationId: string, projectId: string, kind: EnvironmentKind, applicationId: string) =>
   [...cpKeys.application(organizationId, projectId, kind, applicationId), "workload-bindings"] as const;
 
@@ -203,7 +181,6 @@ export function useWorkloadBindings(applicationId: string) {
   });
 }
 
-/** The audiences a workload token may carry; they change only with a gateway deployment. */
 export function useWorkloadAudiences(options: { enabled: boolean }) {
   const { organizationId } = useScope();
   return useQuery({

@@ -53,8 +53,6 @@ function CapabilitiesList() {
     },
   });
   const enabled = new Set(environment?.capabilities.filter((entry) => entry.status === "enabled").map((entry) => entry.capability));
-  // Who uses each capability, and how much, for the row's summary line. Best effort: without them the row
-  // still shows its actions.
   const applications = useApplicationsQuery(organizationId, project.id, kind, { enabled: Boolean(environment) });
   const usage = useEnvironmentUsage({ enabled: Boolean(environment) });
   const [showingActions, setShowingActions] = useState<string | null>(null);
@@ -63,7 +61,6 @@ function CapabilitiesList() {
     (usage.data?.byApplicationAction ?? []).filter((row) => row.action.split(":")[0] === capability).reduce((total, row) => total + row.admitted, 0);
 
   function request(capability: Capability, on: boolean) {
-    // Turning something off, or anything in live, is confirmed; enabling in test is immediate.
     if (kind === "live" || !on) setPending({ capability, on });
     else toggle.mutate({ capability: capability.id, on });
   }
@@ -86,7 +83,6 @@ function CapabilitiesList() {
             {(catalog.data ?? []).map((capability) => {
               const on = enabled.has(capability.id);
               const payments = capability.id === "payments" ? paymentsMerchantState(merchant.data, on) : null;
-              // An unbound organization may still turn payments off, never on.
               const blocked = payments !== null && !payments.canEnable && !on;
               const warning = payments?.warning ?? (blocked ? MERCHANT_UNBOUND_REASON : null);
               const note = warning ?? UNCONFIGURABLE_REASONS[capability.id];
@@ -175,7 +171,6 @@ function CapabilitiesList() {
   );
 }
 
-/** Every configurable capability's settings can be read by anyone with access to the environment. */
 function ConfigureButton({ id, name, onOpen }: { id: ConfigurableCapability; name: string; onOpen: (id: ConfigurableCapability) => void }) {
   const { canWrite } = useProjectEnvironment();
   return (

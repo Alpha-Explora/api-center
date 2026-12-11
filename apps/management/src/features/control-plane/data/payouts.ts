@@ -24,7 +24,6 @@ function query(values: Record<string, string | undefined>): string {
   return entries.length ? `?${new URLSearchParams(entries).toString()}` : "";
 }
 
-/** A project environment's payouts: the wallet, payees, payouts, settings, and payouts that need a person. */
 export const payouts = {
   linkedAccount: (scope: Scope) => call(linkedAccountSchema, `${base(scope)}/linked-account`),
   updateLinkedAccount: async (scope: Scope, action: LinkedAccountAction) => {
@@ -57,7 +56,6 @@ export const payouts = {
   payee: (scope: Scope, payeeId: string) => call(payeeDetailSchema, `${base(scope)}/payees/${encodeURIComponent(payeeId)}`),
   list: (scope: Scope, filters: { status?: PayoutStatus; payeeId?: string; cursor?: string } = {}) =>
     call(pageSchema(payoutSchema), `${base(scope)}/payouts${query({ ...filters, limit: "50" })}`),
-  /** Settles a payout that needs a person, after checking the provider's dashboard. */
   resolve: (scope: Scope, payoutId: string, outcome: "paid" | "failed", note: string) =>
     call(payoutSchema, `${base(scope)}/payouts/${encodeURIComponent(payoutId)}/resolve`, send("POST", { outcome, note })),
 };

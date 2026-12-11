@@ -29,7 +29,6 @@ async function request(service: string, endpoint: string, init?: RequestInit): P
     try {
       body = JSON.parse(responseText);
     } catch {
-      // Express' default not-found response is text/html.
     }
     return { status: response.status, body, replayed: response.headers.get('x-idempotency-replayed') };
   } finally {

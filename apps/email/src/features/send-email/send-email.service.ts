@@ -14,7 +14,6 @@ const nodeEnv = process.env.NODE_ENV || "development";
 export class SendEmailService {
   constructor(private readonly store = createEmailStore(), private readonly sender: EmailSender = createEmailSender()) {}
 
-  /** `options` presents platform messages: a sender name in front of the address, and a reply-to. */
   async execute(
     input: EmailSendRequest,
     owner: SharedServiceCaller,
@@ -24,7 +23,6 @@ export class SendEmailService {
     const subjectVo = new EmailSubject(input.subject);
 
     const recipients = recipientsVo.getRecipients();
-    // Outside production an unconfigured provider records the message without sending it.
     const deliver = this.sender.configured();
     if ((!deliver || !emailFrom) && nodeEnv === "production") {
       throw new Error("Email delivery and a sender address are required in production");
@@ -41,7 +39,6 @@ export class SendEmailService {
         recipients,
       },
       async (approvedFrom) => {
-        // A test send to an unregistered recipient is recorded but never reaches the provider.
         if (!deliver || owner.suppressDelivery) return undefined;
         const content =
           input.html !== undefined && input.text !== undefined

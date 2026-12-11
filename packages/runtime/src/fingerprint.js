@@ -1,5 +1,3 @@
-// A stable hash of a request body: object keys are sorted at every depth, so two bodies that differ only
-// in key order share an idempotency fingerprint. Both idempotency stores use it.
 const { createHash } = require('node:crypto');
 
 function canonicalize(value) {

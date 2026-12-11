@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** What an empty list means and what to do next. */
 export function EmptyState({
   icon,
   title,

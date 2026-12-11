@@ -1,6 +1,3 @@
-// The Postgres payout store used by deployed runtimes. Pooling a payee's earnings into a payout is one
-// transaction serialized on the payee row, so two concurrent runs can never pay the same allocation twice.
-
 import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { PayMongoError } from '../../shared/payment-errors';
@@ -110,7 +107,6 @@ export class PostgresPayoutStore implements PayoutStore {
       const now = this.clock().toISOString();
       let result;
       if (resource.type === 'payment_link') {
-        // Ids are made here rather than with a database function, so the copy works wherever pgcrypto lives.
         const templates = await target.query(
           `SELECT id FROM shared_payment.payout_allocations
             WHERE environment = $1 AND resource_type = 'payment_link' AND resource_id = $2 AND template ORDER BY id`,
@@ -144,7 +140,6 @@ export class PostgresPayoutStore implements PayoutStore {
 
   async applyRefund(environment: Environment, refund: RefundFact, client?: PoolClient) {
     const work = async (target: PoolClient) => {
-      // Lock payees before their shares, the same order pooling uses, so a refund and a payout run cannot deadlock.
       await target.query(
         `SELECT id FROM shared_payment.payees WHERE id IN (
            SELECT payee_id FROM shared_payment.payout_allocations WHERE environment = $1 AND payment_id = $2 AND NOT template)
@@ -222,7 +217,6 @@ export class PostgresPayoutStore implements PayoutStore {
         created.push(allocationRow(result.rows[0]));
         continue;
       }
-      // Already stored by an earlier attempt of the same create: return that share.
       const existing = await target.query(
         `SELECT ${ALLOCATION_COLUMNS} FROM shared_payment.payout_allocations
           WHERE environment = $1 AND resource_type = $2 AND resource_id = $3 AND payee_id = $4
@@ -301,7 +295,6 @@ export class PostgresPayoutStore implements PayoutStore {
 
   async createPayout(environment: Environment, input: CreatePayoutInput) {
     return this.transaction(async (client) => {
-      // Serialize pooling per payee: a concurrent run waits here, then finds the allocations already pooled.
       const payee = await client.query(
         `SELECT p.id, p.organization_id, p.project_id, p.consumer_service_id, p.destination, p.destination_hold_until, p.verified_at,
           s.settlement_hold_days, s.require_payee_verification FROM shared_payment.payees p
@@ -311,7 +304,6 @@ export class PostgresPayoutStore implements PayoutStore {
       if (payee.rows[0].require_payee_verification && !payee.rows[0].verified_at) return { skipped: 'payee_unverified' };
       if (!payee.rows[0].destination) return { skipped: 'no_destination' };
       const clock = this.clock();
-      // Checked again under the lock: the destination may have changed since the run read its pools.
       if (payee.rows[0].destination_hold_until && new Date(payee.rows[0].destination_hold_until).getTime() > clock.getTime()) {
         return { skipped: 'destination_hold' };
       }
@@ -409,7 +401,6 @@ export class PostgresPayoutStore implements PayoutStore {
   }
 
   async openAttempts(environment: Environment, now: Date, payoutId?: string) {
-    // One payout (a transfer callback) is read by its primary key, never by scanning every open attempt.
     const result = await this.pool.query(
       `SELECT p.id, p.merchant_account_id, p.status, a.reference_number, a.provider_transfer_id, a.submitted_at
          FROM shared_payment.payouts p
@@ -558,14 +549,12 @@ export class PostgresPayoutStore implements PayoutStore {
   }
 }
 
-/** A cancelled share was never paid, so refund clawbacks taken from it no longer apply. */
 async function voidClawbacks(client: Pick<PoolClient, 'query'>, allocationId: string): Promise<void> {
   await client.query(
     `UPDATE shared_payment.payee_adjustments SET voided_at = now(), updated_at = now()
       WHERE source_allocation_id = $1 AND payout_id IS NULL AND voided_at IS NULL`, [allocationId]);
 }
 
-/** Queues a payout-feature event in the payment event outbox, keyed so each event is queued once. */
 export async function insertOutbox(client: Pick<PoolClient, 'query'>, environment: Environment, event: PayoutStoreEvent): Promise<void> {
   const eventKey = `${event.eventType}:${event.aggregateId}${event.aggregateVersion === undefined ? '' : `:${event.aggregateVersion}`}`;
   await client.query(

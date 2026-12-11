@@ -33,7 +33,6 @@ describe("createPinnedFetch", () => {
   });
 
   it("refuses to connect when the name resolves to a private address at connection time (DNS rebinding)", async () => {
-    // The first answer is public, so the registration-style check passes; the second is loopback.
     const answers = [["93.184.216.34"], ["127.0.0.1"]];
     const resolve = jest.fn(async () => answers.shift() ?? ["127.0.0.1"]);
     const url = `http://rebind.tenant.test:${port}/orders`;
@@ -61,7 +60,6 @@ describe("createPinnedFetch", () => {
   });
 
   it("connects to the address it checked and returns the upstream response", async () => {
-    // The name does not exist in DNS: the request can only arrive through the checked address.
     const fetchPinned = createPinnedFetch({ allowHttp: true, resolve: async () => ["127.0.0.1"], isBlocked: () => false });
     const response = await fetchPinned(`http://api.tenant.test:${port}/orders?x=1`, {
       method: "POST",

@@ -9,10 +9,6 @@ import { PayoutPausePanel, PlatformOperatorsPanel } from "@/features/control-pla
 
 export const metadata: Metadata = { title: "Settings" };
 
-/**
- * Reads nothing from the server environment: this tree is serialized to every visitor, signed in or not,
- * and PlatformSection only hides it in the browser. Deployment settings load from a platform-only route.
- */
 export default function SettingsPage() {
   return (
     <>

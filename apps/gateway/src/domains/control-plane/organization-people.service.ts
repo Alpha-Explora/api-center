@@ -1,5 +1,3 @@
-// Organization members, teams and project role assignments.
-
 import { Injectable, Optional } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
@@ -36,12 +34,6 @@ export class OrganizationPeopleService {
     @Optional() private readonly operators?: PlatformOperatorsService,
   ) {}
 
-  // ── Members ──────────────────────────────────────────────────────────────
-
-  /**
-   * The organizations an email belongs to, across all organizations, for console sign-in. Platform
-   * operators (PLATFORM_ADMIN_EMAILS) act in every organization.
-   */
   async membershipsOf(email: string) {
     const rows = await this.prisma.organizationMember.findMany({
       where: { email },
@@ -52,14 +44,12 @@ export class OrganizationPeopleService {
     return {
       email,
       platformAdmin,
-      // Suspended members and expired invites cannot sign in; a pending invite can, and accepts.
       memberships: rows.filter((row) => memberCanSignIn(row)).map((row) => ({
         organizationId: row.organizationId,
         organizationSlug: row.organization.slug,
         organizationName: row.organization.name,
         role: normalizeOrganizationRole(row.role) ?? "viewer",
       })),
-      // Platform operators act in every organization, so the console offers all of them.
       ...(platformAdmin ? { organizations: await this.activeOrganizations() } : {}),
     };
   }
@@ -77,7 +67,6 @@ export class OrganizationPeopleService {
     }));
   }
 
-  /** A page of members, by email. */
   async listMembers(organizationId: string, page: PageQuery) {
     return this.tenant(organizationId, async (db) => {
       const rows = await db.organizationMember.findMany({
@@ -86,7 +75,6 @@ export class OrganizationPeopleService {
         take: page.limit + 1,
       });
       const { items: members, nextCursor } = pageFrom(rows, page.limit, (member) => [member.email]);
-      // Each member's own project roles (not those through teams), with the project's name.
       const emails = members.map((member) => member.email);
       const assignments = emails.length
         ? await db.cpProjectRoleAssignment.findMany({ where: { organizationId, memberEmail: { in: emails } }, select: { memberEmail: true, projectId: true, role: true } })
@@ -113,21 +101,10 @@ export class OrganizationPeopleService {
     });
   }
 
-  /**
-   * Adds a member, or changes a member's role. A new member is invited: they can sign in until the
-   * invite expires, and their first verified sign-in accepts it. `invite` is true for a new member,
-   * whose invite email should go out; resendInvite renews an unaccepted one. `mayManageOwners`: whether
-   * the actor may make, change or remove an owner (internal callers default to yes).
-   */
   async setMember(organizationId: string, email: string, role: OrganizationRole, actor: string, options: { mayManageOwners: boolean } = { mayManageOwners: true }) {
     return this.setMemberWithProjectRoles(organizationId, email, role, [], actor, options);
   }
 
-  /**
-   * Adds or changes a member and gives their project roles in one transaction: either all of it is
-   * saved, or none of it. So a failed role never leaves a new member saved without the invite email,
-   * and a retry still sees a new member (`invite: true`) and sends it.
-   */
   async setMemberWithProjectRoles(
     organizationId: string,
     email: string,
@@ -158,7 +135,6 @@ export class OrganizationPeopleService {
     return { email, role, previousRole: previous ?? null, invite };
   }
 
-  /** Gives an unaccepted invite a fresh expiry. Returns the role, for the invite email. */
   async resendInvite(organizationId: string, email: string, actor: string, options: { mayManageOwners: boolean } = { mayManageOwners: true }) {
     const role = await this.mutate(organizationId, async (db) => {
       const existing = await db.organizationMember.findUnique({ where: { organization_members_pkey: { organizationId, email } } });
@@ -176,7 +152,6 @@ export class OrganizationPeopleService {
     return { email, role };
   }
 
-  /** Suspends or restores a member who has accepted their invite. A suspended member cannot sign in or act. */
   async setMemberStatus(
     organizationId: string,
     email: string,
@@ -217,8 +192,6 @@ export class OrganizationPeopleService {
     return { email, removed: true };
   }
 
-  // ── Teams ────────────────────────────────────────────────────────────────
-
   async createTeam(organizationId: string, input: { slug: string; name: string }, actor: string) {
     const team = await uniqueOrConflict(`Team slug '${input.slug}' is already used`, () =>
       this.tenant(organizationId, async (db) => {
@@ -231,7 +204,6 @@ export class OrganizationPeopleService {
     return { ...team, members: [] as string[] };
   }
 
-  /** Deletes a team with its memberships and project roles, unless a project would lose its last administrator. */
   async deleteTeam(organizationId: string, teamId: string, actor: string) {
     await this.mutate(organizationId, async (db) => {
       const found = await db.cpTeam.findFirst({ where: { id: teamId, organizationId } });
@@ -284,8 +256,6 @@ export class OrganizationPeopleService {
     });
     return { teamId, email, removed: true };
   }
-
-  // ── Project roles ────────────────────────────────────────────────────────
 
   async listProjectRoles(organizationId: string, projectId: string) {
     return this.tenant(organizationId, async (db) => {
@@ -343,14 +313,6 @@ export class OrganizationPeopleService {
     return { id: assignmentId, removed: true };
   }
 
-  /** Makes the creator of a project its administrator. */
-  // ── Helpers ──────────────────────────────────────────────────────────────
-
-  /**
-   * A change to members, teams or project roles. Changes in one organization run one at a time:
-   * "is this the last owner?" and "does every project keep an administrator?" read other rows, and
-   * two concurrent demotions could otherwise both pass and leave none.
-   */
   private mutate<T>(organizationId: string, work: (db: TenantDb) => Promise<T>): Promise<T> {
     return this.tenant(organizationId, async (db) => {
       await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`cp_people:${organizationId}`}, 0))`;
@@ -358,7 +320,6 @@ export class OrganizationPeopleService {
     });
   }
 
-  /** Every people change can change someone's console access, so cached access is dropped after each. */
   private async tenant<T>(organizationId: string, work: (db: TenantDb) => Promise<T>): Promise<T> {
     try {
       return await withTenant(this.prisma, { organizationId }, work);
@@ -367,7 +328,6 @@ export class OrganizationPeopleService {
     }
   }
 
-  /** Records a people change in its own transaction; the resource type is the event's second segment. */
   private recordAudit(db: TenantDb, owner: { organizationId: string; projectId?: string }, type: string, actor: string, resourceId: string, payload: Record<string, unknown>) {
     return recordControlPlaneAudit(this.audit, db, {
       type,
@@ -385,7 +345,6 @@ export class OrganizationPeopleService {
 
 const OWNERS_ONLY = "Your role does not allow organization owners.manage";
 
-/** How long an invite can be accepted. Adding the member again renews it. */
 export const INVITE_VALIDITY_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function inviteIsPending(member: { status: string; inviteExpiresAt: Date | null }, now = Date.now()): boolean {

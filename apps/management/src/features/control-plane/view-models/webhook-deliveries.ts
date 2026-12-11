@@ -9,10 +9,6 @@ import { cpKeys } from "./query-keys";
 export const webhookDeliveriesKey = (organizationId: string, projectId: string, kind: EnvironmentKind, destinationId: string) =>
   [...cpKeys.environment(organizationId, projectId, kind), "event-destinations", destinationId, "deliveries"] as const;
 
-/**
- * A webhook's recent attempts. While `followEventId` names a test event in flight, polls every few
- * seconds until that event is delivered, then stops.
- */
 export function useWebhookDeliveries(
   scope: { organizationId: string; projectId: string; kind: EnvironmentKind },
   destinationId: string,
@@ -25,7 +21,6 @@ export function useWebhookDeliveries(
   });
 }
 
-/** Sends the webhook a signed test event; its deliveries refresh so the attempt shows up. */
 export function useSendTestEvent(
   scope: { organizationId: string; projectId: string; kind: EnvironmentKind },
   destinationId: string,

@@ -1,6 +1,3 @@
-// Verifies scripts/purge-expired-history.cjs against a database built by "npm run db:verify:replay".
-//
-//   DATABASE_URL=postgres://... npm run db:test:retention
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');
@@ -19,11 +16,9 @@ test.after(async () => { if (client) await client.end(); });
 test.beforeEach(async () => {
   if (!client) return;
   await client.query('reset role');
-  // CASCADE because payment_replay_attempts references payment_event_outbox.
   for (const { schema, table } of MANAGED_TABLES) await client.query('truncate ' + schema + '.' + table + ' cascade');
 });
 
-// Control-plane rows reference an organization, project, environment, application and credential.
 const CP = {
   org: '6f1c1d1e-0000-4000-8000-000000000ee1',
   project: 'prj_retentionretentionretent',
@@ -39,7 +34,6 @@ async function controlPlaneParents() {
   await client.query("insert into apic_catalog.cp_credentials (id, organization_id, project_id, environment_id, application_id, environment_kind, lookup_prefix, verifier_sha256, expires_at, created_by) values ($1, $2, $3, $4, $5, 'test', 'ak_test_retentionretenti', repeat('b', 64), now() + interval '1 day', 'test') on conflict do nothing", [CP.credential, CP.org, CP.project, CP.environment, CP.application]);
 }
 
-// One insert per managed table. The age argument is how many days old the row's dated column should be.
 const inserts = {
   'apic_runtime.verification_runs': (days) => client.query(
     "insert into apic_runtime.verification_runs (service_id, project_id, environment, fingerprint, gateway_revision, requested_by, status, created_at) values ('svc', 'prj', 'test', 'f', 'g', 'a', 'passed', now() - make_interval(days => $1))", [days]),
@@ -199,7 +193,6 @@ test('the retention role purges control-plane rows despite row-level security', 
   await inserts['apic_catalog.cp_usage_records'](1000);
   await inserts['apic_catalog.cp_quota_counters'](1000);
 
-  // The application role sees no rows without a tenant setting.
   await client.query('set role api_center_app');
   assert.equal((await client.query('select count(*)::int as n from apic_catalog.cp_usage_records')).rows[0].n, 0);
   await client.query('reset role');

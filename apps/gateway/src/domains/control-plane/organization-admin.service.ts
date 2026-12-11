@@ -1,15 +1,3 @@
-// Organizations, administered by platform operators: list with counts, create (optionally with a
-// first owner), rename, and suspend or reactivate.
-//
-// Suspension is enforced elsewhere: capability-access.policy denies every application request of an
-// inactive organization (ORGANIZATION_INACTIVE), project creation refuses it, and platform
-// operators' organization switcher lists only active organizations.
-//
-// Suspension stops traffic, not administration, by design: members of a suspended organization keep
-// console access and can still change members, keys, quotas and settings (other than creating
-// projects), so they can fix whatever led to the suspension before an operator reactivates it.
-// Nothing they change takes effect for applications until then.
-
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
@@ -38,7 +26,6 @@ export class OrganizationAdminService {
     private readonly audit: AuditEventsService,
   ) {}
 
-  /** A page of organizations by name, each with its project and member counts. */
   async list(page: PageQuery): Promise<Page<OrganizationSummary>> {
     return withTenant(this.prisma, "platform", async (db) => {
       const rows = await db.organization.findMany({
@@ -49,7 +36,6 @@ export class OrganizationAdminService {
       const { items: organizations, nextCursor } = pageFrom(rows, page.limit, (row) => [row.name, row.id]);
       const ids = organizations.map((organization) => organization.id);
       if (ids.length === 0) return { items: [], nextCursor };
-      // Counted in the database, for this page's organizations only.
       const projects = await db.cpProject.groupBy({ by: ["organizationId"], where: { organizationId: { in: ids } }, _count: { _all: true } });
       const members = await db.organizationMember.groupBy({ by: ["organizationId"], where: { organizationId: { in: ids } }, _count: { _all: true } });
       const projectCounts = new Map(projects.map((row) => [row.organizationId, row._count._all]));
@@ -69,7 +55,6 @@ export class OrganizationAdminService {
     });
   }
 
-  /** Creates an active organization; with an owner email, that person becomes its first owner. */
   async create(input: { name: string; slug: string; ownerEmail?: string }, actor: string) {
     const organization = await uniqueOrConflict(`Organization slug '${input.slug}' is already used`, () =>
       withTenant(this.prisma, "platform", async (db) => {
@@ -109,7 +94,6 @@ export class OrganizationAdminService {
     return view(after);
   }
 
-  /** Idempotent: setting the current status changes nothing and records nothing. */
   async setStatus(organizationId: string, status: OrganizationStatus, actor: string) {
     const organization = await withTenant(this.prisma, "platform", async (db) => {
       const current = await requireOrganization(db, organizationId);
@@ -155,7 +139,6 @@ export class OrganizationAdminService {
 
 }
 
-/** Rows after `(name, id)` in ascending order, for `orderBy: [{ name: "asc" }, { id: "asc" }]`. */
 function afterName(after: string[] | undefined): Record<string, unknown> {
   if (!after) return {};
   const [name, id] = after;

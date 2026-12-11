@@ -11,15 +11,9 @@ export type ManagementSession = {
   name?: string;
   role: ManagementRole;
   source: ManagementAuthMode;
-  /** Organizations this account belongs to. Platform admins act in every organization. */
   organizationIds: string[];
-  /** Role attached to each membership; global role is only the highest role for UI hints. */
   organizationRoles: Record<string, ManagementRole>;
-  /**
-   * Organizations the console offers: each membership, plus every active organization for platform operators.
-   */
   organizations: { id: string; slug: string; name: string }[];
-  /** True for PLATFORM_ADMIN_EMAILS operators, who act as admin in every organization. */
   platformAdmin: boolean;
 };
 
@@ -30,12 +24,10 @@ export type OrganizationMembership = {
   role: ManagementRole;
 };
 
-/** Result of the gateway lookup for one email: its memberships and whether it is a platform admin. */
 export type MembershipLookup = {
   email: string;
   platformAdmin: boolean;
   memberships: OrganizationMembership[];
-  /** Every active organization; the gateway sends it only for platform operators. */
   organizations?: Omit<OrganizationMembership, "role">[];
 };
 
@@ -63,7 +55,6 @@ export type GoogleClaims = {
   name?: string;
 };
 
-/** The console's sign-in settings, or why they are refused. The one place that decides the auth mode. */
 export type ManagementAuthConfigCheck =
   | { ok: true; config: ManagementAuthConfig }
   | { ok: false; requestedMode: string; error: string };
@@ -102,17 +93,12 @@ export function checkManagementAuthConfig(env: EnvLike = process.env): Managemen
   };
 }
 
-/** The console's sign-in settings; throws ManagementConfigError when they are refused. */
 export function getManagementAuthConfig(env: EnvLike = process.env): ManagementAuthConfig {
   const check = checkManagementAuthConfig(env);
   if (!check.ok) throw new ManagementConfigError(check.error);
   return check.config;
 }
 
-/**
- * Whether this runtime must sign people in with Google: the live environment, Cloud Run (which always
- * sets K_SERVICE), or any public base URL that is not localhost.
- */
 export function isDeployedOrLive(env: EnvLike = process.env) {
   if ((env.MANAGEMENT_ENVIRONMENT ?? "test") === "live" || Boolean(env.K_SERVICE?.trim())) {
     return true;
@@ -168,10 +154,6 @@ export async function resolveManagementSessionFromGoogleClaims(
   );
 }
 
-/**
- * Platform admins act as admin everywhere. Everyone else gets the highest role across their
- * memberships. An account with no membership cannot sign in.
- */
 export function sessionFromMembershipLookup(
   identity: { userId: string; email: string; name?: string },
   lookup: MembershipLookup,
@@ -186,7 +168,6 @@ export function sessionFromMembershipLookup(
     name: organizationName,
   }));
   if (lookup.platformAdmin) {
-    // Platform operators can act in any organization, so the console lists them all.
     for (const { organizationId, organizationSlug, organizationName } of lookup.organizations ?? []) {
       if (!organizations.some((entry) => entry.id === organizationId)) {
         organizations.push({ id: organizationId, slug: organizationSlug, name: organizationName });

@@ -26,7 +26,6 @@ function assertStateIssuedForCredential(state: unknown, credential: GoogleOAuthC
   }
 }
 
-/** The request body fields the token exchange reads. */
 export interface TokenExchangeRequest {
   code?: string;
   codeVerifier?: unknown;

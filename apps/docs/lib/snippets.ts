@@ -1,7 +1,6 @@
 import type { DetailedOperation } from "./contracts";
 import type { SdkOperation } from "./sdk-operations";
 
-/** HTTP snippets: `fetch` from a server (TypeScript) and `cURL`. The SDK snippet is buildSdkSnippet. */
 export type SnippetTab = "fetch" | "cURL";
 
 export function buildSnippet(op: DetailedOperation, tab: SnippetTab): string {
@@ -33,10 +32,6 @@ if (!response.ok) throw new Error("APICenter request failed: " + response.status
 ${op.successResponses.every((response) => response.code === 204) ? "// Success has no response body." : "const data = await response.json();"}`;
 }
 
-/**
- * The same call through the server-side SDK, from the method the SDK tags for this operation. Path
- * parameters take values from the response example where it has them; the body is the request example.
- */
 export function buildSdkSnippet(op: DetailedOperation, sdk: SdkOperation): string {
   const args: string[] = [];
   for (const parameter of sdk.parameters) {
@@ -58,7 +53,6 @@ const api = new ApiCenter(); // reads APICENTER_API_KEY
 ${op.requiresIdempotency ? "// The SDK sends an Idempotency-Key and retries safely with it.\n" : ""}${returnsNothing ? `${call};` : `const ${result} = ${call};`}`;
 }
 
-/** A readable name for what the call returns: `checkout`, `intent`, `message`, `me`. */
 function resultName(call: string): string {
   const parts = call.split(".");
   const area = parts.length > 1 ? parts[parts.length - 2] : "";
@@ -70,7 +64,6 @@ function resultName(call: string): string {
   return area.endsWith("s") ? area.slice(0, -1) : area || "result";
 }
 
-/** A value for `name` found anywhere in the example (checkoutId in data.checkoutId), if it is a string. */
 function exampleValue(example: unknown, name: string): string | undefined {
   if (!example || typeof example !== "object") return undefined;
   for (const [key, value] of Object.entries(example as Record<string, unknown>)) {
@@ -81,7 +74,6 @@ function exampleValue(example: unknown, name: string): string | undefined {
   return undefined;
 }
 
-/** JSON as a TypeScript object literal: identifier keys unquoted. */
 function objectLiteral(value: unknown): string {
   return JSON.stringify(value, null, 2).replace(/^(\s*)"([A-Za-z_$][\w$]*)":/gm, "$1$2:");
 }

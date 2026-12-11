@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Generates an Ed25519 key pair for the signed runtime context (control plane v2).
-//   Gateway:  APICENTER_RUNTIME_CONTEXT_SIGNING_KEY  = the private JWK (store in Secret Manager)
-//   Runtimes: APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS  = JSON array of public JWKs
-// Rotation: add the new public JWK to every runtime's array first, then switch the gateway's
-// signing key, then remove the old public JWK after the 60-second context lifetime has passed.
-// Usage: node scripts/control-plane/generate-runtime-context-key.cjs [kid]
 
 const { generateKeyPairSync } = require('node:crypto');
 

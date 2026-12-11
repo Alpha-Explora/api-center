@@ -1,6 +1,5 @@
 import { PaymentIntentsService } from '../../../../apps/payments/src/features/payment-intents/payment-intents.service';
 
-/** PayMongo's answers to the three steps of a GCash intent, recorded per endpoint. */
 function provider() {
   const calls: Array<{ endpoint: string; body: any; idempotencyKey?: string }> = [];
   const request = jest.fn(async (endpoint: string, options: { body?: any; idempotencyKey?: string } = {}) => {
@@ -38,7 +37,6 @@ describe('wallet payment intents', () => {
     expect(calls[1].body.data.attributes).toEqual({ type: 'gcash', billing: { name: 'Juan', email: 'juan@example.com' } });
     expect(calls[2].body.data.attributes).toEqual({ payment_method: 'pm_gcash_1', client_key: 'pi_abc_client_x',
       return_url: 'https://return.example' });
-    // Each step has its own key, derived from the caller's, so a retried request repeats each step once.
     const keys = calls.map((call) => call.idempotencyKey);
     expect(new Set(keys).size).toBe(3);
     expect(keys).not.toContain('booking-1-attempt-1');

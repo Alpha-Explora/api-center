@@ -1,6 +1,3 @@
-// Migration 20261124001900 replaces email message IDs that the store had overwritten with the provider's ID.
-// Builds a fresh database up to the migration before it, seeds old-format data, applies the migration, and
-// checks delivery callbacks still match.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client, Pool } from 'pg';
@@ -37,7 +34,6 @@ testDatabase('APICenter-owned email IDs', () => {
     for (const file of readdirSync(migrations).filter((name) => name.endsWith('.sql') && name < MIGRATION).sort()) {
       await pool.query(readFileSync(join(migrations, file), 'utf8'));
     }
-    // A sent message whose ID the store overwrote with the provider's, and a suppressed one that kept its local ID.
     await pool.query(`INSERT INTO shared_email.email_messages (message_id, tribe_id, project_id, service_id, environment, provider,
         status, recipients, recipient_count, sent_at)
       VALUES ('4ef9f2b1-0c3a-4bfa-9d0e-3f1c2b7a9d10', 'org-a', 'prj-a', 'app-a', 'test', 'resend', 'queued', ARRAY['a@example.test'], 1, now()),

@@ -1,7 +1,3 @@
-// Boots the real gateway AppModule once: every control-plane entry point must resolve (a missing
-// provider, unexported dependency or circular import fails here), and the HTTP routes must reach
-// the right guards. Run without a database: application credentials then fail closed with 503.
-
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../../apps/gateway/src/app.module";
 import { ConsolePeopleController } from "../../apps/gateway/src/domains/control-plane/console-people.controller";
@@ -54,7 +50,6 @@ describe("control plane wiring", () => {
         headers: { authorization: `Bearer ak_test_aaaaaaaaaaaaaaaa_${"b".repeat(43)}`, "content-type": "application/json" },
         body: "{}",
       });
-      // Reached the application path, not the legacy JWT guard, and failed closed without a database.
       expect(applicationKey.status).toBe(503);
 
       const legacyToken = await fetch(`${base}/api/v1/shared/email/send`, { method: "POST", headers: { authorization: "Bearer not-a-jwt" } });

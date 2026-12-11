@@ -174,7 +174,6 @@ describe('retries', () => {
   });
 
   it('reports the first failure of a write when its retry only finds the outcome unsettled', async () => {
-    // The runtime marks the key unknown after an ambiguous provider failure, so the retry gets a 409.
     const { api, calls } = client([
       failure(502, 'DELIVERY_FAILED', 'The message provider could not be reached'),
       failure(409, 'IDEMPOTENCY_OUTCOME_UNKNOWN', 'The OTP delivery outcome is unknown'),

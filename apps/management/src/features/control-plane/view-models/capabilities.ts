@@ -11,14 +11,11 @@ import { useControlPlaneMutation, type MutationCallbacks } from "./mutation";
 import { useProjectEnvironment } from "./project-environment";
 import { cpKeys } from "./query-keys";
 
-// Capability switches and per-capability settings of the current project environment.
-
 function useScope() {
   const { organizationId, project, kind } = useProjectEnvironment();
   return { organizationId, projectId: project.id, kind };
 }
 
-/** Turns a capability on or off; the project (and its environments' capability lists) is refreshed. */
 export function useSetCapability(callbacks?: MutationCallbacks<unknown, { capability: string; on: boolean }>) {
   const { organizationId, projectId, kind } = useScope();
   return useControlPlaneMutation(
@@ -28,10 +25,6 @@ export function useSetCapability(callbacks?: MutationCallbacks<unknown, { capabi
   );
 }
 
-/**
- * Whether the organization may use payments. Read-only and best effort: if it fails, the toggle still works
- * and the gateway explains a refusal. It changes only when a platform operator binds a merchant.
- */
 export function usePaymentsMerchant(options: { enabled: boolean }) {
   const { organizationId } = useScope();
   return useQuery({
@@ -42,7 +35,6 @@ export function usePaymentsMerchant(options: { enabled: boolean }) {
   });
 }
 
-/** One capability's settings; loaded only while its sheet is open. */
 function useConfiguration<T>(capability: string, load: (scope: ReturnType<typeof useScope>) => Promise<T>, enabled: boolean) {
   const scope = useScope();
   return useQuery({
@@ -52,7 +44,6 @@ function useConfiguration<T>(capability: string, load: (scope: ReturnType<typeof
   });
 }
 
-/** A change to one or more capabilities' settings, refreshing those settings. */
 function useConfigurationChange<TData, TVariables>(
   capabilities: readonly string[],
   change: (scope: ReturnType<typeof useScope>, variables: TVariables) => Promise<TData>,
@@ -77,7 +68,6 @@ export const useClearSmsSender = (callbacks?: MutationCallbacks<unknown, void>) 
   useConfigurationChange(["sms"], (scope) => capabilityConfiguration.clearSmsSender(scope), callbacks);
 
 type DeliveryPolicy = { dailyLimit?: number | null; allowedPrefixes?: string[] | null };
-/** SMS and OTP share delivery limits, so both settings are refreshed. */
 export const useSaveSmsDeliverySettings = (capability: "sms" | "otp", callbacks?: MutationCallbacks<unknown, DeliveryPolicy>) =>
   useConfigurationChange(["sms", "otp"], (scope, policy: DeliveryPolicy) => capabilityConfiguration.saveSmsDeliverySettings(scope, capability, policy), callbacks);
 

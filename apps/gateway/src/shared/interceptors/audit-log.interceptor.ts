@@ -1,7 +1,3 @@
-// Logs one "Audit log" line per request, with the status the client received. It logs the
-// route template (/members/:email), never the requested URL: paths and query strings carry
-// email addresses and tokens.
-
 import {
   Injectable,
   NestInterceptor,

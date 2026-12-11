@@ -9,10 +9,6 @@ export const PAYMENT_EVENT_CONTRACT_VERSION = '2.0';
 export const OPENAPI_VERSION = '3.2.0';
 export const ASYNCAPI_VERSION = '3.1.0';
 
-// ---------------------------------------------------------------------------
-// 1. Shared Service Platform Core Contracts
-// ---------------------------------------------------------------------------
-
 export type SharedServiceId = 'payments' | 'email' | 'sms' | 'otp' | 'gauth' | 'geo';
 
 export interface SharedServiceManifest {
@@ -24,10 +20,6 @@ export interface SharedServiceManifest {
   baseUrl: string;
   capabilities: string[];
 }
-
-// ---------------------------------------------------------------------------
-// 2. Payments Shared Service Contracts
-// ---------------------------------------------------------------------------
 
 export type PaymentEnvironment = 'test' | 'live';
 
@@ -144,10 +136,6 @@ export interface SubscriptionSnapshot {
   updatedAt: string;
 }
 
-// ---------------------------------------------------------------------------
-// 3. Email Shared Service Contracts
-// ---------------------------------------------------------------------------
-
 export interface EmailSendRequest {
   from?: string;
   to: string | string[];
@@ -169,10 +157,6 @@ export interface EmailSendResponse {
 export interface EmailDeliveryStatus extends EmailSendResponse {
   createdAt: string;
 }
-
-// ---------------------------------------------------------------------------
-// 4. SMS Shared Service Contracts
-// ---------------------------------------------------------------------------
 
 export interface SmsSendRequest {
   to: string;
@@ -196,10 +180,6 @@ export interface SmsDeliveryStatus {
   senderId?: string;
   createdAt: string;
 }
-
-// ---------------------------------------------------------------------------
-// 5. OTP Shared Service Contracts
-// ---------------------------------------------------------------------------
 
 export interface OtpGenerateRequest {
   channel: 'email' | 'sms';
@@ -244,10 +224,6 @@ export interface OtpStatusResponse {
   channel: 'sms' | 'email';
   expiresAt: string;
 }
-
-// ---------------------------------------------------------------------------
-// 6. Google Auth (GAuth) Shared Service Contracts
-// ---------------------------------------------------------------------------
 
 export interface GauthVerifyTokenRequest {
   idToken: string;
@@ -323,10 +299,6 @@ export interface GoogleLogoutRequest {
 export interface GoogleLogoutResponse {
   success: true;
 }
-
-// ---------------------------------------------------------------------------
-// 7. Geolocation (Geo) Shared Service Contracts
-// ---------------------------------------------------------------------------
 
 export interface GeoIpLookupRequest {
   ipAddress: string;
@@ -422,10 +394,6 @@ export interface GeoFenceCheckResponse {
   }>;
   provider: 'local';
 }
-
-// ---------------------------------------------------------------------------
-// 8. Public Payment Facade Contracts
-// ---------------------------------------------------------------------------
 
 export interface Money {
   amountMinor: number;
@@ -651,8 +619,6 @@ export interface ListPaymentRecordsOptions {
   limit?: number;
   cursor?: string;
 }
-
-// Payouts: a project pays the people who deliver its service (payees) out of its payments.
 
 /** A payee's share of a payment. The shares of one payment may not add up to more than the payment. */
 export interface AllocationInput {

@@ -1,5 +1,3 @@
-// Liveness (the process is up) and readiness (the database answers). Readiness also reports the
-// running release, so a deploy can be checked from outside.
 import { databaseConfigured } from "@config/database-configured";
 import { Controller, Get, Optional } from "@nestjs/common";
 import { HealthCheck, HealthCheckService, HealthCheckResult, HealthIndicatorResult } from "@nestjs/terminus";
@@ -14,14 +12,12 @@ export class HealthController {
     @Optional() private readonly prisma?: PrismaService,
   ) {}
 
-  /** GET /api/v1/health/live */
   @Get("live")
   @HealthCheck()
   liveness(): Promise<HealthCheckResult> {
     return this.health.check([() => this.processCheck()]);
   }
 
-  /** GET /api/v1/health/ready */
   @Get("ready")
   @HealthCheck()
   readiness(): Promise<HealthCheckResult> {

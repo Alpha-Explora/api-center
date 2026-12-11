@@ -1,9 +1,3 @@
-// The email a verification code is sent in. Pure, so tests and the runtime build the same message.
-//
-// The project's name leads (sender, subject, body) because the people receiving the code are the
-// project's own users; a footer line says APICenter sent it, so the message is honest about where
-// it came from. The body text is the project's one-line template, held to the template rules.
-
 import { expiryMinutes } from './project-settings';
 
 export interface OtpEmail {

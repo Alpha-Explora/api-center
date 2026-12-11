@@ -1,10 +1,7 @@
-// Google Maps Platform geocoding, translated into APICenter's neutral result. Only this file knows Google's
-// request parameters and response shape.
 import { GeocodingNoResultError } from './geocoding-provider';
 import type { AddressComponents, GeocodingAnswer, GeocodingCallOptions, GeocodingPrecision, GeocodingProvider } from './geocoding-provider';
 
 type GoogleComponent = { long_name?: string; short_name?: string; types?: string[] };
-/** The parts of Google's geocoding answer this adapter reads. */
 type GoogleGeocodeResult = {
   formatted_address?: string;
   geometry?: { location?: { lat?: unknown; lng?: unknown }; location_type?: string };
@@ -21,7 +18,6 @@ const PRECISION: Record<string, GeocodingPrecision> = {
   APPROXIMATE: 'approximate',
 };
 
-/** Maps Google's address components onto Philippine address parts. */
 export function addressComponents(components: GoogleComponent[] = []): AddressComponents {
   const find = (...types: string[]) => {
     for (const type of types) {
@@ -55,7 +51,6 @@ export function createGoogleGeocodingAdapter(env: NodeJS.ProcessEnv = process.en
     url.searchParams.set('key', apiKey);
     const response = await fetch(url.toString(), { signal: options?.signal });
     const body = (await response.json().catch(() => ({}))) as GoogleGeocodeBody | null;
-    // ZERO_RESULTS and INVALID_REQUEST describe the request, not the provider's health.
     if (body?.status === 'ZERO_RESULTS') throw new GeocodingNoResultError('not_found');
     if (body?.status === 'INVALID_REQUEST') throw new GeocodingNoResultError('invalid_request');
     if (!response.ok || body?.status !== 'OK') {

@@ -29,7 +29,6 @@ const event = {
   data: { status: "paid", checkoutId: "chk_1", paymentId: "pay_1", amount: 39900, currency: "PHP" },
 };
 
-/** Waits for work the server does after it has answered. */
 async function until(condition: () => boolean, timeoutMs = 2_000) {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
@@ -198,7 +197,6 @@ describe("webhook delivery history", () => {
       expect((await post(1)).status).toBe(503);
       expect((await post(2)).status).toBe(204);
 
-      // The runtime answers Pub/Sub before it writes history, so wait for both attempts to be recorded.
       let deliveries: unknown[] = [];
       for (let tries = 0; tries < 50 && deliveries.length < 2; tries += 1) {
         if (tries > 0) await new Promise((resolve) => setTimeout(resolve, 20));
@@ -338,7 +336,6 @@ describe("webhook network guard", () => {
     }
   });
 
-  // The socket timeout only fires on silence, so an endpoint trickling a byte at a time held a worker forever.
   it("gives up on an endpoint that keeps trickling bytes past the deadline", async () => {
     const timers: NodeJS.Timeout[] = [];
     const trickle = createServer((_req, res) => {

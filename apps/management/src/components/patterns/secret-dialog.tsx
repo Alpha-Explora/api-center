@@ -4,10 +4,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-/**
- * Shows a secret exactly once. Only a verifier is stored, so closing the dialog loses it; the person has to
- * say they stored it. Escape, outside clicks and focus loss are ignored: "I stored it" is the only way out.
- */
 export function SecretDialog({
   secret,
   title,

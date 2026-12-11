@@ -1,16 +1,8 @@
-// SMS and email senders (ADR-0010). Runtimes send through createSmsSender() and createEmailSender(); only the
-// adapters in ./adapters know a provider's API. SMS_PROVIDER and EMAIL_PROVIDER select the adapter.
 const { recordProviderMetric } = require('./metrics');
 const { createTwilioSmsSender } = require('./adapters/twilio-sms');
 const { createResendEmailSender } = require('./adapters/resend-email');
 const { createMockSmsSender, createMockEmailSender } = require('./adapters/mock-messaging');
 
-/**
- * A provider send failed. `message` is safe to return to callers; `detail` is the provider's own answer and
- * belongs in logs only. `not_configured` means nothing was sent; `rejected` means the provider refused it (a
- * 4xx), so nothing was sent either; `unreachable` means the outcome is unknown: no answer, a provider 5xx, or a
- * success without a message ID.
- */
 class MessagingProviderError extends Error {
   constructor(kind, provider, detail) {
     super(kind === 'not_configured' ? 'The message provider is not configured'
@@ -24,7 +16,6 @@ class MessagingProviderError extends Error {
   }
 }
 
-/** Records one latency metric per send, whatever the adapter. */
 function measured(sender, operation) {
   return {
     ...sender,
@@ -58,17 +49,12 @@ function createEmailSender(env = process.env) {
   throw new Error(`Unknown EMAIL_PROVIDER: ${choice}`);
 }
 
-/**
- * Whether a failed send reached anyone: `not_sent` for a provider that refused the message or is not
- * configured (the idempotency claim can be released), `unknown` for anything else.
- */
 function messagingOutcome(error) {
   return error instanceof MessagingProviderError && (error.kind === 'rejected' || error.kind === 'not_configured')
     ? 'not_sent'
     : 'unknown';
 }
 
-/** Logs a provider's own answer, which never reaches callers (ADR-0010). Other errors are not logged here. */
 function logMessagingProviderError(type, error) {
   if (!(error instanceof MessagingProviderError)) return;
   console.warn(JSON.stringify({ type, provider: error.provider, kind: error.kind, detail: error.detail }));

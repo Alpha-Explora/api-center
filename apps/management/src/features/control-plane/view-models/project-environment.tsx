@@ -19,7 +19,6 @@ export type ProjectEnvironmentContext = {
   organizationId: string;
   project: Project;
   kind: EnvironmentKind;
-  /** Undefined when the project has no environment of this kind yet (live before provisioning). */
   environment: ProjectEnvironment | undefined;
   access: Access;
   canWrite: boolean;
@@ -34,7 +33,6 @@ export function useProjectEnvironment() {
   return value;
 }
 
-/** Loads the project and the person's roles once for every page under /projects/:projectId/:env. */
 export function ProjectEnvironmentProvider({ projectId, kind, children }: { projectId: string; kind: EnvironmentKind; children: ReactNode }) {
   return (
     <LoadProject projectId={projectId}>
@@ -54,7 +52,6 @@ export function ProjectEnvironmentProvider({ projectId, kind, children }: { proj
   );
 }
 
-/** A project page that covers both environments (/projects/:projectId/settings). */
 export type ProjectContext = { organizationId: string; project: Project; access: Access; canManage: boolean };
 
 const ProjectOnlyContext = createContext<ProjectContext | null>(null);
@@ -65,7 +62,6 @@ export function useProject() {
   return value;
 }
 
-/** Loads the project and the person's roles for project pages outside an environment. */
 export function ProjectProvider({ projectId, children }: { projectId: string; children: ReactNode }) {
   return (
     <LoadProject projectId={projectId}>
@@ -86,7 +82,6 @@ function LoadProject({
   const { organizationId, organizations, setOrganizationId, loading } = useOrganization();
   const { access, error: accessError } = useAccess(organizationId);
   const project = useProjectQuery(organizationId, projectId);
-  // A link to a project in another of the person's organizations opens it there instead of failing.
   const notHere = !loading && (!organizationId || (project.error instanceof ApiError && project.error.status === 404));
   const candidates = organizations.map((entry) => entry.id).filter((id) => id !== organizationId);
   const owner = useQuery({
@@ -110,7 +105,6 @@ function LoadProject({
   return children({ organizationId, project: project.data, access });
 }
 
-/** For sections that need the environment to exist: explains that live is not set up and links to going live. */
 export function RequireEnvironment({ children }: { children: ReactNode }) {
   const { environment, kind, project } = useProjectEnvironment();
   if (environment) return children;
@@ -143,10 +137,6 @@ export function PageSkeleton() {
   );
 }
 
-/**
- * The first of these organizations that has the project, or null. Each is asked in turn; any failure
- * (not found, no access) moves on to the next.
- */
 export async function findProjectOrganization(
   projectId: string,
   organizationIds: string[],
@@ -157,7 +147,6 @@ export async function findProjectOrganization(
       await load(organizationId);
       return organizationId;
     } catch {
-      // Not in this organization, or not visible to this person.
     }
   }
   return null;

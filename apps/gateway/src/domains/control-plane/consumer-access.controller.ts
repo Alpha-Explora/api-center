@@ -1,6 +1,3 @@
-// What a project needs to reach other projects' APIs and to authenticate its workloads: the API access
-// requests it has made (and their outcome), and the audiences the gateway accepts for workload tokens.
-
 import { Controller, Get, Param, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ValidationError } from "@shared/errors";
@@ -32,7 +29,6 @@ export class ConsumerAccessController {
     private readonly access: ConsoleAccessService,
   ) {}
 
-  /** API access requests this project made, newest first, with any rejection reason. */
   @Get("organizations/:organizationId/projects/:projectId/api-access-requests/outgoing")
   async outgoing(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
     const org = parse(organizationId, params.organizationId, "organizationId");
@@ -41,7 +37,6 @@ export class ConsumerAccessController {
     return { success: true, data: await this.apis.listOutgoingRequests(org, project) };
   }
 
-  /** The gateway's CONTROL_PLANE_WORKLOAD_AUDIENCES; a workload binding must use one of them. */
   @Get("organizations/:organizationId/workload-audiences")
   async audiences(@Param("organizationId") rawOrganizationId: string, @Req() req: ConsoleRequest) {
     const org = parse(organizationId, rawOrganizationId, "organizationId");

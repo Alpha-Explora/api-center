@@ -20,7 +20,6 @@ import { KeysTab } from "./keys-tab";
 import { WebhookTab } from "./webhook-tab";
 import { WorkloadIdentitiesTab } from "./workload-identities-tab";
 
-/** The application's tabs, in order. Each feature that attaches something to an application adds one here. */
 const TABS: { id: string; label: string; render: (application: Application) => ReactNode }[] = [
   { id: "access", label: "Access", render: (application) => <AccessTab application={application} /> },
   { id: "keys", label: "Keys", render: (application) => <KeysTab application={application} /> },

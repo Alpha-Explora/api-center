@@ -1,6 +1,3 @@
-// Console read routes for observability: the request log and usage of a project environment, its
-// quota meters, and the organization and platform audit logs.
-
 import { Controller, Get, Param, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ForbiddenError, NotFoundError, ValidationError } from "@shared/errors";
@@ -52,14 +49,12 @@ export class ObservabilityController {
     private readonly access: ConsoleAccessService,
   ) {}
 
-  /** Recent requests made by the environment's applications, newest first. */
   @Get(`${ENV}/requests`)
   async requests(@Param() params: Record<string, string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
     const scope = await this.authorizeEnvironment(params, req);
     return { success: true, data: await this.observability.requestLog(scope, parse(requestLogQuery, query, "query")) };
   }
 
-  /** Requests per hour (24h) or per UTC day (7d, 30d), by application and by action. */
   @Get(`${ENV}/usage/series`)
   async usageSeries(@Param() params: Record<string, string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
     const scope = await this.authorizeEnvironment(params, req);
@@ -67,14 +62,12 @@ export class ObservabilityController {
     return { success: true, data: await this.observability.usageSeries(scope, range) };
   }
 
-  /** Current-window usage of the plan's daily budget and of every quota policy covering the environment. */
   @Get(`${ENV}/quota-usage`)
   async quotaUsage(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
     const scope = await this.authorizeEnvironment(params, req);
     return { success: true, data: await this.observability.quotaMeters(scope) };
   }
 
-  /** Current-window usage of the organization's shared ceilings. Organization owners and admins. */
   @Get("organizations/:organizationId/quota-usage")
   async sharedQuotaUsage(@Param("organizationId") rawOrganizationId: string, @Req() req: ConsoleRequest) {
     const organizationId = parse(pathSchemas.organizationId, rawOrganizationId, "organizationId");
@@ -82,7 +75,6 @@ export class ObservabilityController {
     return { success: true, data: await this.observability.sharedCeilingMeters(organizationId) };
   }
 
-  /** Owners and admins read every event in the organization; a project admin reads their projects' events. */
   @Get("organizations/:organizationId/audit-events")
   async organizationAudit(@Param("organizationId") rawOrganizationId: string, @Query() query: unknown, @Req() req: ConsoleRequest) {
     const organizationId = parse(pathSchemas.organizationId, rawOrganizationId, "organizationId");
@@ -97,7 +89,6 @@ export class ObservabilityController {
     return { success: true, data: await this.observability.auditLog(organizationId, scope, input) };
   }
 
-  /** Every organization's events, and platform events without an organization. Platform operators only. */
   @Get("audit-events")
   async platformAudit(@Query() query: unknown, @Req() req: ConsoleRequest) {
     if (!hasPlatformAccess(actorOf(req))) throw new ForbiddenError("The platform audit log is for platform operators");

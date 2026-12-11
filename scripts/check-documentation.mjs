@@ -46,7 +46,6 @@ export function auditDocumentation(root = repository) {
   }
   if (!existsSync(path.join(root, "docs/index.md"))) report("docs/index.md", "canonical index is missing");
 
-  // Provider-neutral boundary (ADR-0010): public guides do not name vendors outside allowed pages.
   if (existsSync(path.join(root, "contracts/public/provider-terms.json"))) {
     const terms = providerTerms.loadProviderTerms(root);
     for (const file of guides) {
@@ -163,7 +162,6 @@ export function auditDocumentation(root = repository) {
   return { errors, documents: documents.length, guides: guides.length, routes: routes.size };
 }
 
-/** The files agents read first: a wrong path there sends every agent to code that does not exist. */
 function instructionFiles(root) {
   const files = ["AGENTS.md", "README.md", "CONTRIBUTING.md"].filter((file) => existsSync(path.join(root, file)));
   const apps = path.join(root, "apps");
@@ -179,11 +177,6 @@ function instructionFiles(root) {
 const REPOSITORY_ROOTS = /^(?:apps|packages|scripts|docs|tests|prisma|contracts|infra|docker|deploy|supabase|\.github)\//;
 const DOMAINS_DIRECTORY = "apps/gateway/src/domains";
 
-/**
- * Every repository path written as code in an instruction file must exist, and a list of gateway
- * domains next to `apps/gateway/src/domains/` must name real domain folders. Paths in an app's own
- * AGENTS.md may also be relative to that app.
- */
 export function auditInstructionPaths(root, file, text, report) {
   const base = path.posix.dirname(file);
   for (const line of text.split("\n")) {

@@ -1,6 +1,3 @@
-// Every failure the SDK raises is an ApiCenterError. Subclasses let callers branch on the kind of
-// failure without comparing code strings; `code` still carries APICenter's exact error code.
-
 export interface ApiCenterErrorOptions {
   status: number;
   code?: string;

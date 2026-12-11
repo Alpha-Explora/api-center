@@ -1,8 +1,3 @@
-// Signs a runtime context for a console page that reads or changes a project's records in a capability
-// runtime (the payout pages). The context names the same resource owner an application of the project
-// would get, including the legacy owner of a migrated project, so the runtime scopes rows identically.
-// The caller must already have checked the console actor's access to the project.
-
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
@@ -11,7 +6,6 @@ import { RuntimeContextSigner } from "./runtime-context.signer";
 import { withTenant } from "./tenant-transaction";
 import type { EnvironmentKind, ResourceOwner } from "./control-plane.types";
 
-/** The application id runtimes see for console requests. */
 export const CONSOLE_APPLICATION_ID = "console";
 
 export interface ConsoleRuntimeContext {

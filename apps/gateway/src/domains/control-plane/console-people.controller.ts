@@ -1,9 +1,3 @@
-// Console routes for an organization's people: memberships, members and their invites, teams and
-// project roles. Every route resolves a ConsoleActor (ConsoleActorGuard) and checks
-// console-access.policy before it changes anything. The management console forwards the signed-in
-// member's Google ID token so their roles apply; a platform caller without a user token acts as the
-// platform.
-
 import { Body, Controller, Delete, Get, Optional, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { ForbiddenError, ValidationError } from "@shared/errors";
@@ -31,7 +25,6 @@ const schemas = {
   setMember: z
     .object({
       role: z.enum(["owner", "admin", "developer", "viewer"]),
-      /** Project roles to give in the same step, so a new member's invite says what they get. */
       projects: z
         .array(z.object({ projectId: projectIdSchema, role: z.enum(["admin", "developer", "viewer"]) }).strict())
         .max(50)
@@ -58,11 +51,9 @@ export class ConsolePeopleController {
   constructor(
     private readonly access: ConsoleAccessService,
     private readonly people: OrganizationPeopleService,
-    // Optional so the controller can be built without email wiring; the module always provides it.
     @Optional() private readonly invites?: MemberInviteService,
   ) {}
 
-  /** Which organizations an email belongs to. Only the console's server asks, at sign-in. */
   @Get("memberships")
   async memberships(@Query("email") rawEmail: string, @Req() req: ConsoleRequest) {
     if (actorOf(req).kind !== "platform") throw new ForbiddenError("Membership lookup is for the console's server");
@@ -100,22 +91,16 @@ export class ConsolePeopleController {
     const memberEmail = parse(emailSchema, params.email, "email");
     const input = parse(schemas.setMember, body, "body");
     const actor = actorOf(req);
-    // Whether the change touches an owner is decided inside the people lock, from the role as it
-    // is when the change is made, not from an earlier read.
     const access = await this.access.require(actor, org, "organization.members.manage");
     const projects = input.projects ?? [];
     if (new Set(projects.map((entry) => entry.projectId)).size !== projects.length) {
       throw new ValidationError("Each project can be listed once");
     }
-    // Every project role needs the right to manage that project, checked before anything changes.
     for (const entry of projects) await this.access.require(actor, org, "project.manage", { projectId: entry.projectId });
     const label = actorLabel(actor, input.actor);
-    // The membership and its project roles are saved together: if one role is refused, none of it is
-    // saved, so a retry still finds a new member and still sends the invite.
     const member = await this.people.setMemberWithProjectRoles(org, memberEmail, input.role, projects, label, {
       mayManageOwners: canPerform(actor, access, "organization.owners.manage"),
     });
-    // A new member is emailed an invite. Sending never fails the change, which is already saved.
     const { invite: shouldInvite, ...saved } = member;
     const invite =
       !shouldInvite || !this.invites
@@ -124,7 +109,6 @@ export class ConsolePeopleController {
     return { success: true, data: { ...saved, invite } };
   }
 
-  /** Renews an unaccepted invite for another 7 days and emails it again. */
   @Post("organizations/:organizationId/members/:email/invite")
   async resendInvite(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
     const org = parse(organizationIdSchema, params.organizationId, "organizationId");
@@ -202,7 +186,6 @@ export class ConsolePeopleController {
     return { success: true, data };
   }
 
-  /** Deletes a team with its memberships and project roles. 409 LAST_PROJECT_ADMIN if a project would lose its last administrator. */
   @Delete("organizations/:organizationId/teams/:teamId")
   async deleteTeam(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
     const org = parse(organizationIdSchema, params.organizationId, "organizationId");
@@ -241,7 +224,6 @@ export class ConsolePeopleController {
   }
 }
 
-/** The inviting person's Google name, for the invite email. */
 function inviterName(actor: ConsoleActor): { invitedByName?: string } {
   return actor.kind === "member" && actor.name ? { invitedByName: actor.name } : {};
 }

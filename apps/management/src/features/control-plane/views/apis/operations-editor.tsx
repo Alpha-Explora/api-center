@@ -5,10 +5,6 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/patterns/form";
 import { HTTP_METHODS, MAX_OPERATIONS, newOperationDraft, type HttpMethod, type OperationDraft, type OperationErrors } from "../../model/published-apis";
 
-/**
- * Rows of METHOD + path pattern → action. Errors show only for rows the person has touched or after a submit
- * attempt (`showErrors`), so a fresh row is not red.
- */
 export function OperationsEditor({
   rows,
   onChange,

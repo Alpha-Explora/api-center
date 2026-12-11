@@ -7,8 +7,6 @@ const { collectWorkspaceImportViolations, readModuleSpecifiers } = require('./ch
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, '..');
 
 const FORBIDDEN_DIRECTORIES = ['apps/gateway/src/sdk'];
-// Imports between workspaces (gateway -> runtime source, SDK -> gateway internals, any app -> another app)
-// are resolved and checked by collectWorkspaceImportViolations in check-monorepo-boundary.js.
 const FORBIDDEN_MANIFEST_PATTERNS = [
   {
     description:
@@ -19,7 +17,6 @@ const FORBIDDEN_MANIFEST_PATTERNS = [
 
 const BOUNDED_CONTEXTS = [
   {
-    // Organizations, projects, environments, applications, grants and keys (apic_catalog.cp_*).
     name: 'control_plane',
     paths: ['apps/gateway/src/domains/control-plane'],
     schemas: ['apic_catalog'],
@@ -99,11 +96,8 @@ const PUBLIC_SERVICE_CONTRACT_FILES = new Set([
   'apps/gateway/src/domains/auth-security/auth/guards/scoped-admin.guard.ts',
   'apps/gateway/src/domains/governance/approvals/approval-request.service.ts',
   'apps/gateway/src/domains/compliance/audit/audit-events.service.ts',
-  // Code-owned plan catalogue; payment limits read an environment's plan from it.
   'apps/gateway/src/domains/control-plane/plan-definitions.ts',
-  // Control plane event destinations reuse the payment event subscription provisioner.
   'apps/gateway/src/domains/payments/features/pubsub-provisioning/payment-pubsub-provisioning.service.ts',
-  // The request path: authenticates application keys and checks grants, quotas and budgets.
   'apps/gateway/src/domains/control-plane/application-access.service.ts',
 ]);
 
@@ -385,17 +379,11 @@ function collectPrismaSchemaOwnershipViolations(files, repoRoot) {
   return violations;
 }
 
-/**
- * Fails when the public-contract list or the legacy baseline names a file that no longer exists.
- * A stale path silently turns a public contract back into an internal file, so every import of it
- * becomes a violation or has to be added to the baseline. Update the path when a file moves.
- */
 const PRISMA_DELEGATE_METHODS = [
   'findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'create', 'createMany',
   'createManyAndReturn', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany', 'count', 'aggregate', 'groupBy',
 ].join('|');
 
-/** Maps a Prisma delegate name (registryChangeRequest) to its model and the schema that owns the model. */
 function readPrismaModelOwners(repoRoot) {
   const owners = new Map();
   const schemaPath = path.join(repoRoot, 'prisma/schema.prisma');
@@ -408,12 +396,6 @@ function readPrismaModelOwners(repoRoot) {
   return owners;
 }
 
-/**
- * Fails when a context calls a Prisma delegate for a model that another context's schema owns, for example
- * this.prisma.registryChangeRequest.create(...) from the catalog context. The import and raw-SQL checks do not
- * see this access, because it goes through the shared PrismaService. Existing cases are listed in
- * scripts/boundary-legacy-prisma-access.json as "<file> -> <Model>"; that list may only shrink.
- */
 function collectPrismaDelegateAccessViolations(files, repoRoot) {
   const violations = [];
   const owners = readPrismaModelOwners(repoRoot);

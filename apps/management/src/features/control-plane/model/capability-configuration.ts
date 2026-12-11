@@ -1,10 +1,6 @@
 import { z } from "zod";
 import type { EnvironmentKind } from "./control-plane";
 
-/**
- * Capabilities whose runtime holds per-environment settings. The gateway passes bodies through
- * unvalidated, so the console validates them. Payments and geo have no per-project settings.
- */
 export const CONFIGURABLE_CAPABILITIES = ["email", "sms", "otp", "gauth"] as const;
 export type ConfigurableCapability = (typeof CONFIGURABLE_CAPABILITIES)[number];
 
@@ -12,21 +8,16 @@ export function isConfigurable(capability: string): capability is ConfigurableCa
   return (CONFIGURABLE_CAPABILITIES as readonly string[]).includes(capability);
 }
 
-/** Why a capability has nothing to configure, shown on its row instead of a Configure button. */
 export const UNCONFIGURABLE_REASONS: Record<string, string> = {
   geo: "Nothing to configure: region and language are set per request, and quotas cap lookup volume.",
 };
 
-// ── Email sender (GET, PUT) ───────────────────────────────────────────────────────────────────
-
-/** What a PUT returns. */
 export const emailSenderSchema = z.object({
   fromAddress: z.string(),
   dailyLimit: z.number().nullable(),
 });
 export type EmailSender = z.infer<typeof emailSenderSchema>;
 
-/** What a GET returns: the saved sender, if any, and what an unconfigured environment uses. */
 export const emailSenderSettingsSchema = z.object({
   configured: z.boolean(),
   fromAddress: z.string().nullable(),
@@ -35,7 +26,6 @@ export const emailSenderSettingsSchema = z.object({
 });
 export type EmailSenderSettings = z.infer<typeof emailSenderSettingsSchema>;
 
-/** The form's starting values from the saved sender. */
 export function emailSenderFormFrom(current: EmailSenderSettings | undefined): EmailSenderForm {
   return { fromAddress: current?.fromAddress ?? "", dailyLimit: current?.dailyLimit == null ? "" : String(current.dailyLimit) };
 }
@@ -57,13 +47,10 @@ export const emailSenderFormSchema = z.object({
     .refine((value) => value === "" || (Number.isSafeInteger(Number(value)) && Number(value) >= 1), "The limit must be at least 1."),
 });
 
-/** The PUT body for a valid form; an empty daily limit (`null`) means the platform's default limit. */
 export function emailSenderBody(form: EmailSenderForm): EmailSenderBody {
   const parsed = emailSenderFormSchema.parse(form);
   return { fromAddress: parsed.fromAddress, dailyLimit: parsed.dailyLimit === "" ? null : Number(parsed.dailyLimit) };
 }
-
-// ── Google sign-in (GET, PUT, DELETE) ──────────────────────────────────────────────────────────
 
 export const gauthConfigurationSchema = z.object({
   registered: z.boolean().optional(),
@@ -95,7 +82,6 @@ export type GauthBody = {
   clientSecret?: string;
 };
 
-/** One URI per line; blank lines and repeats are dropped. */
 export function parseRedirectUris(text: string): string[] {
   return [
     ...new Set(
@@ -107,7 +93,6 @@ export function parseRedirectUris(text: string): string[] {
   ];
 }
 
-/** Why the runtime would refuse this redirect URI, or null when it is acceptable. */
 export function redirectUriProblem(value: string, kind: EnvironmentKind): string | null {
   let url: URL;
   try {
@@ -122,13 +107,11 @@ export function redirectUriProblem(value: string, kind: EnvironmentKind): string
   return kind === "test" ? "must use https, or http://localhost" : "must use https";
 }
 
-/** True when the form's client ID differs from the stored one, so the runtime needs a new secret. */
 export function needsClientSecret(form: Pick<GauthForm, "clientMode" | "clientId">, current: GauthConfiguration | undefined): boolean {
   if (form.clientMode !== "own") return false;
   return !current?.hasOwnClient || current.clientId !== form.clientId.trim();
 }
 
-/** True when saving moves an environment that has its own OAuth client back to the shared one. */
 export function resetsToSharedClient(form: Pick<GauthForm, "clientMode">, current: GauthConfiguration | undefined): boolean {
   return form.clientMode === "shared" && Boolean(current?.clientId);
 }
@@ -158,10 +141,6 @@ export function gauthFormSchema(kind: EnvironmentKind, current: GauthConfigurati
     });
 }
 
-/**
- * The PUT body for a valid form. A shared-client form clears an own client (`clientId: null`) and
- * otherwise leaves `clientId` out; the secret is sent only when typed, and is never read back.
- */
 export function gauthBody(form: GauthForm, current: GauthConfiguration | undefined): GauthBody {
   const body: GauthBody = { redirectUris: parseRedirectUris(form.redirectUris), displayName: form.displayName.trim() };
   if (form.clientMode === "shared") {
@@ -173,7 +152,6 @@ export function gauthBody(form: GauthForm, current: GauthConfiguration | undefin
   return body;
 }
 
-/** The form's starting values from the stored settings. */
 export function gauthFormFrom(current: GauthConfiguration | undefined): GauthForm {
   return {
     redirectUris: (current?.redirectUris ?? []).join("\n"),

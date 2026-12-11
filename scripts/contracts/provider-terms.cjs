@@ -1,6 +1,3 @@
-// Provider-neutral boundary checks (ADR-0010), shared by the contract validator and the docs check.
-// Forbidden vendor terms may not appear in a public contract or public docs page except where
-// contracts/public/provider-terms.json allows them; raw provider fields and deprecations must be declared.
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
@@ -16,7 +13,6 @@ function allowedAt(terms, document, term, location) {
 
 function termsIn(text, terms) {
   const lower = String(text).toLowerCase();
-  // A longer forbidden term (pubsub.googleapis) reports once, not again as its shorter part (pubsub).
   const found = terms.forbidden.filter((term) => lower.includes(term));
   return found.filter((term) => {
     const longer = found.filter((other) => other !== term && other.includes(term));
@@ -25,7 +21,6 @@ function termsIn(text, terms) {
   });
 }
 
-/** Every forbidden term in a parsed contract: keys, string values, enum values and examples. */
 function scanDocument(document, kind, terms) {
   const violations = [];
   const visit = (value, location) => {
@@ -53,7 +48,6 @@ function scanDocument(document, kind, terms) {
   return violations;
 }
 
-/** Every forbidden term in a docs page, by line. */
 function scanText(file, text, terms) {
   const violations = [];
   String(text).split(/\r?\n/).forEach((line, index) => {
@@ -64,10 +58,6 @@ function scanText(file, text, terms) {
   return violations;
 }
 
-/**
- * Raw provider fields must be deprecated or temporarily excepted; every deprecated property needs a
- * sunset entry, and every entry must name a property that exists and is marked deprecated.
- */
 function checkDeprecations(openApi, terms) {
   const problems = [];
   const schemas = openApi?.components?.schemas ?? {};

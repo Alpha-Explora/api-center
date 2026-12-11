@@ -4,7 +4,6 @@ import type { Unchecked } from '../shared/unchecked';
 
 export type Environment = 'test' | 'live';
 
-/** One outbox row as the dispatcher claims it. */
 export type OutboxEvent = {
   id?: string;
   environment: string;
@@ -36,7 +35,6 @@ function getPublisher(environment: string): Topic | null {
   const cached = publisherCache.get(environment);
   if (cached) return cached.publisher;
 
-  // Loaded on first use so runtimes without a topic never load the Pub/Sub client.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- a lazy require keeps the client off the startup path
   const { PubSub: PubSubClient } = require('@google-cloud/pubsub') as typeof import('@google-cloud/pubsub');
   const client = new PubSubClient({ projectId: process.env.GCP_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT });
@@ -64,7 +62,6 @@ export function publicEventId(providerEventId: unknown): string {
   return `evt_${crypto.createHash('sha256').update(value).digest('hex').slice(0, 24)}`;
 }
 
-// Owner records call a payment intent "intent"; the public contract calls it "payment_intent".
 const PUBLIC_AGGREGATE_TYPES: Record<string, string> = { intent: 'payment_intent' };
 
 export type CanonicalPaymentEvent = {
@@ -84,10 +81,6 @@ export type CanonicalPaymentEvent = {
   data: Record<string, unknown>;
 };
 
-/**
- * The public payment event (contract 2.0) for an outbox row. Internally a resource's owner is stored
- * as owner_tribe_id (the organization) and consumer_service_id (the application that created it).
- */
 export function toCanonicalPaymentEvent(event: OutboxEvent): CanonicalPaymentEvent {
   const payload = event?.payload || {};
   const applicationId = event.consumerServiceId || payload.consumerServiceId;
@@ -166,7 +159,6 @@ export async function publishPaymentEvent(event: OutboxEvent,
       organizationId: canonicalEvent.organizationId,
       projectId: canonicalEvent.projectId,
       applicationId: canonicalEvent.applicationId,
-      // Each destination's Pub/Sub subscription filters on this attribute.
       consumerServiceId: canonicalEvent.applicationId,
       referenceId: canonicalEvent.referenceId,
     },
@@ -174,7 +166,6 @@ export async function publishPaymentEvent(event: OutboxEvent,
   return { published: true, messageId };
 }
 
-/** Close every cached Pub/Sub client so a short-lived job can exit. */
 export async function closePaymentEventPublishers(): Promise<void> {
   await Promise.all([...publisherCache.values()].map(({ client }) => client.close()));
   publisherCache.clear();

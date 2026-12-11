@@ -3,10 +3,6 @@ import { useState, type ReactNode } from "react";
 import { ChevronRightIcon, InfoIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/**
- * How a page works, folded to one line until someone wants it. Pages used to lead with these as permanent
- * boxes; people who know the rules no longer read past them. Whether it is open is remembered per explainer.
- */
 export function Explainer({ id, title, children, className }: { id: string; title: string; children: ReactNode; className?: string }) {
   const key = `apicenter.explainer.${id}`;
   const [open, setOpen] = useState(() => read(key));
@@ -38,6 +34,5 @@ function write(key: string, open: boolean) {
   try {
     window.localStorage.setItem(key, open ? "open" : "folded");
   } catch {
-    // Remembering it is a convenience only.
   }
 }

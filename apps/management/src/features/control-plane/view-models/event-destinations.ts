@@ -10,7 +10,6 @@ import { cpKeys } from "./query-keys";
 export const eventDestinationsKey = (organizationId: string, projectId: string, kind: EnvironmentKind) =>
   [...cpKeys.environment(organizationId, projectId, kind), "event-destinations"] as const;
 
-/** The current environment's event destinations, shared by the Webhooks page and the application tab. */
 export function useEventDestinations() {
   const { organizationId, project, kind } = useProjectEnvironment();
   return useQuery({
@@ -19,13 +18,11 @@ export function useEventDestinations() {
   });
 }
 
-/** Whether payments is enabled here; the gateway refuses destinations otherwise (CAPABILITY_NOT_ENABLED). */
 export function usePaymentsEnabled() {
   const { environment } = useProjectEnvironment();
   return Boolean(environment?.capabilities.some((entry) => entry.capability === "payments" && entry.status === "enabled"));
 }
 
-/** The event types a webhook can choose from; the catalogue changes only with a gateway release. */
 export function useEventTypeCatalogue() {
   const { organizationId } = useProjectEnvironment();
   return useQuery({
@@ -35,17 +32,12 @@ export function useEventTypeCatalogue() {
   });
 }
 
-/** The current environment's scope and the destinations list every change below refreshes. */
 function useDestinationScope() {
   const { organizationId, project, kind } = useProjectEnvironment();
   const scope = { organizationId, projectId: project.id, kind };
   return { scope, refresh: () => [eventDestinationsKey(organizationId, project.id, kind)] };
 }
 
-/**
- * Creates a signed webhook. The list refreshes even after a failure: the gateway may have stored a
- * destination whose provisioning failed.
- */
 export function useCreateWebhook(callbacks?: MutationCallbacks<CreatedWebhook, WebhookBody>) {
   const { scope, refresh } = useDestinationScope();
   return useControlPlaneMutation((body: WebhookBody) => eventDestinations.createWebhook(scope, body), { invalidates: refresh, when: "settled" }, callbacks);
@@ -61,7 +53,6 @@ export function useDisableDestination(callbacks?: MutationCallbacks<EventDestina
   return useControlPlaneMutation((destination: EventDestination) => eventDestinations.disable(scope, destination.id), { invalidates: refresh }, callbacks);
 }
 
-/** Replaces a webhook's event-type filter; an empty list delivers every type. */
 export function useSetEventTypes(destinationId: string, callbacks?: MutationCallbacks<EventDestination, string[]>) {
   const { scope, refresh } = useDestinationScope();
   return useControlPlaneMutation((eventTypes: string[]) => eventDestinations.setEventTypes(scope, destinationId, eventTypes), { invalidates: refresh }, callbacks);

@@ -1,6 +1,3 @@
-// Binds exact workload identities to applications. A subject is a Google service account's
-// unique numeric ID (the `sub` of its ID tokens), never an email pattern or a domain.
-
 import { Injectable } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
@@ -74,7 +71,6 @@ export class WorkloadBindingService {
     });
   }
 
-  /** Only a binding in the project and environment the caller was authorized for can be revoked. */
   async revoke(scope: EnvironmentScope, applicationId: string, id: string, actor: string) {
     const binding = await withTenant(this.prisma, { organizationId: scope.organizationId }, async (db) => {
       const environmentId = await this.environmentId(db, scope);

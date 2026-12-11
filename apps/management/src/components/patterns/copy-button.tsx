@@ -31,7 +31,6 @@ export function CopyButton({ value, label = "Copy", className }: { value: string
   );
 }
 
-/** A monospace identifier with a copy button. */
 export function IdText({ value, className }: { value: string; className?: string }) {
   return (
     <span className={cn("inline-flex max-w-full items-center gap-0.5 font-mono text-xs text-muted-foreground", className)}>

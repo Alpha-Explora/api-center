@@ -1,7 +1,3 @@
-// Runs the gateway's payment idempotency through the real PrismaService, as the gateway's api_center_app role, against a database built by
-// "npm run db:verify:replay".
-//
-//   DATABASE_URL=postgres://... npm run db:test:shared-state
 import { Client } from "pg";
 import { PrismaService } from "../../apps/gateway/src/database/prisma.service";
 import { PaymentIdempotencyService } from "../../apps/gateway/src/domains/payments/shared/payment-idempotency.service";

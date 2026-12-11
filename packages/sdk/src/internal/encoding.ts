@@ -1,5 +1,3 @@
-// Base64 and UTF-8 helpers built on Web APIs only, so the SDK runs without Node's Buffer.
-
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

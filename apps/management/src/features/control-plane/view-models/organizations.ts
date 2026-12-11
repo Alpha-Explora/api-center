@@ -6,15 +6,11 @@ import type { createdOrganizationSchema, organizationSchema } from "../model/org
 import { useControlPlaneMutation, type MutationCallbacks } from "./mutation";
 import { cpKeys } from "./query-keys";
 
-// Organizations as a whole. The session lists the organizations the person can switch to, so every
-// change here refreshes it with the organization list.
-
 type Organization = z.infer<typeof organizationSchema>;
 export type CreatedOrganization = z.infer<typeof createdOrganizationSchema>;
 
 const organizationChangeKeys = () => [cpKeys.organizations, cpKeys.session];
 
-/** Every organization; platform operators only. */
 export function useOrganizationsList() {
   return useQuery({ queryKey: cpKeys.organizations, queryFn: organizationsAdmin.list });
 }
@@ -27,7 +23,6 @@ export function useCreateOrganization(callbacks?: MutationCallbacks<CreatedOrgan
   );
 }
 
-/** A platform operator's rename: name and slug. */
 export function useRenameOrganization(organizationId: string, callbacks?: MutationCallbacks<Organization, { name: string; slug: string }>) {
   return useControlPlaneMutation(
     (input: { name: string; slug: string }) => organizationsAdmin.rename(organizationId, input),
@@ -36,7 +31,6 @@ export function useRenameOrganization(organizationId: string, callbacks?: Mutati
   );
 }
 
-/** An owner's rename: the name only, since the slug appears in copied identifiers. */
 export function useRenameOrganizationName(organizationId: string, callbacks?: MutationCallbacks<Organization, string>) {
   return useControlPlaneMutation((name: string) => organizationsAdmin.renameName(organizationId, name), { invalidates: organizationChangeKeys }, callbacks);
 }

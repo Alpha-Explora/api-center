@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * Workspace layout and cross-workspace import rules for the npm workspaces under apps/* and packages/*.
- *
- * A workspace may reach another workspace only through its package name, and only when its own
- * package.json declares that package as a dependency. It may not:
- *  - use a relative or absolute path that leaves its own directory (for example
- *    `../../../sms/src/store` from the gateway, or `../../apps/gateway/src/x` from the SDK);
- *  - deep-import another workspace's source (`@apicenter/runtime/src/...`);
- *  - import a workspace package it does not declare.
- *
- * Imports are read with the TypeScript scanner, so static imports, `export ... from`, `import type`,
- * dynamic `import()` and `require()` all count, and import-shaped text inside strings does not.
- * scripts/check-boundaries.js runs these rules too.
- */
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
@@ -41,7 +27,6 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
 
-/** Expands the root package.json `workspaces` globs (only the `dir/*` form is used here). */
 function listWorkspaces(repoRoot) {
   const rootManifest = path.join(repoRoot, "package.json");
   if (!fs.existsSync(rootManifest)) return [];
@@ -86,7 +71,6 @@ function collectCodeFiles(repoRoot, dir, results = []) {
   return results;
 }
 
-/** Every module specifier in a file: static and type imports, re-exports, import() and require(). */
 function readModuleSpecifiers(content) {
   return ts.preProcessFile(content, true, true).importedFiles.map((file) => file.fileName);
 }

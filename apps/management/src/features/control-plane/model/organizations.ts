@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** One organization as platform operators see it. */
 export const organizationSummarySchema = z.object({
   id: z.string(),
   slug: z.string(),
@@ -14,7 +13,6 @@ export type OrganizationSummary = z.infer<typeof organizationSummarySchema>;
 
 export const organizationSchema = organizationSummarySchema.omit({ projectCount: true, memberCount: true });
 
-/** The invite the gateway sends a new member; `text` is the same message, for copying when email failed. */
 export const inviteSchema = z.object({
   status: z.enum(["sent", "not_sent"]),
   reason: z.string().optional(),
@@ -28,7 +26,6 @@ export const createdOrganizationSchema = organizationSchema.extend({
   owner: z.object({ email: z.string(), role: z.string(), invite: inviteSchema }).nullable(),
 });
 
-/** PUT members/:email. `invite` is set only when the email was not a member before. */
 export const memberChangeSchema = z.object({
   email: z.string(),
   role: z.string(),
@@ -46,7 +43,6 @@ const INVITE_FAILURES: Record<string, string> = {
   INVITE_FAILED: "The invite could not be prepared.",
 };
 
-/** Why an invite was not sent, in a sentence. */
 export function inviteFailureText(invite: Invite): string {
   return (invite.reason && INVITE_FAILURES[invite.reason]) ?? "The invite email could not be sent.";
 }

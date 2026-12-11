@@ -1,7 +1,3 @@
-// Which PayMongo merchant account acts for a project. Today every project resolves to the parent
-// account; when PayMongo enables linked accounts, a project moves to its own child account by adding
-// a project_merchant_accounts row with an effective time. This module is the only reader of that table.
-
 import type { Pool } from 'pg';
 import type { Centavos } from './payout-ledger';
 import { createLinkedAccountsSwitch, type LinkedAccountsSwitch } from '../linked-accounts/linked-accounts-switch';

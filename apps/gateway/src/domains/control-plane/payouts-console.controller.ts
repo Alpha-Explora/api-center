@@ -1,8 +1,3 @@
-// The console's payout pages: the payout wallet and schedule, payouts that need a person, payees and
-// payouts, and the project's payout settings. Each route checks the console actor's access to the
-// project, then forwards to the environment's payments runtime with a signed context for the project.
-// Payee account numbers leave the gateway masked.
-
 import { Body, Controller, Get, Header, Optional, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { AuditEventsService } from "@audit/audit-events.service";
@@ -29,11 +24,6 @@ const pageQuery = z.object({
   status: z.enum(["draft", "submitting", "pending", "unknown", "paid", "failed", "needs_review"]).optional(),
 });
 
-/**
- * Reads need environment.read. Changes are for platform operators only: resolving a payout means checking
- * the payment provider's dashboard, which only they can see, and the settings decide who pays transfer fees
- * out of the platform's wallet.
- */
 type Route = { action: ConsoleAction; scope: "payments:payouts:read" | "payments:payouts:write"; platformOnly: boolean };
 const READ: Route = { action: "environment.read", scope: "payments:payouts:read", platformOnly: false };
 const OPERATE: Route = { action: "environment.write", scope: "payments:payouts:write", platformOnly: true };
@@ -42,7 +32,6 @@ const LINKED = "/admin/payouts/linked-account";
 const PROJECT_FEATURE = z.enum(["payouts_sending", "payee_wallets"]);
 const PROJECT_FEATURE_KEYS = { payouts_sending: "payouts.sending", payee_wallets: "payouts.payee_wallets" } as const;
 
-/** Masks a payee's destination account number to its last four digits. */
 export function maskPayee(payee: unknown): unknown {
   if (!payee || typeof payee !== "object") return payee;
   const raw = payee as Record<string, unknown>;
@@ -62,11 +51,9 @@ export class PayoutsConsoleController {
     private readonly audit: AuditEventsService, @Optional() runtime?: PaymentsRuntimeClient,
     @Optional() gated?: FeatureGatedChange) {
     this.runtime = runtime ?? new PaymentsRuntimeClient(contexts);
-    // Without one (a test), gates still apply; only the override announcement is skipped.
     this.gated = gated ?? new FeatureGatedChange();
   }
 
-  /** For tests: the runtime call. */
   useFetch(fetchImpl: RuntimeFetch): void {
     this.runtime.useFetch(fetchImpl);
   }
@@ -85,10 +72,8 @@ export class PayoutsConsoleController {
   async setProjectFeature(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const feature = parse(PROJECT_FEATURE, params.feature, "feature");
     const { enabled } = parse(z.strictObject({ enabled: z.boolean() }), body, "body");
-    // Test is self-service. In live, switching on goes through the feature gate and switching off stays with operators.
     const scope = await this.authorize(params, req, enabled || params.environment === "test" ? WRITE : OPERATE);
     const actor = actorLabel(req);
-    // Switching on is gated against the runtime's current state; switching off is not.
     const change = { actor: actorOf(req), feature: PROJECT_FEATURE_KEYS[feature], change: {}, scope, label: actor, gated: enabled };
     return this.gated.apply(change, async (check) => {
       if (enabled) {
@@ -125,7 +110,6 @@ export class PayoutsConsoleController {
     const route = input.data.enabled || params.environment === "test" ? WRITE : OPERATE;
     const write = () => this.linkedMutation(params, req, route, "PUT", "/enabled", { ...input.data, actor: label },
       input.data.enabled ? "project_enabled" : "project_disabled");
-    // A member switching it on goes through the gate; switching off, or the platform credential, does not.
     if (!input.data.enabled || req.consoleActor?.kind !== "member") return write();
     const scope = await this.authorize(params, req, WRITE);
     const change = { actor: req.consoleActor, feature: "payouts.merchant_account" as const, change: {}, scope, label, gated: true };

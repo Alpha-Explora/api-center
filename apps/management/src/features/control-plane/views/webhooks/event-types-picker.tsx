@@ -3,10 +3,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorPanel } from "@/components/patterns/notices";
 import { ALL_EVENT_TYPES, toggleEventType, type EventTypeDefinition, type EventTypeSelection } from "../../model/event-types";
 
-/**
- * Which payment events a webhook receives: all of them (including types added later), or a chosen subset.
- * The console's test event always reaches the endpoint.
- */
 export function EventTypesPicker({
   catalogue,
   loading,

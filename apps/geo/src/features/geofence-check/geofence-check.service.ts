@@ -10,7 +10,6 @@ const defaultFences = [
   },
 ];
 
-/** A fence as a caller may send it. Coordinates and radius are read with Number(). */
 export interface GeofenceInput {
   fenceId?: unknown;
   name?: unknown;

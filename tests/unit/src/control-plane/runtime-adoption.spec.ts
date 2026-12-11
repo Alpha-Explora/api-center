@@ -1,6 +1,3 @@
-// Every shared-service runtime accepts a valid signed context for its own audience and rejects
-// tampered or misaddressed contexts. Legacy header callers are covered by runtime-apps.spec.ts.
-
 import path from "node:path";
 import { generateKeyPairSync } from "node:crypto";
 import { callerIdempotencyScope, createRuntimeContextGate } from "@apicenter/runtime";

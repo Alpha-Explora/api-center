@@ -43,7 +43,6 @@ export class EventDestinationsController {
     private readonly access: ConsoleAccessService,
   ) {}
 
-  /** A signed HTTPS webhook to any public URL. The response carries the signing secret, once. */
   @Post(`${ENV}/event-destinations/webhooks`)
   async createWebhook(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const scope = scopeFrom(params);
@@ -55,7 +54,6 @@ export class EventDestinationsController {
     return { success: true, data: await this.destinations.createWebhook(scope, input, actorLabel(actor, onBehalfOf)) };
   }
 
-  /** Issues a new signing secret; the previous one keeps signing for a day. Returns it once. */
   @Post(`${ENV}/event-destinations/:destinationId/rotate-secret`)
   async rotateSecret(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
     const scope = scopeFrom(params);
@@ -65,7 +63,6 @@ export class EventDestinationsController {
     return { success: true, data: await this.destinations.rotateSecret(scope, id, actorLabel(actor)) };
   }
 
-  /** Replaces a webhook's event-type filter; an empty list delivers every type. */
   @Put(`${ENV}/event-destinations/:destinationId/event-types`)
   async setEventTypes(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const scope = scopeFrom(params);
@@ -77,7 +74,6 @@ export class EventDestinationsController {
     return { success: true, data: await this.destinations.setEventTypes(scope, id, parsed.data.eventTypes, actorLabel(actor, parsed.data.actor)) };
   }
 
-  /** The event types a destination can choose from, kept in step with the AsyncAPI contract. */
   @Get("organizations/:organizationId/event-types")
   async eventTypes(@Param("organizationId") organizationId: string, @Req() req: ConsoleRequest) {
     const org = z.string().uuid().safeParse(organizationId);

@@ -4,7 +4,6 @@ import { ProjectSettingsPage } from "@/features/control-plane/views/settings/pro
 
 export const metadata: Metadata = { title: "Project settings" };
 
-/** Project-level, so it sits beside [env] rather than under it and loads the project itself. */
 export default async function Page({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
   return (

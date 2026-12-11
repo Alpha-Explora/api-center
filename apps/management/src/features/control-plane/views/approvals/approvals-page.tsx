@@ -26,7 +26,6 @@ export function ApprovalsPage() {
   const approvals = view === "pending" ? pending : decided;
   const router = useRouter();
   const items = approvals.data ?? [];
-  // Decisions are made inside the organization, so following a link first switches to it.
   const openItem = (item: ApprovalItem) => {
     if (item.organizationId !== organizationId) setOrganizationId(item.organizationId);
     router.push(approvalHref(item));

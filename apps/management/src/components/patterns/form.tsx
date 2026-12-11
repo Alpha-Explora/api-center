@@ -2,7 +2,6 @@ import type { ComponentProps, ReactNode } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** A labelled form row with optional help text and error. */
 export function FormRow({
   label,
   htmlFor,
@@ -35,7 +34,6 @@ export function FormRow({
   );
 }
 
-/** A native select styled like the console's inputs; native keeps forms and tests simple. */
 export function NativeSelect({ className, children, ...props }: ComponentProps<"select">) {
   return (
     <span className={cn("relative inline-flex w-full", className)}>

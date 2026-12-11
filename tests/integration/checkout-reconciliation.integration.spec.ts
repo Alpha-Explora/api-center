@@ -44,7 +44,6 @@ describe('checkout reconciliation through the payment runtime', () => {
         amount: 100, currency: 'PHP', successUrl: 'https://shop.example/success', cancelUrl: 'https://shop.example/cancel',
         metadata: { booking: 'booking-a' } }) });
     expect(response.status).toBe(201);
-    // APICenter mints the checkout ID; the provider's cs_ ID never reaches the caller.
     checkoutId = ((await response.json()) as { data: { checkoutId: string } }).data.checkoutId;
     expect(checkoutId).toMatch(/^chk_[0-9a-hjkmnp-tv-z]{26}$/);
   });
@@ -118,7 +117,6 @@ describe('checkout reconciliation through the payment runtime', () => {
   it('reports a provider error without changing the saved checkout', async () => {
     providerFetch.mockResolvedValueOnce({ ok: false, status: 503,
       json: async () => ({ errors: [{ code: 'provider_unavailable', detail: 'Provider unavailable' }] }) });
-    // A provider outage is APICenter's upstream failure: neutral 502 PROVIDER_ERROR (ADR-0010).
     const failed = await request(`/checkout/sessions/${checkoutId}`);
     expect(failed.status).toBe(502);
     expect(((await failed.json()) as any).error.code).toBe('PROVIDER_ERROR');
@@ -130,7 +128,6 @@ describe('checkout reconciliation through the payment runtime', () => {
 
   async function deliverPaidWebhook() {
     paid();
-    // Signed now: the payment runtime rejects a signature timestamp older than its replay window.
     const timestamp = String(Math.floor(Date.now() / 1000));
     const body = JSON.stringify({ data: { id: `evt_reconcile_${sequence}`, attributes: {
       type: 'checkout_session.payment.paid', livemode: false, created_at: Number(timestamp),

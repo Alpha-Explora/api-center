@@ -119,7 +119,6 @@ if (!contextOptions.canVerify && contextOptions.production) {
   }));
 }
 
-/** The verified caller, read once per request. */
 function paymentContext(req: Request): PaymentContext {
   const cached = (req as Request & { paymentContext?: PaymentContext }).paymentContext;
   if (cached) return cached;
@@ -130,7 +129,6 @@ function paymentContext(req: Request): PaymentContext {
 
 app.use((req: Request, res: Response, next) => {
   const expected = process.env.APICENTER_PAYMENTS_INTERNAL_TOKEN;
-  // Provider callbacks arrive from the gateway's webhook routes, which send the token in their own header.
   const providerCallback = req.path === '/webhooks' || req.path.startsWith('/payouts/callbacks/');
   const presented = providerCallback
     ? req.get('X-APICenter-Internal-Token')
@@ -164,7 +162,6 @@ async function remember(type: string, id: string, req: Request, snapshot: Record
     ...references, snapshot });
 }
 
-/** Validates `allocations` before the provider call and strips them from the body the provider service sees. */
 async function plannedAllocations(req: Request): Promise<{ body: Record<string, unknown>; allocations?: AllocationInput }> {
   const { allocations: _allocations, ...body } = (req.body || {}) as Record<string, unknown>;
   const allocations = parseAllocations(req.body);
@@ -185,12 +182,10 @@ async function owned(type: string, id: string, req: Request) {
   return owners.assertOwned(type, id, paymentContext(req));
 }
 
-/** APICenter's ID for a resource the provider created or returned: the existing one, or a newly minted one. */
 async function publicIdFor(req: Request, type: PaymentResourceType, providerId: string): Promise<string> {
   return owners.publicIdFor(type, providerId, paymentContext(req).environment);
 }
 
-/** The provider's ID for an owned resource. Provider IDs are used to call the provider and never returned. */
 function providerIdOf(owner: OwnerRecord): string {
   if (!owner.providerResourceId) {
     throw new PayMongoError('The payment resource has no provider record', 409, 'PROVIDER_RECORD_MISSING');
@@ -223,7 +218,6 @@ async function checkoutSnapshot(owner: OwnerRecord) {
   return { ...snapshot, aggregateVersion: record.aggregateVersion };
 }
 
-/** `limit` (1-200) and `cursor` for a list of owned snapshots. Without them, the first 100 are listed. */
 function ownedPage(query: Request['query']): { limit?: number; cursor?: string } {
   const rawLimit = typeof query.limit === 'string' && query.limit.length ? query.limit : undefined;
   const limit = rawLimit === undefined ? undefined : Number(rawLimit);
@@ -234,10 +228,6 @@ function ownedPage(query: Request['query']): { limit?: number; cursor?: string }
   return { ...(limit !== undefined ? { limit } : {}), ...(cursor ? { cursor } : {}) };
 }
 
-/**
- * A page of a list whose body has always been a plain array. The array stays the body, so existing
- * callers keep working; the cursor for the next page travels in the X-Next-Cursor header.
- */
 function okPage(res: Response, page: { records: unknown[]; nextCursor?: string }) {
   if (page.nextCursor) res.set('X-Next-Cursor', page.nextCursor);
   return ok(res, page.records);
@@ -252,8 +242,6 @@ function tribeId(req: Request): string | undefined {
 }
 
 function handleCustomError(res: Response, err: unknown) {
-  // Only APICenter errors (PayMongoError) are returned as they are; anything else is a defect worth a trace,
-  // and its message stays in the log.
   if (!(err instanceof PayMongoError) || !err.statusCode) {
     console.error(JSON.stringify({
       type: 'apicenter_payment_unexpected_error',
@@ -264,7 +252,6 @@ function handleCustomError(res: Response, err: unknown) {
     }));
     if (!(err instanceof PayMongoError)) return fail(res, 502, 'PROVIDER_ERROR', 'Payment processing failed');
   } else if (err.provider) {
-    // The provider's own answer is for operators; callers get the neutral code and message.
     console.warn(JSON.stringify({ type: 'apicenter_payment_provider_error', path: res.req?.path,
       code: err.code, provider: { ...err.provider, body: undefined } }));
   }
@@ -277,11 +264,6 @@ function handleCustomError(res: Response, err: unknown) {
 
 let outboxPool: ReturnType<typeof createPaymentEventPool> | undefined;
 
-/**
- * Publish the events a request just queued, so consumers hear about them without waiting for the
- * scheduled dispatcher job. It claims a small batch and never reads the queue statistics, so it stays
- * cheap however large the outbox grows. A failure stays in the outbox, and the job retries it.
- */
 async function publishQueuedPaymentEvents(): Promise<void> {
   if (!hasPaymentEventTopic('test') && !hasPaymentEventTopic('live')) return;
   try {
@@ -292,10 +274,6 @@ async function publishQueuedPaymentEvents(): Promise<void> {
   }
 }
 
-/**
- * Publish only the event a verified webhook just queued, found by its outbox key. Anything else
- * pending, and this event if it cannot be published now, is left to the scheduled dispatcher job.
- */
 async function publishWebhookEvent(environment: string | undefined, providerEventId: unknown): Promise<void> {
   if ((environment !== 'test' && environment !== 'live') || typeof providerEventId !== 'string') return;
   if (!hasPaymentEventTopic(environment)) return;
@@ -335,7 +313,6 @@ app.post('/admin/payments/events/replay', async (req: Request, res: Response) =>
   }
 });
 
-// Payment Intents
 app.post('/payment-intents', async (req: Request, res: Response) => {
   try {
     const { body, allocations } = await plannedAllocations(req);
@@ -399,7 +376,6 @@ app.post('/payment-intents/:paymentIntentId/cancel', async (req: Request, res: R
   } catch (err) { return handleCustomError(res, err); }
 });
 
-// Checkout Sessions
 app.post('/checkout/sessions', async (req: Request, res: Response) => {
   try {
     const key = idempotencyKey(req);
@@ -470,7 +446,6 @@ app.post('/checkout/sessions/:checkoutId/cancel', async (req: Request, res: Resp
   } catch (err) { return handleCustomError(res, err); }
 });
 
-// Customers & Catalog
 app.post('/customers', async (req: Request, res: Response) => {
   try {
     const data = await catalogService.createCustomer(req.body || {}, { idempotencyKey: idempotencyKey(req) });
@@ -515,7 +490,6 @@ app.get('/plans/:planId', async (req: Request, res: Response) => {
   } catch (err) { return handleCustomError(res, err); }
 });
 
-// Payment Links
 app.post('/payment-links', async (req: Request, res: Response) => {
   try {
     const { body, allocations } = await plannedAllocations(req);
@@ -553,7 +527,6 @@ app.patch('/payment-links/:paymentLinkId', async (req: Request, res: Response) =
   } catch (err) { return handleCustomError(res, err); }
 });
 
-// Subscriptions
 app.post('/subscriptions', async (req: Request, res: Response) => {
   try {
     const customer = await owned('customer', req.body?.customerId, req);
@@ -617,7 +590,6 @@ app.get('/invoices/:invoiceId', async (req: Request, res: Response) => {
   } catch (err) { return handleCustomError(res, err); }
 });
 
-// Refunds
 app.post('/payments/:paymentId/refunds', async (req: Request, res: Response) => {
   try {
     const paymentId = Array.isArray(req.params.paymentId) ? req.params.paymentId[0] : req.params.paymentId;
@@ -630,8 +602,6 @@ app.post('/payments/:paymentId/refunds', async (req: Request, res: Response) => 
     try {
       await remember('refund', refundId, req, data, { merchantAccountId: account.id, providerResourceId: created.refundId });
     } catch (error) {
-      // The refund webhook can store this refund (under its own ID) between the provider call and this save.
-      // The provider refund exists either way, so answer with the stored record instead of failing.
       if ((error as { code?: unknown })?.code !== '23505') throw error;
       const stored = await owners.findByProviderId('refund', created.refundId, paymentContext(req).environment);
       if (!stored) throw error;
@@ -652,7 +622,6 @@ app.get('/refunds/:refundId', async (req: Request, res: Response) => {
   } catch (err) { return handleCustomError(res, err); }
 });
 
-// Webhooks
 app.post('/webhooks', async (req: Request, res: Response) => {
   try {
     const data = await webhooksService.processWebhook(req.body || {}, {

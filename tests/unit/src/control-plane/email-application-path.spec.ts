@@ -1,6 +1,3 @@
-// End to end inside one process: control plane admin → application credential → gateway proxy
-// (real fetch) → the real email runtime app, which verifies the signed runtime context.
-
 import path from "node:path";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { Response } from "express";
@@ -62,7 +59,6 @@ function gateway() {
 function capture() {
   const res = {
     statusCode: 0,
-    // Express always provides res.locals; the proxy notes the authorized action there.
     locals: {} as Record<string, unknown>,
     body: undefined as unknown,
     headers: {} as Record<string, string>,
@@ -92,7 +88,6 @@ function gatewayRequest(method: string, relative: string, bearer: string, body?:
     headers: {
       authorization: `Bearer ${bearer}`,
       ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
-      // Forged legacy identity: must never reach or influence the runtime.
       "x-tribe-id": "victim-tribe",
       "x-apicenter-project-id": "victim-project",
     },
@@ -124,7 +119,6 @@ it("sends and reads an email with an application credential and no registered se
   await proxy.forward("email", secret, gatewayRequest("GET", `/status/${encodeURIComponent(messageId)}`, secret), status as unknown as Response);
   expect(status.statusCode).toBe(200);
 
-  // A legacy caller presenting the victim's forged identity headers cannot see the message.
   const legacy = await fetch(`${baseUrl}/status/${encodeURIComponent(messageId)}`, {
     headers: {
       "X-Tribe-Id": "victim-tribe",

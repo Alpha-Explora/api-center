@@ -78,7 +78,6 @@ function asRecord(value: unknown): ContractMap {
   return value && typeof value === "object" ? (value as ContractMap) : {};
 }
 
-// Helper to resolve $ref references within OpenAPI document
 function resolveRef(doc: ContractMap, ref: string): ContractMap {
   if (!ref || typeof ref !== "string" || !ref.startsWith("#/")) return {};
   const parts = ref.replace(/^#\//, "").split("/");
@@ -96,7 +95,6 @@ function resolveParameter(doc: ContractMap, value: unknown): ContractMap {
     : parameter;
 }
 
-// Helper to extract properties recursively from an OpenAPI schema
 function extractProperties(doc: ContractMap, rawSchema: ContractMap): PropertyField[] {
   let schema = rawSchema;
   if (schema.$ref) {
@@ -244,7 +242,6 @@ export function getDetailedOperations(): DetailedOperation[] {
         }
       }
 
-      // Extract Request Body Properties
       let requestProperties: PropertyField[] = [];
       let sampleRequest: Record<string, unknown> | null = null;
       const reqBody = resolveParameter(document, op.requestBody);

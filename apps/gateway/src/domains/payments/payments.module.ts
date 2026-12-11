@@ -8,7 +8,6 @@ import { PaymentLimitsService } from "./features/payment-limits";
 import { PaymentReturnController } from "./features/payment-return/payment-return.controller";
 import { PaymentReturnLinks } from "./features/payment-return/payment-return-links";
 
-/** The payments facade for application keys, payment return pages, and payment event subscription provisioning. */
 @Module({
   imports: [AuthModule, DatabaseModule, ControlPlaneModule],
   controllers: [PaymentsController, PaymentReturnController],

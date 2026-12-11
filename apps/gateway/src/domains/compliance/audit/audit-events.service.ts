@@ -26,7 +26,6 @@ export interface AuditEventRecord {
     | "gateway"
     | "lifecycle";
   actor?: string;
-  /** The control-plane organization and project the event belongs to, for the console's audit log. */
   organizationId?: string;
   projectId?: string;
   serviceId?: string;
@@ -42,7 +41,6 @@ export interface AuditEventRecord {
   timestamp: string;
 }
 
-/** Which organization and project an audit event belongs to. */
 export type AuditOwner = Pick<AuditEventRecord, "organizationId" | "projectId">;
 
 export interface AuditEventFilter {
@@ -60,18 +58,14 @@ export interface AuditEventListResult {
   sourceMetadata: ManagementSourceMetadata;
 }
 
-/** One page of an organization's (or the platform's) audit events, newest first. */
 export interface AuditEventPageFilter {
   organizationId?: string;
-  /** Only these projects' events; a project admin's view. */
   projectIds?: string[];
   projectId?: string;
   actor?: string;
-  /** An action, or an action prefix such as `control_plane.credential`. */
   action?: string;
   from?: Date;
   to?: Date;
-  /** Keyset cursor: events strictly older than this one. */
   before?: { at: Date; id: string };
   take: number;
 }
@@ -116,11 +110,9 @@ type AuditEventInput = Omit<AuditEventRecord, "id" | "timestamp"> & {
 
 type AuditRecordOptions = {
   requirePostgres?: boolean;
-  /** Writes through this client, so the event commits or rolls back with the caller's transaction. */
   db?: AuditEventWriter;
 };
 
-/** Anything that can insert an audit row: the Prisma client or an interactive transaction's client. */
 export type AuditEventWriter = Pick<Prisma.TransactionClient, "auditEvent">;
 
 type AuditEventRow = {
@@ -154,10 +146,6 @@ export class AuditEventsService {
     return this.recordInternal(event, { requirePostgres: false });
   }
 
-  /**
-   * Records an event that must not be lost: a failed write throws. Pass the transaction client of
-   * the change being audited so the change and its event commit together or not at all.
-   */
   async recordRequired(event: AuditEventInput, db?: AuditEventWriter): Promise<AuditEventRecord> {
     this.validateRequiredAuditEvent(event);
     return this.recordInternal(event, { requirePostgres: true, ...(db ? { db } : {}) });
@@ -175,14 +163,12 @@ export class AuditEventsService {
 
     await this.persistAuditEvent(record, options);
 
-    // Cached only once written, so a required event whose write failed is not shown as recorded.
     this.memoryEvents.unshift(record);
     this.memoryEvents.splice(MAX_EVENTS);
 
     return record;
   }
 
-  /** Whether an event with this action and resource was persisted at or after `since`. False without a database. */
   async hasEventSince(query: { action: string; resourceType: string; resourceId: string; since: Date }): Promise<boolean> {
     if (!this.databaseEnabled || !this.prisma) return false;
     const found = await this.prisma.auditEvent.findFirst({
@@ -227,7 +213,6 @@ export class AuditEventsService {
     };
   }
 
-  /** Reads durable events only; the in-memory cache has no organization attribution to filter on. */
   async listPage(filter: AuditEventPageFilter): Promise<AuditEventPageRow[]> {
     if (!this.prisma) throw new Error("Audit events need the APICenter database");
     const { take, ...where } = filter;
@@ -337,8 +322,6 @@ export class AuditEventsService {
     } catch (err) {
       const message = `AuditEventsService Postgres write failed; retained cache event only: ${(err as Error).message}`;
       if (options.requirePostgres) throw new Error(message, { cause: err });
-      // A best-effort event follows a change APICenter cannot roll back (another runtime's change, a sent
-      // email). Log the whole event at error level so it can be alerted on and restored from the logs.
       this.logger.error(
         JSON.stringify({ type: "apicenter_audit_event_unwritten", error: (err as Error).message, event: record }),
         undefined,
@@ -426,7 +409,6 @@ function resolveActorType(record: AuditEventRecord): "system" | "operator" | "tr
   return "tribe";
 }
 
-/** Organization-level events have no environment; the table accepts test, live or none. */
 export function resolveAuditEnvironment(record: Pick<AuditEventRecord, "environment">): "test" | "live" | "none" {
   const environment = record.environment?.trim();
   return environment === "test" || environment === "live" ? environment : "none";

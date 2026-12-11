@@ -6,7 +6,6 @@ import type { DetailedOperation } from "@/lib/contracts";
 import { getSdkOperations } from "@/lib/sdk-operations";
 import { buildSdkSnippet, buildSnippet } from "@/lib/snippets";
 
-/** Code highlighted at build time in the docs' light and dark themes, with a copy button; long lines scroll. */
 async function Code({ code, lang, title }: { code: string; lang: "ts" | "bash" | "json"; title: string }) {
   const rendered = await highlight(code, {
     lang,
@@ -19,10 +18,6 @@ async function Code({ code, lang, title }: { code: string; lang: "ts" | "bash" |
   );
 }
 
-/**
- * An operation's request in the SDK, fetch and curl (the chosen tab is remembered across pages), and its
- * example response.
- */
 export async function CodePanel({ operation }: { operation: DetailedOperation }) {
   const sdk = getSdkOperations().get(operation.operationId);
   const success = operation.successResponses[0];

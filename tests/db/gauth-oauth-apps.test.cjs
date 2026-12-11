@@ -1,7 +1,3 @@
-// Runs the Postgres OAuth app store and the shared_gauth.oauth_apps constraints against a database built by
-// "npm run db:verify:replay".
-//
-//   DATABASE_URL=postgres://... npm run db:test:gauth-oauth-apps
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');

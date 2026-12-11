@@ -17,7 +17,6 @@ import { useProjectEnvironment } from "../../view-models/project-environment";
 import { WebhookDeliveriesPanel } from "../webhooks/webhook-deliveries-panel";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
-/** The application's payment event destination, if it has one. Changes happen on the Webhooks page. */
 export function WebhookTab({ application }: { application: Application }) {
   const { project, kind } = useProjectEnvironment();
   const destinations = useEventDestinations();

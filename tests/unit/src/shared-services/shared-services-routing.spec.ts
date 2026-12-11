@@ -7,9 +7,6 @@ import { SharedServicesModule } from "../../../../apps/gateway/src/domains/gatew
 import { SharedServiceRoutingService } from "../../../../apps/gateway/src/domains/gateway-proxy/shared-services/shared-service-routing.service";
 import { ApplicationCapabilityProxy } from "../../../../apps/gateway/src/domains/gateway-proxy/shared-services/application-capability-proxy";
 
-// Boots the module's real controller list in its real order. Express matches routes in
-// registration order, so a catch-all listed ahead of a provider callback takes its requests:
-// PayMongo's live webhooks got "An application key is required" on 2026-11-21.
 describe("shared services routing", () => {
   let app: INestApplication;
   let base: string;

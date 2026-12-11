@@ -1,6 +1,3 @@
-// The console's audit log: control-plane audit events (apic_audit.audit_events) for one
-// organization, or for the whole platform. Pure query building and redaction.
-
 import { z } from "zod";
 
 export const auditLogQuery = z
@@ -10,7 +7,6 @@ export const auditLogQuery = z
       .regex(/^prj_[a-z0-9]{24}$/, "must be a prj_ identifier")
       .optional(),
     actor: z.string().trim().min(1).max(320).optional(),
-    /** An action or action prefix, e.g. `control_plane.credential` or `control_plane.credential.revoked`. */
     action: z
       .string()
       .regex(/^[a-z_]+(\.[a-z_]+)*$/, "must be an action such as control_plane.credential")
@@ -29,11 +25,9 @@ export type AuditLogQuery = z.infer<typeof auditLogQuery>;
 
 const SECRET_KEY = /secret|password|passphrase|token|signing|private|authorization|cookie|api_?key|credential(?!id)|plaintext/i;
 const SECRET_VALUE = [/^whsec_/, /^ak_(test|live)_[a-z0-9]{16}_[A-Za-z0-9_-]{43}$/, /^Bearer\s/i, /^-----BEGIN [A-Z ]*PRIVATE KEY-----/];
-/** Timestamps about secrets (`secretRotatedAt`) are not secrets. */
 const TIMESTAMP_KEY = /At$/;
 const REDACTED = "[redacted]";
 
-/** Drops secret-looking fields and values from an event payload, at any depth. */
 export function redactAuditDetails(value: unknown, depth = 0): unknown {
   if (depth > 6) return REDACTED;
   if (typeof value === "string") return SECRET_VALUE.some((pattern) => pattern.test(value)) ? REDACTED : value.slice(0, 2_000);

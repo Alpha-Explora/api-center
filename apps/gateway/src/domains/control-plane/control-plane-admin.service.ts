@@ -1,7 +1,3 @@
-// Administrative use cases of the control plane: projects, environments, capabilities,
-// applications, grants and credentials. Every query is scoped by the full ownership path from
-// the organization down, so an ID from another organization or environment resolves to 404.
-
 import { Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
@@ -37,13 +33,6 @@ export class ControlPlaneAdminService {
     return listCapabilities();
   }
 
-  // ── Projects ─────────────────────────────────────────────────────────────
-
-  /** Creates a project and its test environment. Live environments are provisioned separately. */
-  /**
-   * `creatorAdmin` names a member who becomes the project's admin in the same transaction, so a
-   * failure cannot leave a project its creator cannot see.
-   */
   async createProject(organizationId: string, input: { slug: string; name: string }, actor: string, options: { creatorAdmin?: string } = {}) {
     const projectId = newResourceId("prj");
     const environmentId = newResourceId("env");
@@ -76,10 +65,6 @@ export class ControlPlaneAdminService {
     return this.getProject(organizationId, project.id);
   }
 
-  /**
-   * Archives a project or brings it back. An archived project refuses every application request
-   * (PROJECT_INACTIVE) in test and live; its applications, keys and settings are kept.
-   */
   async setProjectStatus(organizationId: string, projectId: string, status: "active" | "archived", actor: string) {
     const project = await this.tenant(organizationId, async (db) => {
       const found = await db.cpProject.findFirst({ where: { id: projectId, organizationId } });
@@ -94,7 +79,6 @@ export class ControlPlaneAdminService {
     return project;
   }
 
-  /** Renames a project. The slug stays: it appears in identifiers people have already copied. */
   async renameProject(organizationId: string, projectId: string, name: string, actor: string) {
     return this.tenant(organizationId, async (db) => {
       const found = await db.cpProject.findFirst({ where: { id: projectId, organizationId } });
@@ -106,7 +90,6 @@ export class ControlPlaneAdminService {
     });
   }
 
-  /** Suspends an application or resumes it. A suspended application's keys and workload identities are refused (APPLICATION_INACTIVE). */
   async setApplicationStatus(scope: EnvironmentScope, applicationId: string, status: "active" | "suspended", actor: string) {
     return this.tenant(scope.organizationId, async (db) => {
       const found = await this.resolveApplication(db, scope, applicationId);
@@ -125,12 +108,6 @@ export class ControlPlaneAdminService {
     });
   }
 
-  /** A page of projects, oldest first. `onlyIds` limits it to the projects a member has a role on. */
-  /**
-   * A page of projects, oldest first, each with a summary for the list: its environments' status, how
-   * many active applications it has, and its requests in the last 24 hours. `onlyIds` limits it to the
-   * projects a member has a role on.
-   */
   async listProjects(organizationId: string, page: PageQuery, onlyIds?: string[], now = new Date()) {
     return this.tenant(organizationId, async (db) => {
       const rows = await db.cpProject.findMany({
@@ -192,9 +169,6 @@ export class ControlPlaneAdminService {
     };
   }
 
-  // ── Capabilities ─────────────────────────────────────────────────────────
-
-  /** Enabling a capability creates its environment configuration. It grants no application access. */
   async setCapability(scope: EnvironmentScope, capability: string, enabled: boolean, actor: string, authorizeChange?: (previous: boolean) => void) {
     if (!isKnownCapability(capability)) throw new NotFoundError(`Capability '${capability}' is not available`);
     const status = enabled ? "enabled" : "disabled";
@@ -230,8 +204,6 @@ export class ControlPlaneAdminService {
     return { capability: installation.capability, status: installation.status };
   }
 
-  // ── Applications ─────────────────────────────────────────────────────────
-
   async createApplication(scope: EnvironmentScope, input: { slug: string; name: string }, actor: string) {
     const application = await uniqueOrConflict(`Application slug '${input.slug}' is already used in this environment`, () =>
       this.tenant(scope.organizationId, async (db) => {
@@ -257,10 +229,6 @@ export class ControlPlaneAdminService {
     return toApplicationView(application);
   }
 
-  /**
-   * The environment's applications, each with what the list shows: active keys, active grants and the
-   * capabilities they cover, and when a key was last used.
-   */
   async listApplications(scope: EnvironmentScope) {
     const { applications, credentials, grants } = await this.tenant(scope.organizationId, async (db) => {
       const environment = await this.resolveEnvironment(db, scope);
@@ -290,9 +258,6 @@ export class ControlPlaneAdminService {
     });
   }
 
-  // ── Grants ───────────────────────────────────────────────────────────────
-
-  /** Grants one catalogued action. Granting an already active action returns the existing grant. */
   async grant(scope: EnvironmentScope, applicationId: string, input: { capability: string; action: string }, actor: string) {
     if (!isCatalogedAction(input.capability, input.action)) {
       throw new ValidationError(`'${input.action}' is not an action of capability '${input.capability}'`);
@@ -361,14 +326,6 @@ export class ControlPlaneAdminService {
     return toGrantView(outcome.grant);
   }
 
-  // ── Credentials ──────────────────────────────────────────────────────────
-
-  /**
-   * Issues an application credential and returns its plaintext exactly once. The operationId
-   * makes a retry safe: the same request returns CREDENTIAL_ALREADY_ISSUED without minting or
-   * revealing anything, and a different request under the same ID is a mismatch. Live credentials
-   * need an activated live environment.
-   */
   async issueCredential(
     scope: EnvironmentScope,
     applicationId: string,
@@ -395,7 +352,6 @@ export class ControlPlaneAdminService {
         .update(JSON.stringify({ action: "issue", organizationId: application.organizationId, applicationId: application.id, lifetimeDays }))
         .digest("hex");
 
-      // Serializes concurrent retries of one operation without holding row locks on credentials.
       await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`;
       const receipt = await db.cpCredentialOperation.findUnique({ where: { operationId: input.operationId } });
       if (receipt) {
@@ -446,12 +402,10 @@ export class ControlPlaneAdminService {
       environment: scope.environmentKind,
       lookupPrefix: generated.lookupPrefix,
       expiresAt: expiresAt.toISOString(),
-      /** Shown once. Only a verifier is stored. */
       secret: generated.plaintext,
     };
   }
 
-  /** A page of an application's keys, oldest first. Revoked keys stay listed, so the list can grow without bound. */
   async listCredentials(scope: EnvironmentScope, applicationId: string, page: PageQuery) {
     const credentials = await this.tenant(scope.organizationId, async (db) => {
       const application = await this.resolveApplication(db, scope, applicationId);
@@ -486,8 +440,6 @@ export class ControlPlaneAdminService {
     return toCredentialView(outcome.credential);
   }
 
-  // ── Scoping helpers ──────────────────────────────────────────────────────
-
   private tenant<T>(organizationId: string, work: (db: TenantDb) => Promise<T>): Promise<T> {
     return withTenant(this.prisma, { organizationId }, work);
   }
@@ -511,7 +463,6 @@ export class ControlPlaneAdminService {
     return application;
   }
 
-  /** Records a change in its own transaction; credential events are `secret`, the rest `registration`. */
   private recordAudit(
     db: TenantDb,
     owner: { organizationId: string; projectId?: string },

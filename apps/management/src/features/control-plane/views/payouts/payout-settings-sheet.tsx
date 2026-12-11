@@ -11,7 +11,6 @@ import { usePayoutSettings, useSavePayoutSettings } from "../../view-models/payo
 import { useProjectEnvironment } from "../../view-models/project-environment";
 import { useOrganization } from "../../view-models/use-organization";
 
-/** The project's payout schedule, cash-out limits and who pays the transfer fee. */
 export function PayoutSettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const settings = usePayoutSettings();
   return (

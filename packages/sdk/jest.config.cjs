@@ -6,7 +6,6 @@ module.exports = {
   transform: {
     '^.+\.(t|j)s$': ['ts-jest', { tsconfig: '<rootDir>/packages/sdk/tsconfig.test.json' }],
   },
-  // Sources import siblings with .js extensions for the ES module build.
   moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
   testEnvironment: 'node',
 };

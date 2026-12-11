@@ -29,7 +29,6 @@ function renderPanel() {
   );
 }
 
-/** An in-memory Storage: this test environment does not provide window.localStorage. */
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
   return {

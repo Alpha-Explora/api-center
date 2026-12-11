@@ -10,7 +10,6 @@ import { usePlans } from "../../view-models/catalog";
 import { useAssignPlan, useEnvironmentPlan } from "../../view-models/environment";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 
-/** The environment's plan. Changing live's plan changes what live traffic may do, so it is confirmed. */
 export function PlanPicker() {
   const { organizationId, project, kind, canManage } = useProjectEnvironment();
   const plans = usePlans();

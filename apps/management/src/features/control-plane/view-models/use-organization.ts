@@ -27,32 +27,24 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** Platform operators can open organizations they are not members of; only the ID is known then. */
 function unnamed(id: string) {
   return `Organization ${id.slice(0, 8)}`;
 }
 
 export type OrganizationOption = { id: string; name: string; slug?: string };
 
-/**
- * The organization every workspace screen acts on: a remembered choice while the session may still act on
- * it, else the first membership. Platform operators without memberships name one by ID.
- */
 export function useOrganization() {
   const session = useQuery({ queryKey: cpKeys.session, queryFn: getManagementSession, staleTime: 60_000 });
   const chosen = useSyncExternalStore(subscribe, readStored, () => undefined);
   const memberships = session.data?.organizationIds ?? [];
   const platformAdmin = session.data?.platformAdmin ?? false;
   const known = session.data?.organizations ?? [];
-  // The sign-in lookup is cached for a minute, so platform operators also read the organization list directly:
-  // an organization they just created appears in the switcher at once.
   const listed = useQuery({
     queryKey: cpKeys.organizations,
     queryFn: organizationsAdmin.list,
     enabled: platformAdmin,
     staleTime: 60_000,
   });
-  // Members default to their first membership; platform operators to the first organization they can see.
   const fallback = memberships[0] ?? (platformAdmin ? known[0]?.id : undefined);
   const organizationId = chosen && (memberships.includes(chosen) || platformAdmin) ? chosen : fallback;
   const organizations: OrganizationOption[] = known.map((entry) => ({ id: entry.id, name: entry.name, slug: entry.slug }));
@@ -68,7 +60,6 @@ export function useOrganization() {
     try {
       window.localStorage.setItem(STORAGE_KEY, value);
     } catch {
-      // Remembering the choice is a convenience only.
     }
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }, []);
@@ -84,7 +75,6 @@ export function useOrganization() {
   };
 }
 
-/** The signed-in person's own record in the organization: their organization role and project roles. */
 export function useMe(organizationId: string | undefined) {
   return useQuery({
     queryKey: cpKeys.me(organizationId ?? "none"),
@@ -94,12 +84,6 @@ export function useMe(organizationId: string | undefined) {
   });
 }
 
-/**
- * What the signed-in person may do in the organization. `access` is undefined until their roles are known:
- * while they load (`loading`), when loading them failed (`error`), and when no organization is chosen.
- * Unknown is never read as "no role", so a failed lookup shows an error instead of a console where every
- * control is disabled with a "needs the admin role" reason.
- */
 export function useAccess(organizationId: string | undefined): { access: Access | undefined; loading: boolean; error: Error | null } {
   const me = useMe(organizationId);
   return {

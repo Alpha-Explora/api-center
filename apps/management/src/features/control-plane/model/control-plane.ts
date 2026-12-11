@@ -9,7 +9,6 @@ export const projectSummarySchema = z.object({
   slug: z.string(),
   name: z.string(),
   status: z.string(),
-  /** List pages only: each environment's status, active applications, and requests in the last 24 hours. */
   summary: z
     .object({
       environments: z.array(z.object({ kind: z.string(), status: z.string() })),
@@ -42,7 +41,6 @@ export const applicationSchema = z.object({
   name: z.string(),
   status: z.string(),
   createdAt: z.string().optional(),
-  /** The applications list adds what it shows: active keys and grants, granted capabilities, last key use. */
   activeKeys: z.number().optional(),
   activeGrants: z.number().optional(),
   capabilities: z.array(z.string()).optional(),
@@ -86,17 +84,14 @@ export const meSchema = z.object({
   projectRoles: z.record(z.string(), z.string()),
 });
 
-/** status: active, suspended, invited (can still accept) or invite_expired. */
 export const memberSchema = z.object({
   email: z.string(),
   role: z.string(),
   status: z.string(),
   inviteExpiresAt: z.string().nullable().optional(),
   identityLinked: z.boolean(),
-  /** When they were added, and by whom (an audit actor label). */
   addedAt: z.string().nullable().optional(),
   addedBy: z.string().nullable().optional(),
-  /** Their own project roles; roles through teams are not listed here. */
   projects: z.array(z.object({ projectId: z.string(), name: z.string(), role: z.string() })).optional(),
 });
 export const teamSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), members: z.array(z.string()) });
@@ -110,7 +105,6 @@ export const readinessSchema = z.object({
   checks: z.array(z.object({ key: z.string(), passed: z.boolean(), detail: z.string() })),
 });
 
-/** An environment.activate_live approval request; a person other than the requester must decide it. */
 export const activationRequestSchema = z.object({
   id: z.string(),
   status: z.string(),

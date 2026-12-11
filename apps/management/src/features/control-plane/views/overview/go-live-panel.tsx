@@ -18,7 +18,6 @@ import { useOrganization } from "../../view-models/use-organization";
 import { RelativeTime } from "@/components/patterns/relative-time";
 import { useActivateLive, useActivationRequests, useDecideActivation, useLiveReadiness, useProvisionLive, useRequestActivation } from "../../view-models/go-live";
 
-/** Live setup: provision, pass readiness, get a second person's approval, activate. */
 export function GoLivePanel() {
   const { environment, canManage } = useProjectEnvironment();
   const provision = useProvisionLive({
@@ -74,7 +73,6 @@ function ProvisioningPanel() {
   const requests = useActivationRequests();
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState<ActivationRequest | null>(null);
-  // The approved request to activate, once the person confirms.
   const [activating, setActivating] = useState<ActivationRequest | null>(null);
   const onError = (error: Error) => toast.error(error.message);
   const request = useRequestActivation({
@@ -90,8 +88,6 @@ function ProvisioningPanel() {
       setRejecting(null);
     },
     onError: (error) => {
-      // Someone (possibly this person, in another tab or before a failed refresh) already decided it; the
-      // hook refreshes the requests to show its current state.
       if (error instanceof ApiError && error.status === 409) {
         toast.info("This request was already decided. Showing its current state.");
         setRejecting(null);
@@ -109,7 +105,6 @@ function ProvisioningPanel() {
   });
 
   const data = readiness.data;
-  // Unknown is not "failed": say so instead of claiming a check did not pass.
   const notReadyReason = !canManage
     ? PROJECT_ADMIN_REASON
     : data
@@ -215,7 +210,6 @@ function ProvisioningPanel() {
             );
           })}
 
-          {/* Only offer a new request once the existing ones are known, so a failed load cannot invite a duplicate. */}
           {requests.isSuccess && open.length === 0 ? (
             <form
               className="flex flex-col gap-2"

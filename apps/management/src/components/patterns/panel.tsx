@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** A bordered section with a compact header. With `flush`, tables and lists inside run edge to edge. */
 export function Panel({
   title,
   description,
@@ -14,7 +13,6 @@ export function Panel({
   title?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
-  /** Without children the panel is its header alone. */
   children?: ReactNode;
   className?: string;
   flush?: boolean;
@@ -36,7 +34,6 @@ export function Panel({
   );
 }
 
-/** Label/value rows for an object's properties. */
 export function DescriptionList({ items, className }: { items: { label: ReactNode; value: ReactNode }[]; className?: string }) {
   return (
     <dl className={cn("grid gap-x-8 gap-y-2.5 text-[13px] sm:grid-cols-[max-content_1fr]", className)}>

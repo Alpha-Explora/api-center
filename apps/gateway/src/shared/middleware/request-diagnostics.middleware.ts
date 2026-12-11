@@ -93,7 +93,6 @@ export class RequestDiagnosticsMiddleware implements NestMiddleware {
           ),
         );
     });
-    // The rest of the request runs with its correlation ID, so audit events written deep in a service carry it.
     runWithCorrelationId(correlationId, next);
   }
 }

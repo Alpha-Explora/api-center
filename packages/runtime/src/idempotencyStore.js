@@ -8,7 +8,6 @@ function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
-/** Creates a single-process idempotency store for local development and tests. */
 function createMemoryIdempotencyStore({ now = () => Date.now() } = {}) {
   const entries = new Map();
 
@@ -79,10 +78,6 @@ function createMemoryIdempotencyStore({ now = () => Date.now() } = {}) {
   return { claim, complete, markUnknown, release };
 }
 
-/**
- * Builds a non-reversible key scoped to one authenticated consumer, tenant,
- * environment, service operation, and caller-provided idempotency key.
- */
 function createScopedIdempotencyKey({
   namespace,
   route,

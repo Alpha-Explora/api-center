@@ -1,4 +1,3 @@
-// Compiles against the built package as a consumer would, to catch export and typing breaks.
 import {
   ApiCenter,
   ApiCenterError,

@@ -43,7 +43,6 @@ export function CreateDestinationSheet({
 
   const create = useCreateWebhook({
     onSuccess: (created) => {
-      // The gateway answers 200 even when provisioning failed; that is a failure, not a new endpoint.
       const outcome = createOutcome(created);
       if (outcome.kind === "failed") {
         setFailure(outcome.error);

@@ -11,7 +11,6 @@ export const environmentGrantsKey = (organizationId: string, projectId: string, 
 
 type Target = { organizationId: string | undefined; projectId: string; kind: EnvironmentKind; enabled?: boolean };
 
-/** Active keys of every application in the environment; shared by the overview and the sidebar. */
 export function useEnvironmentCredentials({ organizationId, projectId, kind, enabled = true }: Target) {
   return useQuery({
     queryKey: environmentCredentialsKey(organizationId ?? "none", projectId, kind),
@@ -25,7 +24,6 @@ export function useEnvironmentGrants({ organizationId, projectId, kind, enabled 
     queryKey: environmentGrantsKey(organizationId ?? "none", projectId, kind),
     queryFn: () => environmentInventory.grants({ organizationId: organizationId as string, projectId, kind }),
     enabled: enabled && Boolean(organizationId),
-    // Grants change on application pages; the checklist should not lag behind them.
     staleTime: 0,
   });
 }

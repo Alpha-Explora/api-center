@@ -16,10 +16,8 @@ type Scope = { organizationId: string; projectId: string; kind: EnvironmentKind 
 const path = ({ organizationId, projectId, kind }: Scope, capability: "email" | "sms" | "otp" | "gauth") =>
   `${env(organizationId, projectId, kind)}/capabilities/${capability}/configuration`;
 
-/** Capability settings held by the email, SMS, OTP and Google sign-in runtimes, through the gateway. */
 export const capabilityConfiguration = {
   emailSender: (scope: Scope) => call(emailSenderSettingsSchema, path(scope, "email")),
-  /** Replaces the environment's email sender. There is no delete: the runtime role cannot remove rows. */
   saveEmailSender: (scope: Scope, body: EmailSenderBody) => call(emailSenderSchema, path(scope, "email"), send("PUT", body)),
   smsSender: (scope: Scope) => call(smsSenderSchema, path(scope, "sms")),
   saveSmsSender: (scope: Scope, body: SmsSenderBody) => call(smsSenderSchema, path(scope, "sms"), send("PUT", body)),

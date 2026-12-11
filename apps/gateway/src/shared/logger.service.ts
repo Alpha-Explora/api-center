@@ -1,22 +1,7 @@
-// =============================================================================
-// src/shared/logger.service.ts — Structured logging with Winston (NestJS)
-// =============================================================================
-// NestJS LoggerService implementation backed by Winston.
-// Replaces console.log with machine-readable structured logs.
-//
-// WHY: In production, plain console.log is useless. You need:
-//  - JSON format so log aggregators (ELK, Datadog, CloudWatch) can parse them
-//  - Log levels (error > warn > info > debug) to filter noise
-//  - Timestamps, correlation IDs, and service names on every log line
-// =============================================================================
-
 import { Injectable, LoggerService as NestLoggerService } from "@nestjs/common";
 import winston from "winston";
 import { ConfigService } from "../config/config.service";
 
-// ---------------------------------------------------------------------------
-// Custom format: adds service name and environment to every log entry
-// ---------------------------------------------------------------------------
 const buildBaseFormat = (environment: string) =>
   winston.format.combine(
     winston.format.timestamp({ format: "YYYY-MM-DD HH:mm:ss.SSS" }),
@@ -61,37 +46,30 @@ export class LoggerService implements NestLoggerService {
     });
   }
 
-  /** Standard NestJS log (info level) */
   log(message: string, context?: string) {
     this.winstonLogger.info(message, { context });
   }
 
-  /** Error level */
   error(message: string, trace?: string, context?: string) {
     this.winstonLogger.error(message, { trace, context });
   }
 
-  /** Warn level */
   warn(message: string, context?: string) {
     this.winstonLogger.warn(message, { context });
   }
 
-  /** Debug level */
   debug(message: string, context?: string) {
     this.winstonLogger.debug(message, { context });
   }
 
-  /** Verbose level */
   verbose(message: string, context?: string) {
     this.winstonLogger.verbose(message, { context });
   }
 
-  /** Direct access to Winston for structured metadata logging */
   info(message: string, meta?: Record<string, unknown>) {
     this.winstonLogger.info(message, meta);
   }
 
-  /** Stream for Morgan HTTP request logging integration */
   get morganStream() {
     return {
       write: (msg: string) => {

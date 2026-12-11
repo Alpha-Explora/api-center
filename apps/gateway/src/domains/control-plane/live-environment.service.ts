@@ -1,11 +1,3 @@
-// Live environments: provisioning, readiness and activation.
-//
-// A live environment is created in 'provisioning'. Applications, grants, configuration and a plan
-// can be prepared, but it serves no requests and issues no credentials. Activation re-checks
-// readiness, consumes one approved 'environment.activate_live' request for this project and
-// activates the environment in the same transaction. Nothing is copied from test: credentials,
-// secrets and readiness evidence are always environment-specific.
-
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@database/prisma.service";
 import { AuditEventsService } from "@audit/audit-events.service";
@@ -59,10 +51,6 @@ export class LiveEnvironmentService {
     });
   }
 
-  /**
-   * File the environment.activate_live request that a different person must approve. Only a
-   * provisioning environment that passes readiness can ask, and only when no request is open.
-   */
   async requestActivation(organizationId: string, projectId: string, requestedBy: string, reason: string) {
     const readiness = await this.readiness(organizationId, projectId);
     if (readiness.status !== "provisioning") throw new ConflictError(`The live environment is already ${readiness.status}`);
@@ -76,7 +64,6 @@ export class LiveEnvironmentService {
     if (open) {
       throw new AppError(`Activation was already requested (${open.status}); decide or use that request`, 409, "ACTIVATION_ALREADY_REQUESTED");
     }
-    // The request and its audit event commit together.
     return withTenant(this.prisma, { organizationId }, async (db) => {
       const created = await this.approvals.createRequest(
         {
@@ -99,17 +86,11 @@ export class LiveEnvironmentService {
     });
   }
 
-  /** Activation requests for this project, newest first. */
   async listActivationRequests(organizationId: string, projectId: string) {
-    // Only confirms the live environment exists; the readiness checks are not needed here.
     await withTenant(this.prisma, { organizationId }, (db) => requireLive(db, organizationId, projectId));
     return this.approvals.listForTarget("environment.activate_live", projectId);
   }
 
-  /**
-   * Approve or reject one activation request. The decider is a signed-in person; the approval
-   * service refuses a requester approving their own request.
-   */
   async decideActivation(
     organizationId: string,
     projectId: string,
@@ -117,7 +98,6 @@ export class LiveEnvironmentService {
     decision: { approve: true; by: string } | { approve: false; by: string; reason: string },
   ) {
     await withTenant(this.prisma, { organizationId }, (db) => requireLive(db, organizationId, projectId));
-    // Looked up by ID, not among the newest few, so an older open request can still be decided.
     const pending = await this.approvals.findForTarget(approvalRequestId, "environment.activate_live", projectId);
     if (!pending) throw new NotFoundError(`No live activation request '${approvalRequestId}' for project '${projectId}'`);
     return withTenant(this.prisma, { organizationId }, async (db) => {
@@ -158,10 +138,6 @@ export class LiveEnvironmentService {
     return environment;
   }
 
-  /**
-   * Suspending blocks requests and issuance immediately; resuming restores an activated environment.
-   * An environment an APICenter operator suspended can only be resumed by an operator.
-   */
   async setStatus(
     organizationId: string,
     projectId: string,
@@ -189,7 +165,6 @@ export class LiveEnvironmentService {
     return environment;
   }
 
-  /** Every event here concerns the live environment except suspend and resume, which name their own. */
   private recordAudit(
     db: TenantDb,
     owner: { organizationId: string; projectId?: string },
@@ -253,7 +228,6 @@ async function readinessChecks(db: TenantDb, organizationId: string, environment
   ];
 }
 
-/** "1 action", "27 actions". */
 function count(value: number, singular: string, plural = `${singular}s`): string {
   return `${value} ${value === 1 ? singular : plural}`;
 }

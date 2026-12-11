@@ -1,6 +1,3 @@
-// The session is an HttpOnly cookie the browser sends with every same-origin request; the page only knows
-// whether it is signed in. Each sign-in or sign-out starts a new epoch, so a 401 to a request sent before
-// the change says nothing about the session now.
 let signedIn = false;
 let sessionEpoch = 0;
 let onSessionRejected: (() => void) | undefined;
@@ -10,7 +7,6 @@ export function setSignedIn(value: boolean) {
   sessionEpoch += 1;
 }
 
-/** Called when the console server answers 401 to a signed-in request: the session expired or was revoked. */
 export function setSessionRejectedHandler(handler: (() => void) | undefined) {
   onSessionRejected = handler;
 }
@@ -19,7 +15,6 @@ export async function localApiRequest<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  // Whether this request went out signed in, and in which session; both may change before it returns.
   const sentSignedIn = signedIn;
   const sentEpoch = sessionEpoch;
   let response: Response;
@@ -40,8 +35,6 @@ export async function localApiRequest<T>(
 
   if (!response.ok) {
     const body = await response.text();
-    // Only a rejection of the session still in use ends it. A request sent before sign-in finished, or in
-    // a session since replaced, says nothing about the current one.
     if (response.status === 401 && sentSignedIn && sentEpoch === sessionEpoch && path.startsWith("/api/")) onSessionRejected?.();
     const { code, details } = errorFields(body);
     throw new ApiError(formatRequestError(response.status, body), response.status, code, retryAfter(response), details);
@@ -52,14 +45,11 @@ export async function localApiRequest<T>(
 
 export const request = localApiRequest;
 
-/** A failed console or gateway call: the readable message plus the HTTP status and gateway error code. */
 export class ApiError extends Error {
   constructor(
     message: string,
-    /** 0 when the request never got a response. */
     readonly status: number,
     readonly code?: string,
-    /** From the response's Retry-After header, when it sent one in seconds. */
     readonly retryAfterSeconds?: number,
     readonly details?: unknown,
   ) {
@@ -126,9 +116,7 @@ function formatRequestError(status: number, body: string) {
       }
     }
   } catch {
-    // Fall through to the raw response preview.
   }
 
-  // A non-JSON body is usually an HTML error page from a proxy; it means nothing to the reader.
   return `Request failed with HTTP ${status}`;
 }

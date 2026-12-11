@@ -13,7 +13,6 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { useRequestDiagnostics } from "../view-models/request-diagnostics";
 
-/** Platform lookup of a gateway request by the correlation ID returned with its response. */
 export function RequestDiagnosticsPanel() {
   const [input, setInput] = useState("");
   const [correlationId, setCorrelationId] = useState("");

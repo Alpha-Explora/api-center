@@ -1,7 +1,3 @@
-// Everything waiting for a decision, as one list. Pure: the service loads the rows and the caller
-// decides which items the actor may see. Each item names the project where it is decided:
-// a live activation is decided on its own project, an API access request on the API's project.
-
 import type { EnvironmentKind } from "./control-plane.types";
 import { FEATURE_CATALOG, type FeatureKey } from "./features/feature-catalog";
 import type { FeatureRequest } from "./features/feature-request.service";
@@ -10,19 +6,15 @@ interface ItemBase {
   id: string;
   organizationId: string;
   organizationName: string;
-  /** The project whose administrators decide it. */
   projectId: string;
   projectName: string;
-  /** What is requested, in a sentence. */
   summary: string;
   requestedBy: string;
   requestedAt: string;
-  /** Set on decided items: how, by whom, when, and why for a rejection. */
   decision?: ApprovalDecision;
 }
 
 export interface ApprovalDecision {
-  /** applied: an approved live activation that was then used to activate live. */
   status: "approved" | "rejected" | "applied" | "cancelled";
   by: string | null;
   at: string;
@@ -49,7 +41,6 @@ export interface ApprovalRows {
   featureRequests?: FeatureRequest[];
   organizations: { id: string; name: string }[];
   projects: { id: string; organizationId: string; name: string }[];
-  /** environment.activate_live requests; targetId is the project ID. Decided ones carry their decision fields. */
   activations: {
     id?: string;
     targetId?: string | null;
@@ -67,7 +58,6 @@ export interface ApprovalRows {
     appliedAt?: Date | string | null;
     updatedAt?: Date | string;
   }[];
-  /** Pending cp_api_access_requests. */
   accessRequests: {
     id: string;
     organizationId: string;
@@ -86,7 +76,6 @@ export interface ApprovalRows {
   applications: { id: string; name: string }[];
 }
 
-/** Builds the queue, newest first. Rows whose project or API no longer exists are dropped. */
 export function buildApprovalItems(rows: ApprovalRows, now = new Date()): ApprovalItem[] {
   const organizations = new Map(rows.organizations.map((row) => [row.id, row.name]));
   const projects = new Map(rows.projects.map((row) => [row.id, row]));
@@ -167,7 +156,6 @@ export function buildApprovalItems(rows: ApprovalRows, now = new Date()): Approv
     });
   }
 
-  // Waiting items by when they were asked for; decided ones by when they were decided.
   const when = (item: ApprovalItem) => item.decision?.at ?? item.requestedAt;
   return items.sort((left, right) => when(right).localeCompare(when(left)));
 }

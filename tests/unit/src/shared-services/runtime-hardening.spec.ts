@@ -31,7 +31,7 @@ async function call(app: { listen: (port: number, callback: () => void) => any }
     const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, init);
     const text = await response.text();
     let body: any = text;
-    try { body = JSON.parse(text); } catch { /* keep text */ }
+    try { body = JSON.parse(text); } catch {}
     return { status: response.status, body, headers: response.headers };
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
