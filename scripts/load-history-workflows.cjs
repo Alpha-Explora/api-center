@@ -23,7 +23,7 @@ const runId = randomUUID();
 const appName = `apic-history-load-${runId.slice(0, 8)}`;
 const adminPool = new Pool({ connectionString: databaseUrl, max: 2, application_name: `${appName}-monitor` });
 const appPool = new Pool({ connectionString: databaseUrl, max: Math.max(...levels), application_name: appName });
-const workloadNames = ['registry', 'quota', 'audit', 'usage-rollup'];
+const workloadNames = ['registry', 'quota', 'audit'];
 const uuidFor = (worker, sequence) => deterministicUuid(runId, `${worker}:${sequence}`);
 
 async function main() {
@@ -97,33 +97,7 @@ async function main() {
     );
   };
 
-  const consumerId = uuidFor(0, 0);
-  const targetId = uuidFor(0, 1);
-  const usage = async (client, worker, sequence) => {
-    const start = new Date();
-    start.setUTCMinutes(0, 0, 0);
-    const end = new Date(start.getTime() + 60 * 60 * 1000);
-    const latency = 10 + ((worker + sequence) % 90);
-    await client.query(
-      `insert into apic_runtime.usage_rollups
-         (window_start, window_end, environment, consumer_service_id, target_service_id,
-          route_family, request_count, success_count, error_count, avg_latency_ms, p95_latency_ms)
-       values ($1, $2, 'test', $3, $4, 'shared', 1, 1, 0, $5::numeric, $5::integer)
-       on conflict (environment, consumer_service_id, target_service_id, route_family, window_start, window_end)
-       do update set
-         avg_latency_ms = ((apic_runtime.usage_rollups.avg_latency_ms * apic_runtime.usage_rollups.request_count)
-                           + (excluded.avg_latency_ms * excluded.request_count))
-                          / (apic_runtime.usage_rollups.request_count + excluded.request_count),
-         request_count = apic_runtime.usage_rollups.request_count + excluded.request_count,
-         success_count = apic_runtime.usage_rollups.success_count + excluded.success_count,
-         error_count = apic_runtime.usage_rollups.error_count + excluded.error_count,
-         p95_latency_ms = greatest(apic_runtime.usage_rollups.p95_latency_ms, excluded.p95_latency_ms),
-         updated_at = now()`,
-      [start, end, consumerId, targetId, latency],
-    );
-  };
-
-  const operations = { registry, quota, audit, 'usage-rollup': usage };
+  const operations = { registry, quota, audit };
   const results = [];
   for (const concurrency of levels) {
     for (const name of workloadNames) {
@@ -140,7 +114,6 @@ async function main() {
     durationSeconds,
     warmupMs,
     levels,
-    note: 'usage-rollup is a table-level representative upsert; no gateway usage_rollups writer currently exists',
     results,
   }, null, 2));
 }
