@@ -50,16 +50,6 @@ type Principal =
   | { kind: "workload"; token: string }
   | { kind: "mapped"; organizationId: string; applicationId: string; label?: string };
 
-export type RequestTarget =
-  | { kind: "capability"; capability: string; method: string; relativePath: string }
-  | { kind: "api"; apiId: string; method: string; relativePath: string };
-
-function toAccessTarget(target: RequestTarget): AccessTarget {
-  if (target.kind === "api") return target;
-  const action = resolveCapabilityAction(target.capability, target.method, target.relativePath);
-  return { kind: "capability", capability: target.capability, action: () => action };
-}
-
 interface ResolvedTarget {
   id: string;
   status: string;
@@ -135,22 +125,6 @@ export class ApplicationAccessService {
     return call as AuthorizedApiCall;
   }
 
-  async authorizeMapped(
-    principal: { organizationId: string; applicationId: string },
-    target: RequestTarget,
-    request: { requestId: string; idempotencyKey?: string },
-    now = new Date(),
-  ): Promise<AuthorizedCapabilityCall & { upstreamUrl?: string }> {
-    return this.authorizeTarget({ ...request, method: target.method, principal: { kind: "mapped", ...principal } }, toAccessTarget(target), now);
-  }
-
-  async evaluateMapped(principal: { organizationId: string; applicationId: string }, target: RequestTarget, now = new Date()) {
-    const loaded = await this.load({ kind: "mapped", ...principal }, toAccessTarget(target));
-    if (!loaded) return { allowed: false as const, action: undefined };
-    const decision = this.decide(loaded, target.kind, now);
-    return { allowed: decision.allowed, action: loaded.resolved?.action };
-  }
-
   async recordOutcome(call: AuthorizedCapabilityCall, statusCode: number): Promise<void> {
     await this.quota.complete(call.identity, call.requestKey, statusCode);
   }
@@ -173,7 +147,7 @@ export class ApplicationAccessService {
       const status = decision.denial.kind === "authentication" ? 401 : 403;
       throw new AppError(denialMessage(decision.denial.code), status, decision.denial.code);
     }
-    const { credential, scope, environment, application, ownerMapping, resolved } = loaded;
+    const { credential, scope, environment, application, resolved } = loaded;
 
     const usageTarget = target.kind === "api" ? `api:${target.apiId}` : target.capability;
     if (usageTarget === "payments") assertMerchantBinding(scope.organizationId);
@@ -200,9 +174,7 @@ export class ApplicationAccessService {
         ? await this.testRecipients.shouldSuppress(scope.organizationId, scope.projectId, request.recipients)
         : false;
 
-    const resourceOwner = ownerMapping
-      ? { groupId: ownerMapping.ownerGroupId, projectId: ownerMapping.ownerProjectId }
-      : { groupId: scope.organizationId, projectId: scope.projectId };
+    const resourceOwner = { groupId: scope.organizationId, projectId: scope.projectId };
     const audienceTarget = target.kind === "api" ? `api:${target.apiId}` : target.capability;
     return {
       identity,
@@ -281,7 +253,7 @@ export class ApplicationAccessService {
         projectId: credential.projectId,
         environmentId: credential.environmentId,
       };
-      const [organization, project, environment, application, grants, ownerMapping] = await Promise.all([
+      const [organization, project, environment, application, grants] = await Promise.all([
         db.organization.findUnique({ where: { id: scope.organizationId }, select: { status: true } }),
         db.cpProject.findFirst({ where: { id: scope.projectId, organizationId: scope.organizationId } }),
         db.cpEnvironment.findFirst({ where: { id: scope.environmentId, organizationId: scope.organizationId, projectId: scope.projectId } }),
@@ -290,12 +262,9 @@ export class ApplicationAccessService {
           where: { applicationId: credential.applicationId, ...scope, status: "active" },
           select: { targetKind: true, targetId: true, action: true, status: true },
         }),
-        db.cpResourceOwnerMapping.findFirst({
-          where: { organizationId: scope.organizationId, projectId: scope.projectId, environmentKind: credential.environmentKind },
-        }),
       ]);
       const resolved = await this.resolveTarget(db, target, scope, credential.environmentKind as EnvironmentKind);
-      return { credential, scope, organization, project, environment, application, grants, ownerMapping, resolved };
+      return { credential, scope, organization, project, environment, application, grants, resolved };
     });
     if (!loaded || !loaded.organization || !loaded.project || !loaded.environment || !loaded.application) return undefined;
     return {
@@ -369,7 +338,6 @@ interface LoadedDecision {
   environment: { kind: string; status: string };
   application: { id: string; status: string };
   grants: { targetKind: string; targetId: string; action: string; status: string }[];
-  ownerMapping: { ownerGroupId: string; ownerProjectId: string } | null;
   resolved: ResolvedTarget | undefined;
   presentedKind: EnvironmentKind;
   label: string | undefined;

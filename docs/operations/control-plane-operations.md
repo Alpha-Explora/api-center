@@ -131,4 +131,4 @@ The console's server looks up a signed-in person's organizations with `GET /api/
 
 ## Removed on 2026-11-19
 
-The legacy model (tribes, the service registry, service tokens and refresh tokens, payment API keys, the tribe and external proxies, registry governance, Kafka, Vault and Descope settings) is gone, with SDK 3.0 and payment event contract 2.0. Existing payment, email, SMS and OTP records keep their owner through `cp_resource_owner_mappings`. Drop the leftover legacy tables in a later migration once no record still needs that mapping.
+The legacy model (tribes, the service registry, service tokens and refresh tokens, payment API keys, the tribe and external proxies, registry governance, Kafka, Vault and Descope settings) is gone, with SDK 3.0 and payment event contract 2.0. Migration `20261119000300` moved every payment, email, SMS and OTP record to its organization and project owner, and migration `20261211000300` drops the owner mapping table; it refuses to run while the table still has rows. The gateway signs the organization and project as the owner of every record.

@@ -111,20 +111,6 @@ describe("webhook test events", () => {
     await expect(flaky.sendTestEvent(scope, webhook.id, actor)).resolves.toMatchObject({ messageId: "msg-2" });
   });
 
-  it("carries the legacy resource owner, as real payment events of a migrated project do", async () => {
-    const { scope, webhook } = await setup();
-    prisma.cpResourceOwnerMapping.rows.push({
-      organizationId: ORG,
-      projectId: scope.projectId,
-      environmentKind: "test",
-      ownerGroupId: "legacy-tribe",
-      ownerProjectId: "legacy-project",
-      migrationRevision: "1",
-    });
-    await deliveries.sendTestEvent(scope, webhook.id, actor);
-    expect(published[0].message.event).toMatchObject({ organizationId: "legacy-tribe", projectId: "legacy-project" });
-  });
-
   it("refuses Pub/Sub push destinations, disabled webhooks and other environments", async () => {
     const { scope, webhook } = await setup();
     await destinations.disable(scope, webhook.id, actor);

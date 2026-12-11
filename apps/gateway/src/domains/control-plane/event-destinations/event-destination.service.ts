@@ -159,9 +159,6 @@ export class EventDestinationService {
         where: { organizationId: scope.organizationId, environmentId: environment.id, capability: "payments", status: "enabled" },
       });
       if (!payments) throw new AppError("Enable payments in this environment before adding a payment event destination", 409, "CAPABILITY_NOT_ENABLED");
-      const owner = await db.cpResourceOwnerMapping.findFirst({
-        where: { organizationId: scope.organizationId, projectId: scope.projectId, environmentKind: scope.environmentKind },
-      });
       const existing = await db.cpEventDestination.findFirst({
         where: { recipientApplicationId: application.id, eventFamily: "payments", status: { not: "disabled" } },
       });
@@ -177,7 +174,7 @@ export class EventDestinationService {
           createdBy: actor,
         },
       });
-      return { destination, ownerGroupId: owner?.ownerGroupId ?? scope.organizationId };
+      return { destination, ownerGroupId: scope.organizationId };
     });
   }
 

@@ -1,5 +1,4 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { loadRuntimeContextKeys, readSharedServiceCaller } from "@apicenter/runtime";
 import type { PrismaService } from "../../../../apps/gateway/src/database/prisma.service";
 import type { AuditEventsService } from "../../../../apps/gateway/src/domains/compliance/audit/audit-events.service";
 import { ControlPlaneAdminService } from "../../../../apps/gateway/src/domains/control-plane/control-plane-admin.service";
@@ -12,8 +11,7 @@ import { requiredAudit } from "./required-audit";
 const MERCHANT_ORG = "6f1c1d1e-0000-4000-8000-0000000000f1";
 const OTHER_ORG = "6f1c1d1e-0000-4000-8000-0000000000f2";
 const actor = "admin@example.test";
-const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-const keys = loadRuntimeContextKeys(JSON.stringify([{ ...publicKey.export({ format: "jwk" }), kid: "k" }]));
+const { privateKey } = generateKeyPairSync("ed25519");
 
 let prisma: FakeControlPlanePrisma;
 let admin: ControlPlaneAdminService;
@@ -89,30 +87,5 @@ describe("resource owner", () => {
     const { project, secret } = await paymentsApp();
     const call = await access.authorizeAction({ bearer: secret, capability: "payments", action: "payments:checkout:write", requestId: randomUUID() });
     expect(call.resourceOwner).toEqual({ groupId: MERCHANT_ORG, projectId: project.id });
-  });
-
-  it("keeps a migrated project's legacy owner, in the signed context and the runtime caller", async () => {
-    const project = await admin.createProject(MERCHANT_ORG, { slug: "legacy", name: "Legacy" }, actor);
-    const scope = { organizationId: MERCHANT_ORG, projectId: project.id, environmentKind: "test" as const };
-    prisma.cpResourceOwnerMapping.rows.push({
-      organizationId: MERCHANT_ORG,
-      projectId: project.id,
-      environmentKind: "test",
-      ownerGroupId: "logistics-tribe",
-      ownerProjectId: "logistics-fulfilment",
-      migrationRevision: "r1",
-    });
-    await admin.setCapability(scope, "email", true, actor);
-    const app = await admin.createApplication(scope, { slug: "api", name: "API" }, actor);
-    await admin.grant(scope, app.id, { capability: "email", action: "email:send" }, actor);
-    const { secret } = await admin.issueCredential(scope, app.id, { operationId: randomUUID() }, actor);
-
-    const call = await access.authorize({ bearer: secret, capability: "email", method: "POST", relativePath: "/send", requestId: randomUUID() });
-    expect(call.resourceOwner).toEqual({ groupId: "logistics-tribe", projectId: "logistics-fulfilment" });
-    const caller = readSharedServiceCaller(
-      { get: (name: string) => (name === "X-APICenter-Context" ? call.signedContext : undefined) },
-      { production: true, runtimeAudience: "apicenter-runtime:email", contextKeys: keys },
-    );
-    expect(caller).toMatchObject({ tribeId: "logistics-tribe", projectId: "logistics-fulfilment", serviceId: app.id, model: "application" });
   });
 });
