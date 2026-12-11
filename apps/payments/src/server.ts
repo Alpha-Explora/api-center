@@ -9,7 +9,6 @@ import { WebhooksService } from './features/webhooks/webhooks.service';
 import { InvoicesService } from './features/invoices/invoices.service';
 import { PaymentLinksService, QrPhService } from './features/payment-links/payment-links.service';
 import { PayMongoError } from './shared/payment-errors';
-import { PROVIDER_CODE_SUNSET } from './shared/provider-errors';
 import type { PaymentResourceType } from './shared/payment-id-map';
 import { readPaymentContext } from './shared/payment-context';
 import { hasPayMongoTestCredentials, isMockMode, providerMode, simulatesTestWallets } from './shared/paymongo-client';
@@ -248,10 +247,6 @@ function handleCustomError(res: Response, err: unknown) {
   } else if (err.provider) {
     console.warn(JSON.stringify({ type: 'apicenter_payment_provider_error', path: res.req?.path,
       code: err.code, provider: { ...err.provider, body: undefined } }));
-  }
-  if (err.details && typeof err.details === 'object' && 'deprecatedProviderCode' in err.details) {
-    res.set('Deprecation', 'true');
-    res.set('Sunset', new Date(`${PROVIDER_CODE_SUNSET}T00:00:00Z`).toUTCString());
   }
   return fail(res, err.statusCode || 502, err.code || 'PROVIDER_ERROR', err.message || 'Payment processing failed', err.details);
 }

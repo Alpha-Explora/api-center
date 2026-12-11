@@ -39,11 +39,6 @@ const sendWindowMs = Number(process.env.EMAIL_SEND_LIMIT_WINDOW_MS || 60_000);
 const idempotencyTtlMs = Number(process.env.EMAIL_IDEMPOTENCY_TTL_MS || 7 * 24 * 60 * 60 * 1000);
 const DELIVERY_STATUSES = ['sent', 'delivered', 'delivery_delayed', 'bounced', 'complained', 'failed', 'suppressed', 'opened', 'clicked'] as const;
 
-function announceDeprecatedProvider(res: Response) {
-  res.setHeader('Deprecation', 'true');
-  res.setHeader('Sunset', 'Mon, 01 Mar 2027 00:00:00 GMT');
-}
-
 export interface EmailAppDependencies {
   pool?: Pool;
   store?: EmailRepositoryInterface;
@@ -144,7 +139,10 @@ export function createEmailApp(deps: EmailAppDependencies = {}) {
         }
         return undefined;
       },
-      execute: async () => createSuccessResponse(await sendEmailService.execute(body, caller), 201),
+      execute: async () => {
+        const { provider: _provider, ...sent } = await sendEmailService.execute(body, caller);
+        return createSuccessResponse(sent, 201);
+      },
       classifyError: (error) => {
         if (error instanceof SenderNotApprovedError) {
           return { performed: false, response: createFailureResponse(403, error.code, error.message) };
@@ -158,7 +156,6 @@ export function createEmailApp(deps: EmailAppDependencies = {}) {
         return { performed: messagingOutcome(error) === 'not_sent' ? false : 'unknown', response };
       },
     });
-    if (result.response.status < 400) announceDeprecatedProvider(res);
     return sendIdempotentResult(res, result);
   });
 
@@ -183,7 +180,6 @@ export function createEmailApp(deps: EmailAppDependencies = {}) {
       return fail(res, 404, 'NOT_FOUND', 'Message not found');
     }
 
-    announceDeprecatedProvider(res);
     return ok(res, entry);
   });
 

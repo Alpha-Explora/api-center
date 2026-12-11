@@ -5,6 +5,9 @@ export class GetEmailStatusService {
   constructor(private readonly store = createEmailStore()) {}
 
   async execute(messageId: string, owner: SharedServiceCaller) {
-    return this.store.findById(messageId, owner);
+    const record = await this.store.findById(messageId, owner);
+    if (!record) return record;
+    const { provider: _provider, ...status } = record;
+    return status;
   }
 }

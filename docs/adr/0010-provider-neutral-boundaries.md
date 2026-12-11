@@ -31,6 +31,8 @@ APICenter is provider-neutral at its boundary. It runs one vendor per capability
 
 **Deprecation.** A customer-visible removal is announced first: the item is marked `deprecated: true` in the contract and the SDK, responses that use it send `Deprecation` and `Sunset` headers, and the change is recorded in `CHANGELOG.md`. It is removed no earlier than 90 days later, and only in a major version of the SDK and contracts.
 
+The first set of deprecated fields (`provider_wallet`, `deprecatedProviderCode`, the geocoding `placeId`, `types`, `provider`, `raw`, `resultType` and `locationType`, the email `provider` and the OTP request `target`) was removed on 2026-12-11, before its 2027-03-01 sunset, in contracts 2.0.0 and SDK 4.0.0, at the owner's decision.
+
 ## Not done until a trigger occurs
 
 These are deferred until a vendor refuses a needed feature, freezes the account, materially raises prices, or a product needs a capability the vendor lacks:

@@ -15,15 +15,13 @@ function nextAction(attributes: Unchecked) {
     ...(typeof redirect.return_url === 'string' ? { returnUrl: redirect.return_url } : {}) };
 }
 
-function intentStatus(attributes: Unchecked): { status: string; lastPaymentError?: { code: DeclineReason; message: string;
-  deprecatedProviderCode?: string } } {
+function intentStatus(attributes: Unchecked): { status: string; lastPaymentError?: { code: DeclineReason; message: string } } {
   const error = attributes?.last_payment_error;
   if (attributes?.status === 'awaiting_payment_method' && error) {
     const providerCode = typeof error.failed_code === 'string' ? error.failed_code
       : typeof error.code === 'string' ? error.code : undefined;
     const reason = declineReason(providerCode);
-    return { status: 'failed', lastPaymentError: { code: reason, message: declineMessage(reason),
-      ...(providerCode ? { deprecatedProviderCode: providerCode } : {}) } };
+    return { status: 'failed', lastPaymentError: { code: reason, message: declineMessage(reason) } };
   }
   return { status: attributes?.status };
 }

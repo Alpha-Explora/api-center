@@ -65,7 +65,7 @@ function tamper(token: string) {
 
 const cases = [
   { service: "sms", endpoint: "/send", action: "sms:send", body: { to: "+639171234567", message: "Hello" }, idempotent: true },
-  { service: "otp", endpoint: "/generate", action: "otp:generate", body: { target: "user@example.test", channel: "email" }, idempotent: true },
+  { service: "otp", endpoint: "/generate", action: "otp:generate", body: { recipient: "user@example.test", channel: "email" }, idempotent: true },
   { service: "geo", endpoint: "/geofence/check", action: "geo:geofence", body: { latitude: 14.6, longitude: 121 }, idempotent: false },
 ];
 

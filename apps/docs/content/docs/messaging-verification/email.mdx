@@ -53,8 +53,6 @@ The optional `from` address must match the sender approved for the project and e
 }
 ```
 
-The response also carries `provider`, which is deprecated and removed after 2027-03-01, with `Deprecation` and `Sunset` headers. Do not build on it.
-
 ---
 
 Retries with the same key and request body replay the original status and response for seven days. Reusing a key with a different body returns `409 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`. If delivery has an uncertain outcome, APICenter blocks the key for reconciliation instead of sending again.

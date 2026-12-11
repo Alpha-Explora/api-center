@@ -1,13 +1,11 @@
 import { GeocodingNoResultError } from './geocoding-provider';
-import type { AddressComponents, GeocodingAnswer, GeocodingCallOptions, GeocodingPrecision, GeocodingProvider } from './geocoding-provider';
+import type { AddressComponents, GeocodingResult, GeocodingCallOptions, GeocodingPrecision, GeocodingProvider } from './geocoding-provider';
 
 type GoogleComponent = { long_name?: string; short_name?: string; types?: string[] };
 type GoogleGeocodeResult = {
   formatted_address?: string;
   geometry?: { location?: { lat?: unknown; lng?: unknown }; location_type?: string };
   address_components?: GoogleComponent[];
-  place_id?: string;
-  types?: unknown;
 };
 type GoogleGeocodeBody = { status?: string; results?: unknown };
 
@@ -44,7 +42,7 @@ export function createGoogleGeocodingAdapter(env: NodeJS.ProcessEnv = process.en
   const apiKey = env.GOOGLE_MAPS_API_KEY || '';
   const endpoint = env.GOOGLE_MAPS_GEOCODING_URL || 'https://maps.googleapis.com/maps/api/geocode/json';
 
-  async function lookup(params: Record<string, string | undefined>, options?: GeocodingCallOptions): Promise<GeocodingAnswer> {
+  async function lookup(params: Record<string, string | undefined>, options?: GeocodingCallOptions): Promise<GeocodingResult> {
     if (!apiKey) throw new Error('The geocoding provider is not configured');
     const url = new URL(endpoint);
     for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') url.searchParams.set(key, value);
@@ -65,7 +63,6 @@ export function createGoogleGeocodingAdapter(env: NodeJS.ProcessEnv = process.en
       longitude: Number(location.lng),
       components: addressComponents(first.address_components),
       precision: PRECISION[first.geometry?.location_type ?? ''] ?? 'approximate',
-      deprecated: { placeId: first.place_id, types: Array.isArray(first.types) ? first.types as string[] : [], raw: first },
     };
   }
 
@@ -73,7 +70,6 @@ export function createGoogleGeocodingAdapter(env: NodeJS.ProcessEnv = process.en
     name: 'google-maps',
     configured: Boolean(apiKey),
     geocode: (input, options) => lookup({ address: input.address, language: input.language, region: input.region }, options),
-    reverse: (input, options) => lookup({ latlng: `${input.latitude},${input.longitude}`, language: input.language,
-      result_type: input.hints?.resultType, location_type: input.hints?.locationType }, options),
+    reverse: (input, options) => lookup({ latlng: `${input.latitude},${input.longitude}`, language: input.language }, options),
   };
 }

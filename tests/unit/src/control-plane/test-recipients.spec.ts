@@ -39,7 +39,6 @@ describe("deliveryRecipients", () => {
     expect(deliveryRecipients("sms", "POST", "/send", { to: "+639171234567" })).toEqual(["+639171234567"]);
     expect(deliveryRecipients("email", "POST", "/send/", { to: ["a@x.test", "b@x.test"] })).toEqual(["a@x.test", "b@x.test"]);
     expect(deliveryRecipients("otp", "POST", "/generate", { recipient: "a@x.test", channel: "email" })).toEqual(["a@x.test"]);
-    expect(deliveryRecipients("otp", "POST", "/generate", { target: "+639171234567", channel: "sms" })).toEqual(["+639171234567"]);
   });
 
   it("is undefined for requests that deliver nothing", () => {

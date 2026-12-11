@@ -7,8 +7,6 @@ export type DeclineReason = 'insufficient_funds' | 'card_expired' | 'invalid_car
 export type TransferFailureCode = 'insufficient_funds' | 'invalid_destination' | 'rate_limited'
   | 'wallet_not_configured' | 'rejected' | 'failed';
 
-export const PROVIDER_CODE_SUNSET = '2027-03-01';
-
 const DECLINES: Record<string, DeclineReason> = {
   insufficient_funds: 'insufficient_funds',
   card_expired: 'card_expired',

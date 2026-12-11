@@ -195,8 +195,7 @@ describe('verified payment ownership', () => {
           failureMessage: 'The payer cancelled the payment.' }),
       })]);
       await expect(owners.assertOwned('intent', 'pi_123', owner)).resolves.toMatchObject({
-        snapshot: { status: 'failed', lastPaymentError: { code: 'cancelled_by_payer', message: 'The payer cancelled the payment.',
-          deprecatedProviderCode: 'payment_cancelled' } } });
+        snapshot: { status: 'failed', lastPaymentError: { code: 'cancelled_by_payer', message: 'The payer cancelled the payment.' } } });
     });
 
     it('keeps a succeeded intent succeeded when a failure for it arrives late', async () => {
