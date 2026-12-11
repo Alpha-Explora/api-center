@@ -13,6 +13,7 @@ import { matchApiOperation, isValidPathPattern } from "../../../../apps/gateway/
 import { PublishedApiForwarder } from "../../../../apps/gateway/src/domains/gateway-proxy/published-apis/published-api-proxy.controller";
 import { assertPublicUpstream, isPrivateAddress } from "../../../../apps/gateway/src/shared/proxy/upstream-guard";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000101";
 const OTHER_ORG = "6f1c1d1e-0000-4000-8000-000000000102";
@@ -94,7 +95,7 @@ describe("published APIs", () => {
     prisma = createFakeControlPlanePrisma();
     prisma.organization.rows.push({ id: ORG, status: "active" }, { id: OTHER_ORG, status: "active" });
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     admin = new ControlPlaneAdminService(db, audit);
     apis = new PublishedApiService(db, audit);
     access = new ApplicationAccessService(

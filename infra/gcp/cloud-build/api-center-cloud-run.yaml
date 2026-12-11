@@ -15,12 +15,13 @@ steps:
     args:
       - -c
       - |
+        set -e
         apt-get update
         apt-get install -y --no-install-recommends git
         npm ci
         npm run db:generate
         npm run typecheck
-        ALLOW_MISSING_EXTERNAL_MANIFESTS=true npm test -- --runInBand --testPathIgnorePatterns=tests/unit/src/data-pipeline/resolve-athena-topic-projection.spec.ts --testPathIgnorePatterns=tests/unit/src/auth/guards/scoped-admin-guard.module-wiring.spec.ts --testPathIgnorePatterns=tests/unit/contracts/public-payment-contract.spec.ts --testPathIgnorePatterns=tests/unit/scripts/verify-no-legacy-environment-routing.spec.ts
+        ALLOW_MISSING_EXTERNAL_MANIFESTS=true npm test -- --runInBand
 
   - name: gcr.io/cloud-builders/docker
     id: build

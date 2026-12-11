@@ -16,7 +16,7 @@ import { hasPayMongoTestCredentials, isMockMode, providerMode, simulatesTestWall
 import { timingSafeEqual } from 'node:crypto';
 import { OwnerRecord, PaymentContext, PaymentOwnerStore, PaymentRecordFilters } from './shared/payment-owner-store';
 import { PaymentReplayStore } from './events/paymentReplayStore';
-import { createPaymentEventPool, drainPaymentEventOutbox } from './events/paymentEventDispatcher';
+import { createPaymentEventPool, drainPaymentEventOutbox, publishPaymentEventByKey } from './events/paymentEventDispatcher';
 import { z } from 'zod';
 import { attachAllocations, parseAllocations, validateAllocations, type AllocationInput, type PaidResource } from './features/payouts/allocations';
 import { createCollectionRouting } from './features/linked-accounts/collection-routing';
@@ -223,6 +223,26 @@ async function checkoutSnapshot(owner: OwnerRecord) {
   return { ...snapshot, aggregateVersion: record.aggregateVersion };
 }
 
+/** `limit` (1-200) and `cursor` for a list of owned snapshots. Without them, the first 100 are listed. */
+function ownedPage(query: Request['query']): { limit?: number; cursor?: string } {
+  const rawLimit = typeof query.limit === 'string' && query.limit.length ? query.limit : undefined;
+  const limit = rawLimit === undefined ? undefined : Number(rawLimit);
+  if (rawLimit !== undefined && (!/^\d+$/.test(rawLimit) || !Number.isInteger(limit) || limit! < 1 || limit! > 200)) {
+    throw new PayMongoError('limit must be an integer from 1 to 200', 400, 'INVALID_LIMIT');
+  }
+  const cursor = typeof query.cursor === 'string' && query.cursor.length ? query.cursor : undefined;
+  return { ...(limit !== undefined ? { limit } : {}), ...(cursor ? { cursor } : {}) };
+}
+
+/**
+ * A page of a list whose body has always been a plain array. The array stays the body, so existing
+ * callers keep working; the cursor for the next page travels in the X-Next-Cursor header.
+ */
+function okPage(res: Response, page: { records: unknown[]; nextCursor?: string }) {
+  if (page.nextCursor) res.set('X-Next-Cursor', page.nextCursor);
+  return ok(res, page.records);
+}
+
 function idempotencyKey(req: Request): string | undefined {
   return req.get('Idempotency-Key') || req.body?.idempotencyKey;
 }
@@ -231,16 +251,16 @@ function tribeId(req: Request): string | undefined {
   return paymentContext(req).tribeId;
 }
 
-function handleCustomError(res: Response, err: any) {
+function handleCustomError(res: Response, err: unknown) {
   // Only APICenter errors (PayMongoError) are returned as they are; anything else is a defect worth a trace,
   // and its message stays in the log.
   if (!(err instanceof PayMongoError) || !err.statusCode) {
     console.error(JSON.stringify({
       type: 'apicenter_payment_unexpected_error',
       path: res.req?.path,
-      message: err?.message,
+      message: (err as Error | null | undefined)?.message,
       ...(err instanceof PayMongoError && err.provider ? { provider: err.provider } : {}),
-      stack: typeof err?.stack === 'string' ? err.stack.split('\n').slice(0, 6).join('\n') : undefined,
+      stack: typeof (err as Error | null | undefined)?.stack === 'string' ? (err as Error).stack!.split('\n').slice(0, 6).join('\n') : undefined,
     }));
     if (!(err instanceof PayMongoError)) return fail(res, 502, 'PROVIDER_ERROR', 'Payment processing failed');
   } else if (err.provider) {
@@ -258,14 +278,30 @@ function handleCustomError(res: Response, err: any) {
 let outboxPool: ReturnType<typeof createPaymentEventPool> | undefined;
 
 /**
- * Publish the events a webhook just queued, so consumers hear about a payment without waiting for the
- * scheduled dispatcher job. A failure stays in the outbox, and the job retries it.
+ * Publish the events a request just queued, so consumers hear about them without waiting for the
+ * scheduled dispatcher job. It claims a small batch and never reads the queue statistics, so it stays
+ * cheap however large the outbox grows. A failure stays in the outbox, and the job retries it.
  */
 async function publishQueuedPaymentEvents(): Promise<void> {
   if (!hasPaymentEventTopic('test') && !hasPaymentEventTopic('live')) return;
   try {
     outboxPool ??= createPaymentEventPool();
-    await drainPaymentEventOutbox({ pool: outboxPool, limit: 10 });
+    await drainPaymentEventOutbox({ pool: outboxPool, limit: 10, stats: false });
+  } catch (error) {
+    console.error(JSON.stringify({ type: 'apicenter_payment_outbox_drain_failed', message: (error as Error).message }));
+  }
+}
+
+/**
+ * Publish only the event a verified webhook just queued, found by its outbox key. Anything else
+ * pending, and this event if it cannot be published now, is left to the scheduled dispatcher job.
+ */
+async function publishWebhookEvent(environment: string | undefined, providerEventId: unknown): Promise<void> {
+  if ((environment !== 'test' && environment !== 'live') || typeof providerEventId !== 'string') return;
+  if (!hasPaymentEventTopic(environment)) return;
+  try {
+    outboxPool ??= createPaymentEventPool();
+    await publishPaymentEventByKey({ pool: outboxPool, key: { environment, provider: 'paymongo', providerEventId } });
   } catch (error) {
     console.error(JSON.stringify({ type: 'apicenter_payment_outbox_drain_failed', message: (error as Error).message }));
   }
@@ -466,7 +502,7 @@ app.post('/plans', async (req: Request, res: Response) => {
 
 app.get('/plans', async (req: Request, res: Response) => {
   try {
-    return ok(res, await owners.listOwned(paymentContext(req), 'plan'));
+    return okPage(res, await owners.listOwned(paymentContext(req), 'plan', ownedPage(req.query)));
   } catch (err) { return handleCustomError(res, err); }
 });
 
@@ -494,7 +530,7 @@ app.post('/payment-links', async (req: Request, res: Response) => {
 });
 
 app.get('/payment-links', async (req: Request, res: Response) => {
-  try { return ok(res, await owners.listOwned(paymentContext(req), 'payment_link')); }
+  try { return okPage(res, await owners.listOwned(paymentContext(req), 'payment_link', ownedPage(req.query))); }
   catch (err) { return handleCustomError(res, err); }
 });
 
@@ -591,7 +627,16 @@ app.post('/payments/:paymentId/refunds', async (req: Request, res: Response) => 
       { idempotencyKey: idempotencyKey(req), tribeId: tribeId(req), account });
     const refundId = await publicIdFor(req, 'refund', created.refundId);
     const data = { ...created, refundId, paymentId };
-    await remember('refund', refundId, req, data, { merchantAccountId: account.id, providerResourceId: created.refundId });
+    try {
+      await remember('refund', refundId, req, data, { merchantAccountId: account.id, providerResourceId: created.refundId });
+    } catch (error) {
+      // The refund webhook can store this refund (under its own ID) between the provider call and this save.
+      // The provider refund exists either way, so answer with the stored record instead of failing.
+      if ((error as { code?: unknown })?.code !== '23505') throw error;
+      const stored = await owners.findByProviderId('refund', created.refundId, paymentContext(req).environment);
+      if (!stored) throw error;
+      return ok(res, stored.snapshot, 201);
+    }
     return ok(res, data, 201);
   } catch (err) { return handleCustomError(res, err); }
 });
@@ -616,7 +661,9 @@ app.post('/webhooks', async (req: Request, res: Response) => {
       environment: req.get('X-APICenter-Environment'),
       accountId: req.get('X-APICenter-Webhook-Account'),
     });
-    if ((data as { data?: { queued?: boolean } })?.data?.queued) await publishQueuedPaymentEvents();
+    if ((data as { data?: { queued?: boolean } })?.data?.queued) {
+      await publishWebhookEvent(req.get('X-APICenter-Environment'), req.body?.data?.id);
+    }
     return ok(res, data);
   } catch (err) {
     console.error(JSON.stringify({

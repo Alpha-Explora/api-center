@@ -6,6 +6,7 @@ import type { AuthenticatedRequest } from "../../types";
 import { RequestDiagnosticsStore } from "../request-diagnostics.store";
 import { LoggerService } from "../logger.service";
 import { isHealthCheckPath } from "../health-path";
+import { runWithCorrelationId } from "../request-context";
 
 const safeCorrelation = /^[a-zA-Z0-9._:-]{1,128}$/;
 const failure = z.object({
@@ -92,6 +93,7 @@ export class RequestDiagnosticsMiddleware implements NestMiddleware {
           ),
         );
     });
-    next();
+    // The rest of the request runs with its correlation ID, so audit events written deep in a service carry it.
+    runWithCorrelationId(correlationId, next);
   }
 }

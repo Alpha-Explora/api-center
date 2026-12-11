@@ -1,4 +1,8 @@
 class ProviderGuardError extends Error {
+  /**
+   * @param {string} message
+   * @param {{ code?: string, provider?: string, operation?: string, statusCode?: number, details?: unknown }} [options]
+   */
   constructor(message, { code, provider, operation, statusCode = 502, details } = {}) {
     super(message);
     this.name = 'ProviderGuardError';
@@ -10,20 +14,35 @@ class ProviderGuardError extends Error {
   }
 }
 
-function withProviderTimeout(promise, {
+/**
+ * Rejects with PROVIDER_TIMEOUT when the work takes longer than `timeoutMs`. Pass the work as a function
+ * `(signal) => promise` and hand `signal` to fetch (or any abortable call): the timeout then aborts the
+ * request instead of leaving it running. A bare promise is still accepted, but cannot be cancelled.
+ *
+ * @template T
+ * @param {Promise<T> | ((signal: AbortSignal) => Promise<T>)} work
+ * @param {{ timeoutMs?: number, provider?: string, operation?: string }} [options]
+ */
+function withProviderTimeout(work, {
   timeoutMs,
   provider = 'unknown',
   operation = 'request',
 } = {}) {
   const resolvedTimeout = Number(timeoutMs || 0);
-  if (!Number.isFinite(resolvedTimeout) || resolvedTimeout <= 0) {
-    return promise;
+  const bounded = Number.isFinite(resolvedTimeout) && resolvedTimeout > 0;
+  const controller = new AbortController();
+  let promise;
+  try {
+    promise = Promise.resolve(typeof work === 'function' ? work(controller.signal) : work);
+  } catch (error) {
+    return Promise.reject(error);
   }
+  if (!bounded) return promise;
 
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      reject(new ProviderGuardError(
+      const error = new ProviderGuardError(
         `${provider} ${operation} timed out after ${resolvedTimeout}ms`,
         {
           code: 'PROVIDER_TIMEOUT',
@@ -32,7 +51,9 @@ function withProviderTimeout(promise, {
           statusCode: 502,
           details: { timeoutMs: resolvedTimeout },
         },
-      ));
+      );
+      controller.abort(error);
+      reject(error);
     }, resolvedTimeout);
   });
 

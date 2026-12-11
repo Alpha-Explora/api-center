@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ManagementAuthError, ManagementConfigError } from "../../../../../src/lib/server/management-errors";
 import { requireManagementSession } from "../../../../../src/lib/server/require-management-session";
 
 const ACME = "3d1f8c2a-aaaa-4bbb-8ccc-000000000001";
@@ -27,7 +28,23 @@ describe("requireManagementSession", () => {
         },
         authorizationHeader: null,
       }),
-    ).rejects.toThrow("Management authentication required");
+    ).rejects.toBeInstanceOf(ManagementAuthError);
+  });
+
+  it("reports a rejected Google ID token as a credential failure (401), not a server fault", async () => {
+    await expect(
+      requireManagementSession({
+        env: { MANAGEMENT_AUTH_MODE: "google", MANAGEMENT_ENVIRONMENT: "test", GOOGLE_CLIENT_ID: "client-id" },
+        authorizationHeader: "Bearer stale-token",
+        verifier: { verifyIdToken: async () => Promise.reject(new Error("Token used too late")) },
+      }),
+    ).rejects.toBeInstanceOf(ManagementAuthError);
+  });
+
+  it("reports broken sign-in settings as a configuration error", async () => {
+    await expect(
+      requireManagementSession({ env: { MANAGEMENT_AUTH_MODE: "sso", MANAGEMENT_ENVIRONMENT: "test" } }),
+    ).rejects.toBeInstanceOf(ManagementConfigError);
   });
 
   it("does not create local-dev sessions for deployed runtimes", async () => {

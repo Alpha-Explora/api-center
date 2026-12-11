@@ -1,51 +1,30 @@
 // Idempotency and per-recipient send limits shared by every instance of a runtime, kept in that
 // runtime's own Postgres schema. Runtime roles may select, insert and update but never delete,
 // so a released claim is marked 'released' and an expired one is overwritten by the next claim.
-const { Pool } = require('pg');
-const { createHash } = require('node:crypto');
 const { createMemoryIdempotencyStore } = require('./idempotencyStore');
 const { createMemoryRateLimitStore } = require('./rateLimitStore');
+const { fingerprint } = require('./fingerprint');
+const { createPostgresPool } = require('./postgres');
 
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SCHEMA = /^shared_[a-z]+$/;
 const pools = new Map();
 
-function canonicalize(value) {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, item]) => [key, canonicalize(item)]),
-  );
-}
-
-function fingerprint(value) {
-  return createHash('sha256')
-    .update(JSON.stringify(canonicalize(value)) ?? 'null')
-    .digest('hex');
-}
-
-/** One pool per database URL, shared by both stores of a process. */
+/** One pool per database URL, shared by both stores of a process, unless the runtime injects its own. */
 function poolFor(databaseUrl) {
   let pool = pools.get(databaseUrl);
   if (!pool) {
-    pool = new Pool({
-      connectionString: databaseUrl,
-      max: 4,
-      allowExitOnIdle: true,
-      ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
-    });
-    pool.on('error', () => undefined);
+    pool = createPostgresPool({ connectionString: databaseUrl, name: 'shared-state', max: 4, allowExitOnIdle: true });
     pools.set(databaseUrl, pool);
   }
   return pool;
 }
 
 /** The Postgres pool for these options, or null for the memory fallback outside production. */
-function resolvePool({ databaseUrl, schema }) {
+function resolvePool({ databaseUrl, schema, pool }) {
   if (!SCHEMA.test(schema ?? '')) throw new Error(`Invalid shared runtime schema: ${schema}`);
+  if (pool) return pool;
   if (databaseUrl) return poolFor(databaseUrl);
   if (process.env.NODE_ENV === 'production') throw new Error('DATABASE_URL is required for shared service state');
   return null;

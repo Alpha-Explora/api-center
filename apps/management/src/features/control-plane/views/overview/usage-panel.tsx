@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -10,14 +10,13 @@ import { Panel } from "@/components/patterns/panel";
 import { projectHref } from "@/lib/app-navigation";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { controlPlane } from "../../data/control-plane-repository";
-import { observability } from "../../data/observability";
 import { baseMeter, USAGE_RANGES, type UsageRange } from "../../model/observability";
-import { observabilityKeys, useQuotaUsage } from "../../view-models/observability";
+import { useQuotaUsage } from "../../view-models/observability";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
 import { QuotaMeterBar } from "../quotas/quota-meter";
 import { UsageChart } from "./usage-chart";
+import { useUsageSeries } from "../../view-models/observability";
+import { useEnvironmentApplications } from "../../view-models/applications";
 
 const RANGE_TITLES: Record<UsageRange, string> = {
   "24h": "Last 24 hours",
@@ -27,16 +26,10 @@ const RANGE_TITLES: Record<UsageRange, string> = {
 
 /** Admitted requests over time, by application and action, and today's progress toward the daily budget. */
 export function UsagePanel() {
-  const { organizationId, project, kind } = useProjectEnvironment();
+  const { project, kind } = useProjectEnvironment();
   const [range, setRange] = useState<UsageRange>("24h");
-  const usage = useQuery({
-    queryKey: observabilityKeys.usageSeries(organizationId, project.id, kind, range),
-    queryFn: () => observability.usageSeries(organizationId, project.id, kind, range),
-  });
-  const applications = useQuery({
-    queryKey: cpKeys.applications(organizationId, project.id, kind),
-    queryFn: () => controlPlane.applications(organizationId, project.id, kind),
-  });
+  const usage = useUsageSeries(range);
+  const applications = useEnvironmentApplications();
   const names = new Map((applications.data ?? []).map((application) => [application.id, application.name]));
   const data = usage.data;
 
@@ -173,23 +166,14 @@ function DailyBudget() {
 
 function RangeSwitch({ value, onChange }: { value: UsageRange; onChange: (range: UsageRange) => void }) {
   return (
-    <div role="radiogroup" aria-label="Time range" className="inline-flex h-7 items-center rounded-md border bg-muted/40 p-0.5">
-      {USAGE_RANGES.map((range) => (
-        <button
-          key={range.value}
-          type="button"
-          role="radio"
-          aria-checked={value === range.value}
-          onClick={() => onChange(range.value)}
-          className={cn(
-            "h-6 rounded-sm px-2.5 text-xs font-medium tabular-nums text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none",
-            value === range.value && "bg-card text-foreground shadow-xs",
-          )}
-        >
-          {range.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      label="Time range"
+      value={value}
+      onValueChange={onChange}
+      options={USAGE_RANGES}
+      className="inline-flex h-7 items-center rounded-md border bg-muted/40 p-0.5"
+      itemClassName="flex h-6 items-center rounded-sm px-2.5 text-xs font-medium tabular-nums text-muted-foreground transition-colors hover:text-foreground data-checked:bg-card data-checked:text-foreground data-checked:shadow-xs"
+    />
   );
 }
 

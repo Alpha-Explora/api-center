@@ -12,13 +12,11 @@ export function DeployedLocalDevBlocker({
         <div className="flex gap-3 border-b px-6 py-5">
           <AlertTriangleIcon aria-hidden className="mt-1 size-4 shrink-0 text-warning" />
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">
-              Deployed management is running local-dev auth
-            </h1>
+            <h1 className="text-xl font-semibold tracking-tight">Console sign-in is not configured</h1>
             <p className="mt-1.5 max-w-xl text-[13px] text-muted-foreground">
-              This runtime looks deployed, but <code className="font-mono text-xs">MANAGEMENT_AUTH_MODE</code> is
-              not <code className="font-mono text-xs">google</code>. Management pages stay blocked until deployed
-              auth is configured and the console is redeployed.
+              {deployment.blockedReason ?? "The sign-in settings are refused."} Management pages stay blocked until sign-in is
+              configured and the console is redeployed. A deployed console must use{" "}
+              <code className="font-mono text-xs">MANAGEMENT_AUTH_MODE=google</code>.
             </p>
           </div>
         </div>
@@ -27,7 +25,6 @@ export function DeployedLocalDevBlocker({
           <Diagnostic label="Runtime" value={deployment.isDeployed ? "deployed" : "local"} />
           <Diagnostic label="Auth mode" value={deployment.authMode} />
           <Diagnostic label="Management environment" value={deployment.managementEnvironment} />
-          <Diagnostic label="API Center" value={deployment.apiCenterBaseUrl || "not configured"} />
           <Diagnostic label="Public base URL" value={deployment.publicBaseUrl || "not configured"} />
         </dl>
 

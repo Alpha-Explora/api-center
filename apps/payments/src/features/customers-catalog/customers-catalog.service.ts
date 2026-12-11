@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import { PayMongoError } from '../../shared/payment-errors';
 import { isMockMode, paymongoRequest } from '../../shared/paymongo-client';
+import type { Unchecked } from '../../shared/unchecked';
 
 export class CustomersCatalogService {
-  async createCustomer(payload: any, options: { idempotencyKey?: string } = {}) {
+  async createCustomer(payload: Unchecked, options: { idempotencyKey?: string } = {}) {
     const { email, name, phone } = payload;
     if (!email) throw new PayMongoError('email is required', 400);
 
@@ -49,7 +50,7 @@ export class CustomersCatalogService {
     };
   }
 
-  async createPlan(payload: any, options: { idempotencyKey?: string } = {}) {
+  async createPlan(payload: Unchecked, options: { idempotencyKey?: string } = {}) {
     const { name, description, amount, currency = 'PHP', interval, intervalCount = 1, cycleCount, metadata } = payload;
     if (typeof name !== 'string' || !name.trim()) throw new PayMongoError('name is required', 400);
     if (!Number.isSafeInteger(amount) || amount < 2000) {
@@ -94,7 +95,7 @@ export class CustomersCatalogService {
     return this.planView(response?.data || {});
   }
 
-  private planView(resource: any) {
+  private planView(resource: Unchecked) {
     const attributes = resource.attributes || {};
     return {
       planId: resource.id,

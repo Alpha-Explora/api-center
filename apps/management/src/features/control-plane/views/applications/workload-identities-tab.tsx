@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FingerprintIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,29 +17,24 @@ import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { ApiError } from "@/lib/api-center/client-core";
 import { formatDateTime } from "@/lib/format";
-import { workloadBindings } from "../../data/workload-bindings";
 import { environmentWriteReason } from "../../model/access";
 import type { Application } from "../../model/control-plane";
-import { audienceInput, workloadBindingFormToBody, type WorkloadBinding, type WorkloadBindingBody, type WorkloadBindingErrors, type WorkloadBindingForm } from "../../model/workload-bindings";
+import { audienceInput, workloadBindingFormToBody, type WorkloadBinding, type WorkloadBindingErrors, type WorkloadBindingForm } from "../../model/workload-bindings";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useBindWorkload, useRevokeWorkload, useWorkloadAudiences, useWorkloadBindings } from "../../view-models/applications";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
 export function WorkloadIdentitiesTab({ application }: { application: Application }) {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
-  const key = [...cpKeys.application(organizationId, project.id, kind, application.id), "workload-bindings"];
-  const bindings = useQuery({ queryKey: key, queryFn: () => workloadBindings.list(organizationId, project.id, kind, application.id) });
+  const { kind, canWrite } = useProjectEnvironment();
+  const bindings = useWorkloadBindings(application.id);
   const [binding, setBinding] = useState(false);
   const [revoking, setRevoking] = useState<WorkloadBinding | null>(null);
-  const revoke = useMutation({
-    mutationFn: (target: WorkloadBinding) => workloadBindings.revoke(organizationId, project.id, kind, application.id, target.id),
+  const revoke = useRevokeWorkload(application.id, {
     onSuccess: () => {
       toast.success("Workload identity revoked");
       setRevoking(null);
-      void client.invalidateQueries({ queryKey: key });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
   const rows = bindings.data ?? [];
 
@@ -120,7 +114,7 @@ export function WorkloadIdentitiesTab({ application }: { application: Applicatio
         )}
       </Panel>
 
-      <BindSheet application={application} open={binding} onOpenChange={setBinding} onBound={() => void client.invalidateQueries({ queryKey: key })} />
+      <BindSheet application={application} open={binding} onOpenChange={setBinding} />
 
       <ConfirmDialog
         open={revoking !== null}
@@ -142,29 +136,20 @@ function BindSheet({
   application,
   open,
   onOpenChange,
-  onBound,
 }: {
   application: Application;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onBound: () => void;
 }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
+  const { kind } = useProjectEnvironment();
   const [form, setForm] = useState<WorkloadBindingForm>(EMPTY);
   const [errors, setErrors] = useState<WorkloadBindingErrors>({});
-  const audiences = useQuery({
-    queryKey: ["cp", organizationId, "workload-audiences"],
-    queryFn: () => workloadBindings.audiences(organizationId),
-    enabled: open,
-    staleTime: 5 * 60_000,
-  });
+  const audiences = useWorkloadAudiences({ enabled: open });
   const audienceChoice = audienceInput(audiences.data?.audiences);
-  const bind = useMutation({
-    mutationFn: (body: WorkloadBindingBody) => workloadBindings.bind(organizationId, project.id, kind, application.id, body),
+  const bind = useBindWorkload(application.id, {
     onSuccess: () => {
       toast.success(`Bound service account to ${application.name}`);
       close(false);
-      onBound();
     },
   });
   const conflict = bind.error instanceof ApiError && bind.error.status === 409;

@@ -1,5 +1,4 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
 import { SendIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,22 +8,16 @@ import { ErrorPanel } from "@/components/patterns/notices";
 import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
-import { publishedApis } from "../../data/published-apis";
 import type { Application } from "../../model/control-plane";
 import { outgoingForApplication, type OutgoingRequest } from "../../model/outgoing-requests";
-import { apiKeys } from "../../view-models/published-apis";
+import { useOutgoingRequests } from "../../view-models/applications";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
-export const outgoingRequestsKey = (organizationId: string, projectId: string) => [...apiKeys.accessRequests(organizationId, projectId), "outgoing"] as const;
-
 /** Requests this application sent for other projects' APIs, and what their admins decided. */
 export function OutgoingRequestsPanel({ application, projectName }: { application: Application; projectName: (projectId: string) => string }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const requests = useQuery({
-    queryKey: outgoingRequestsKey(organizationId, project.id),
-    queryFn: () => publishedApis.outgoingRequests(organizationId, project.id),
-  });
+  const { kind } = useProjectEnvironment();
+  const requests = useOutgoingRequests();
   const rows = outgoingForApplication(requests.data ?? [], application.id, kind);
 
   return (

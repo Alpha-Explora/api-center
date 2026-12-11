@@ -1,12 +1,16 @@
 {
-    "name":  "@apicenter/runtime",
-    "version":  "1.0.0",
-    "private":  true,
-    "main":  "src/index.js",
-    "types":  "src/index.d.ts",
-    "type":  "commonjs",
-    "dependencies":  {
-                         "express":  "^5.2.1",
-                         "pg": "^8.20.0"
-                     }
+    "name": "@apicenter/runtime",
+    "version": "1.0.0",
+    "private": true,
+    "main": "src/index.js",
+    "types": "src/index.d.ts",
+    "type": "commonjs",
+    "dependencies": {
+        "express": "^5.2.1",
+        "pg": "^8.20.0"
+    },
+    "scripts": {
+        "lint": "eslint --max-warnings 0 src",
+        "typecheck": "tsc -p tsconfig.json"
+    }
 }

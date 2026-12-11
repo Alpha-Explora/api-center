@@ -7,6 +7,7 @@ import { ApplicationAccessService } from "../../../../apps/gateway/src/domains/c
 import { RuntimeContextSigner } from "../../../../apps/gateway/src/domains/control-plane/runtime-context.signer";
 import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane/quota.service";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000001";
 const OTHER_ORG = "6f1c1d1e-0000-4000-8000-000000000002";
@@ -21,7 +22,7 @@ const runtimeKeys = loadRuntimeContextKeys(JSON.stringify([{ ...publicKey.export
 let prisma: FakeControlPlanePrisma;
 let admin: ControlPlaneAdminService;
 let access: ApplicationAccessService;
-let audit: { record: jest.Mock };
+let audit: { record: jest.Mock; recordRequired: jest.Mock };
 
 beforeAll(() => {
   process.env.DATABASE_URL = "postgresql://fixture:fixture@127.0.0.1:1/apicenter_test";
@@ -30,7 +31,7 @@ beforeAll(() => {
 beforeEach(() => {
   prisma = createFakeControlPlanePrisma();
   prisma.organization.rows.push({ id: ORG, status: "active" }, { id: OTHER_ORG, status: "active" });
-  audit = { record: jest.fn().mockResolvedValue(undefined) };
+  audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() };
   admin = new ControlPlaneAdminService(prisma as unknown as PrismaService, audit as unknown as AuditEventsService);
   access = new ApplicationAccessService(
     prisma as unknown as PrismaService,
@@ -207,8 +208,8 @@ describe("control plane: grants and credential issuance", () => {
   it("audits credential issuance without the secret", async () => {
     const { scope, application } = await onboard();
     const { secret } = await admin.issueCredential(scope, application.id, { operationId: randomUUID() }, actor);
-    const issued = audit.record.mock.calls.map(([event]) => event).find((event) => event.type === "control_plane.credential.issued");
+    const issued = audit.recordRequired.mock.calls.map(([event]) => event).find((event) => event.type === "control_plane.credential.issued");
     expect(issued).toMatchObject({ actor, actionFamily: "secret" });
-    expect(JSON.stringify(audit.record.mock.calls)).not.toContain(secret);
+    expect(JSON.stringify(audit.recordRequired.mock.calls)).not.toContain(secret);
   });
 });

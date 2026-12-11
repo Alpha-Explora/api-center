@@ -1,35 +1,28 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { FeatureAccess, useFeaturePrompt } from "@/components/patterns/feature-access";
 import { NativeSelect } from "@/components/patterns/form";
 import { formatNumber } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
 import { PROJECT_ADMIN_REASON } from "../../model/access";
-import { observabilityKeys } from "../../view-models/observability";
+import { usePlans } from "../../view-models/catalog";
+import { useAssignPlan, useEnvironmentPlan } from "../../view-models/environment";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
 
 /** The environment's plan. Changing live's plan changes what live traffic may do, so it is confirmed. */
 export function PlanPicker() {
   const { organizationId, project, kind, canManage } = useProjectEnvironment();
-  const client = useQueryClient();
-  const plans = useQuery({ queryKey: cpKeys.plans, queryFn: controlPlane.plans, staleTime: 5 * 60_000 });
-  const plan = useQuery({ queryKey: cpKeys.plan(organizationId, project.id, kind), queryFn: () => controlPlane.plan(organizationId, project.id, kind) });
+  const plans = usePlans();
+  const plan = useEnvironmentPlan();
   const [pending, setPending] = useState<string | null>(null);
   const access = useFeaturePrompt({ organizationId, projectId: project.id, kind });
-  const assign = useMutation({
-    mutationFn: (planKey: string) => controlPlane.assignPlan(organizationId, project.id, kind, planKey),
+  const assign = useAssignPlan({
     onSuccess: () => {
       toast.success("Plan updated");
       setPending(null);
-      void client.invalidateQueries({ queryKey: cpKeys.plan(organizationId, project.id, kind) });
-      void client.invalidateQueries({ queryKey: cpKeys.liveReadiness(organizationId, project.id) });
-      void client.invalidateQueries({ queryKey: observabilityKeys.quotaUsage(organizationId, project.id, kind) });
     },
-    onError: (error: Error, planKey) => {
+    onError: (error, planKey) => {
       setPending(null);
       if (!access.handle(error, { planKey })) toast.error(error.message);
     },

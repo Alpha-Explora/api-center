@@ -1,0 +1,17 @@
+{
+  // Type-checks the hand-written CommonJS runtime against its JSDoc and the declarations in src/index.d.ts.
+  // noImplicitAny stays off: the JavaScript parameters are untyped by design, and src/index.d.ts is the typed
+  // surface the runtimes compile against. Every other error (unknown properties, wrong option shapes,
+  // unknown values used as objects) fails the check.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noImplicitAny": false,
+    "noEmit": true,
+    "incremental": false,
+    "declaration": false,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.js"]
+}

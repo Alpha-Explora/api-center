@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { WebhooksService } from '../../../../apps/payments/src/features/webhooks/webhooks.service';
+import { DEFAULT_WEBHOOK_TOLERANCE_SECONDS, WebhooksService } from '../../../../apps/payments/src/features/webhooks/webhooks.service';
 import { PaymentOwnerStore } from '../../../../apps/payments/src/shared/payment-owner-store';
 
 const PAYMENT_ID = /^pay_[0-9a-hjkmnp-tv-z]{26}$/;
@@ -22,7 +22,7 @@ describe('verified payment ownership', () => {
 
   function signed(payload: unknown, secret = 'test-webhook-secret') {
     const rawBody = Buffer.from(JSON.stringify(payload));
-    const timestamp = '1760000000';
+    const timestamp = String(Math.floor(Date.now() / 1000));
     const signature = createHmac('sha256', secret)
       .update(`${timestamp}.${rawBody.toString('utf8')}`).digest('hex');
     return { rawBody, signatureHeader: `t=${timestamp},te=${signature}`, environment: 'test' };
@@ -83,7 +83,7 @@ describe('verified payment ownership', () => {
     const payload = { data: { id: 'evt_paid_2', attributes: { type: 'payment.paid', livemode: false,
       data: { id: 'pay_456', type: 'payment', attributes: { payment_intent_id: 'pi_123', status: 'paid' } } } } };
     await expect(new WebhooksService(owners).processWebhook(payload, {
-      ...signed(payload), signatureHeader: 't=1760000000,te=' + '0'.repeat(64),
+      ...signed(payload), signatureHeader: `t=${Math.floor(Date.now() / 1000)},te=` + '0'.repeat(64),
     })).rejects.toMatchObject({ statusCode: 401 });
     await expect(payment(owners, 'pay_456', owner)).rejects.toMatchObject({ statusCode: 404 });
     await expect(new WebhooksService(owners).processWebhook(payload, signed(payload)))
@@ -211,11 +211,77 @@ describe('verified payment ownership', () => {
       await expect(owners.assertOwned('intent', 'pi_123', owner)).resolves.toMatchObject({ snapshot: { status: 'succeeded' } });
     });
 
+    // Audit finding: the failure path checked a status read before its transaction, so a payment.paid
+    // committed in between was overwritten with 'failed' and payment.intent.failed was queued after it.
+    it('re-checks the intent under the transaction when a failure races a payment', async () => {
+      const owners = await ownersWithIntent();
+      const webhooks = new WebhooksService(owners);
+      const failedEvent = intentPayment('evt_6', 'payment.failed');
+      const paidEvent = intentPayment('evt_7', 'payment.paid');
+      // The failure reads the intent while it is still unpaid...
+      const stale = await owners.assertOwned('intent', 'pi_123', owner);
+      const read = jest.spyOn(owners, 'findByProviderId');
+      read.mockImplementationOnce(async () => {
+        // ...and the payment is applied before the failure writes.
+        read.mockRestore();
+        await webhooks.processWebhook(paidEvent, signed(paidEvent));
+        return { ...stale, status: 'awaiting_payment_method', snapshot: { ...stale.snapshot, status: 'awaiting_payment_method' } };
+      });
+      await expect(webhooks.processWebhook(failedEvent, signed(failedEvent))).resolves.toMatchObject({ event: 'ignored' });
+      expect(owners.queuedEvents().map((event) => event.eventType)).toEqual(['payment.intent.paid']);
+      await expect(owners.assertOwned('intent', 'pi_123', owner)).resolves.toMatchObject({ status: 'succeeded' });
+      // The failure's receipt is kept, so its redelivery changes nothing either.
+      await expect(webhooks.processWebhook(failedEvent, signed(failedEvent))).resolves.toMatchObject({ event: 'ignored' });
+    });
+
+    it('never lets a later save move a succeeded intent or a paid checkout back', async () => {
+      const owners = await ownersWithIntent();
+      const webhooks = new WebhooksService(owners);
+      const paidEvent = intentPayment('evt_8', 'payment.paid');
+      await webhooks.processWebhook(paidEvent, signed(paidEvent));
+      const paid = await owners.assertOwned('intent', 'pi_123', owner);
+      await owners.save({ ...paid, status: 'awaiting_next_action', snapshot: { ...paid.snapshot, status: 'awaiting_next_action' } });
+      await expect(owners.assertOwned('intent', 'pi_123', owner)).resolves.toMatchObject({ status: 'succeeded' });
+
+      await owners.save({ ...owner, resourceType: 'checkout', resourceId: 'chk_paid', status: 'paid', snapshot: { status: 'paid' } });
+      await owners.save({ ...owner, resourceType: 'checkout', resourceId: 'chk_paid', status: 'cancelled', snapshot: { status: 'cancelled' } });
+      await expect(owners.assertOwned('checkout', 'chk_paid', owner)).resolves.toMatchObject({ status: 'paid' });
+    });
+
     it('rejects a signed event that has no event ID', async () => {
       const owners = await ownersWithCheckout();
       const payload = { data: { attributes: checkoutPaid('x').data.attributes } };
       await expect(new WebhooksService(owners).processWebhook(payload, signed(payload)))
         .rejects.toMatchObject({ statusCode: 400, code: 'INVALID_WEBHOOK_EVENT' });
+    });
+  });
+
+  describe('signature timestamp', () => {
+    function signedAt(payload: unknown, timestamp: number) {
+      const rawBody = Buffer.from(JSON.stringify(payload));
+      const signature = createHmac('sha256', 'test-webhook-secret').update(`${timestamp}.${rawBody.toString('utf8')}`).digest('hex');
+      return { rawBody, signatureHeader: `t=${timestamp},te=${signature}`, environment: 'test' };
+    }
+    const event = { data: { id: 'evt_ts', attributes: { type: 'checkout_session.payment.paid', livemode: false,
+      data: { id: 'cs_unknown', attributes: { payments: [] } } } } };
+    const now = Date.parse('2026-12-10T00:00:00Z');
+
+    // Audit finding: `t` was signed but never compared with the clock, so a captured delivery stayed valid forever.
+    // The window spans PayMongo's retries and two-week dashboard resends; event-id receipts stop replays inside it.
+    it('rejects a correctly signed delivery whose timestamp is outside the tolerance window', async () => {
+      const webhooks = new WebhooksService(new PaymentOwnerStore(''), undefined, undefined, undefined, undefined, () => now);
+      const seconds = now / 1000;
+      const window = DEFAULT_WEBHOOK_TOLERANCE_SECONDS;
+      await expect(webhooks.processWebhook(event, signedAt(event, seconds - window - 1)))
+        .rejects.toMatchObject({ statusCode: 401, code: 'INVALID_SIGNATURE' });
+      await expect(webhooks.processWebhook(event, signedAt(event, seconds + window + 1)))
+        .rejects.toMatchObject({ statusCode: 401, code: 'INVALID_SIGNATURE' });
+      await expect(webhooks.processWebhook(event, signedAt(event, seconds - window + 1))).resolves.toMatchObject({ event: 'ignored' });
+    });
+
+    it('accepts a delivery PayMongo retries hours after first signing it', async () => {
+      const webhooks = new WebhooksService(new PaymentOwnerStore(''), undefined, undefined, undefined, undefined, () => now);
+      await expect(webhooks.processWebhook(event, signedAt(event, now / 1000 - 4 * 60 * 60))).resolves.toMatchObject({ event: 'ignored' });
     });
   });
 

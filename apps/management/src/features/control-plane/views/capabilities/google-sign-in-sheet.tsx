@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +13,6 @@ import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { DescriptionList } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
-import { capabilityConfiguration } from "../../data/capability-configuration";
 import { environmentWriteReason } from "../../model/access";
 import {
   MAX_DISPLAY_NAME,
@@ -28,14 +26,10 @@ import {
   type GauthConfiguration,
   type GauthForm,
 } from "../../model/capability-configuration";
-import type { EnvironmentKind } from "../../model/control-plane";
 import { fieldErrors } from "../../model/form-errors";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useDeleteGauth, useGauthConfiguration, useSaveGauth } from "../../view-models/capabilities";
 import { RelativeTime } from "@/components/patterns/relative-time";
-
-export const gauthConfigurationKey = (organizationId: string, projectId: string, kind: EnvironmentKind) =>
-  [...cpKeys.environment(organizationId, projectId, kind), "configuration", "gauth"] as const;
 
 const CLIENT_MODES: {
   value: GauthClientMode;
@@ -56,17 +50,8 @@ const CLIENT_MODES: {
 
 /** The environment's Google sign-in OAuth app: current settings from the runtime, and the form to change them. */
 export function GoogleSignInSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const configuration = useQuery({
-    queryKey: gauthConfigurationKey(organizationId, project.id, kind),
-    queryFn: () =>
-      capabilityConfiguration.gauth({
-        organizationId,
-        projectId: project.id,
-        kind,
-      }),
-    enabled: open,
-  });
+  const { project, kind } = useProjectEnvironment();
+  const configuration = useGauthConfiguration({ enabled: open });
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -96,30 +81,23 @@ export function GoogleSignInSheet({ open, onOpenChange }: { open: boolean; onOpe
 }
 
 function GoogleSignInForm({ current, onDone }: { current: GauthConfiguration; onDone: () => void }) {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
-  const scope = { organizationId, projectId: project.id, kind };
-  const key = gauthConfigurationKey(organizationId, project.id, kind);
+  const { project, kind, canWrite } = useProjectEnvironment();
   const [form, setForm] = useState<GauthForm>(() => gauthFormFrom(current));
   const [submitted, setSubmitted] = useState(false);
   const [confirm, setConfirm] = useState<"save" | "delete" | null>(null);
   const registered = current.registered ?? current.redirectUris.length > 0;
 
-  const save = useMutation({
-    mutationFn: () => capabilityConfiguration.saveGauth(scope, gauthBody(form, current)),
+  const save = useSaveGauth({
     onSettled: () => setConfirm(null),
     onSuccess: () => {
       toast.success(`Saved Google sign-in for ${kind}`);
-      void client.invalidateQueries({ queryKey: key });
       onDone();
     },
   });
-  const remove = useMutation({
-    mutationFn: () => capabilityConfiguration.deleteGauth(scope),
+  const remove = useDeleteGauth({
     onSettled: () => setConfirm(null),
     onSuccess: () => {
       toast.success(`Removed Google sign-in from ${kind}`);
-      void client.invalidateQueries({ queryKey: key });
       onDone();
     },
   });
@@ -140,7 +118,7 @@ function GoogleSignInForm({ current, onDone }: { current: GauthConfiguration; on
           setSubmitted(true);
           if (!parsed.success) return;
           if (resetting || kind === "live") setConfirm("save");
-          else save.mutate();
+          else save.mutate(gauthBody(form, current));
         }}
       >
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
@@ -335,7 +313,7 @@ function GoogleSignInForm({ current, onDone }: { current: GauthConfiguration; on
         confirmLabel={resetting ? "Switch to shared client" : "Save"}
         destructive={resetting}
         busy={save.isPending}
-        onConfirm={() => save.mutate()}
+        onConfirm={() => save.mutate(gauthBody(form, current))}
       />
       <ConfirmDialog
         open={confirm === "delete"}

@@ -3,6 +3,7 @@ import type { AuditEventsService } from "../../../../apps/gateway/src/domains/co
 import { OrganizationPeopleService } from "../../../../apps/gateway/src/domains/control-plane/organization-people.service";
 import { hasProjectAdministrator } from "../../../../apps/gateway/src/domains/control-plane/project-admin-guard";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000f1";
 const PROJECT = "prj_guarded0000000000000001";
@@ -54,7 +55,7 @@ describe("project role changes keep an administrator", () => {
     for (const email of ["dev@example.test", "dev2@example.test"]) {
       prisma.organizationMember.rows.push({ organizationId: ORG, email, role: "operator", status: "active", subject: null });
     }
-    people = new OrganizationPeopleService(prisma as unknown as PrismaService, { record: jest.fn() } as unknown as AuditEventsService);
+    people = new OrganizationPeopleService(prisma as unknown as PrismaService, { record: jest.fn(), recordRequired: requiredAudit() } as unknown as AuditEventsService);
   });
 
   const assign = (assignee: { memberEmail: string } | { teamId: string }, role: "admin" | "developer" | "viewer") =>

@@ -2,7 +2,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FolderPlusIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,22 +19,19 @@ import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { projectHref, matchesQuery } from "@/lib/app-navigation";
 import { SLUG_PATTERN, toSlug, formatNumber } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
-import { cpKeys } from "../../view-models/query-keys";
-import { LoadMore, usePagedList } from "../../view-models/paged-list";
+import { LoadMore } from "../../view-models/paged-list";
+import { useCreateProject, usePagedProjects } from "../../view-models/projects";
 import { useAccess, useOrganization } from "../../view-models/use-organization";
 import { LinkRow } from "@/components/patterns/link-row";
 import { EnvironmentChips } from "@/components/patterns/environment-chips";
 
 export function ProjectsPage() {
   const { organizationId, platformAdmin, setOrganizationId, loading } = useOrganization();
-  const { access } = useAccess(organizationId);
+  const { access, error: accessError } = useAccess(organizationId);
   const searchParams = useSearchParams();
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("");
-  const projects = usePagedList(cpKeys.projects(organizationId ?? "none"), (cursor) => controlPlane.projectsPage(organizationId as string, cursor), {
-    enabled: Boolean(organizationId),
-  });
+  const projects = usePagedProjects(organizationId);
   const choosing = platformAdmin && (!organizationId || searchParams.get("organization") === "choose");
   const visible = (projects.items ?? []).filter((project) => matchesQuery(filter, project.name, project.slug, project.id));
 
@@ -46,13 +42,18 @@ export function ProjectsPage() {
         description="A project is one product. Test and live are separate environments with their own applications, grants and keys."
         actions={
           organizationId ? (
-            <GuardedButton allowed={access.canCreateProject} reason="Viewers cannot create projects." onClick={() => setCreating(true)}>
+            <GuardedButton
+              allowed={access?.canCreateProject ?? false}
+              reason={access ? "Viewers cannot create projects." : "Checking your role in this organization…"}
+              onClick={() => setCreating(true)}
+            >
               <PlusIcon data-icon="inline-start" /> New project
             </GuardedButton>
           ) : null
         }
       />
 
+      {accessError ? <ErrorPanel title="Your roles in this organization could not be loaded" error={accessError} /> : null}
       {choosing ? <OrganizationIdForm current={organizationId} onSubmit={setOrganizationId} /> : null}
 
       {!loading && !organizationId && !platformAdmin ? (
@@ -85,7 +86,7 @@ export function ProjectsPage() {
               title={filter ? "No project matches the filter" : "No projects yet"}
               description={filter ? undefined : "Create a project to get a test environment, then add applications and issue keys."}
               action={
-                !filter && access.canCreateProject ? (
+                !filter && access?.canCreateProject ? (
                   <Button variant="outline" onClick={() => setCreating(true)}>
                     <PlusIcon data-icon="inline-start" /> New project
                   </Button>
@@ -168,24 +169,20 @@ function OrganizationIdForm({ current, onSubmit }: { current: string | undefined
 }
 
 function CreateProjectSheet({ organizationId, open, onOpenChange }: { organizationId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const client = useQueryClient();
   const router = useRouter();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const create = useMutation({
-    mutationFn: () => controlPlane.createProject(organizationId, { name: name.trim(), slug }),
+  const create = useCreateProject(organizationId, {
     onSuccess: (project) => {
       toast.success(`Created ${project.name} with a test environment`);
-      void client.invalidateQueries({ queryKey: cpKeys.projects(organizationId) });
-      void client.invalidateQueries({ queryKey: cpKeys.me(organizationId) });
       onOpenChange(false);
       setName("");
       setSlug("");
       setSlugEdited(false);
       router.push(projectHref(project.id, "test"));
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
   const slugValid = SLUG_PATTERN.test(slug);
 
@@ -196,7 +193,7 @@ function CreateProjectSheet({ organizationId, open, onOpenChange }: { organizati
           className="flex h-full flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            create.mutate();
+            create.mutate({ name: name.trim(), slug });
           }}
         >
           <SheetHeader>

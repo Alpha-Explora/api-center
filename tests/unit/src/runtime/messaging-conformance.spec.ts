@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createEmailSender, createSmsSender, MessagingProviderError } from '@apicenter/runtime';
+import { createEmailSender, createSmsSender, MessagingProviderError, messagingOutcome } from '@apicenter/runtime';
 import { GenerateOtpService } from '../../../../apps/otp/src/features/generate-otp/generate-otp.service';
 import { MemoryOtpStore } from '../../../../apps/otp/src/shared/otp-store';
 
@@ -52,9 +52,20 @@ describe('messaging conformance', () => {
       expect(error.message).not.toContain('21211');
     });
 
-    it('reports a provider 5xx as rejected', async () => {
+    it('reports a provider 5xx, or a success without a message ID, as unreachable: the outcome is unknown', async () => {
       respond(500, {});
-      await expect(send(make())).rejects.toMatchObject({ kind: 'rejected' });
+      await expect(send(make())).rejects.toMatchObject({ kind: 'unreachable' });
+      respond(200, {});
+      await expect(send(make())).rejects.toMatchObject({ kind: 'unreachable' });
+    });
+
+    it('says only a refusal or missing configuration reached no one', async () => {
+      respond(422, {});
+      expect(messagingOutcome(await send(make()).catch((caught: unknown) => caught))).toBe('not_sent');
+      expect(messagingOutcome(await send(unconfigured()).catch((caught: unknown) => caught))).toBe('not_sent');
+      respond(503, {});
+      expect(messagingOutcome(await send(make()).catch((caught: unknown) => caught))).toBe('unknown');
+      expect(messagingOutcome(new Error('database down'))).toBe('unknown');
     });
 
     it('reports a timeout or network failure as unreachable, whose outcome is unknown', async () => {

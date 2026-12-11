@@ -1,14 +1,16 @@
-# Fast checks on every pull request: generated Prisma client, typecheck, lint, boundaries and
-# unit tests (gateway and console). About five minutes. The full CI (`ci.yml`, with the Docker
-# build) stays manual: gh workflow run ci.yml --ref <branch>
+# Checks on every pull request.
+#  - "Typecheck, lint and unit tests": generated Prisma client, typecheck, lint, boundaries and unit
+#    tests (gateway and console). About five minutes. Skipped when only docs or Markdown change.
+#  - "Database migrations and integration tests": replays every Supabase migration onto an empty
+#    Postgres, runs the database suites (`npm run db:test:ci`) and the integration suites against it.
+#    Runs only when the database, payments or webhooks code, or their tests, change.
+# Both jobs always report a status (a skipped job counts as passed), so branch protection can require
+# them by name. The full CI (`ci.yml`, with the Docker build) stays manual: gh workflow run ci.yml --ref <branch>
 
 name: PR checks
 
 on:
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
 
 concurrency:
   group: pr-checks-${{ github.event.pull_request.number }}
@@ -18,14 +20,42 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      database: ${{ steps.filter.outputs.database }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/changed.txt"
+          cat "$RUNNER_TEMP/changed.txt"
+          if grep -qvE '^docs/|\.md$' "$RUNNER_TEMP/changed.txt"; then code=true; else code=false; fi
+          if grep -qE '^(supabase|prisma|apps/payments|apps/webhooks|tests/db|tests/integration)/|^package-lock\.json$|^scripts/(replay-supabase-migrations\.cjs|verify-control-plane-schema\.ts)$|^\.github/workflows/pr-checks\.yml$' "$RUNNER_TEMP/changed.txt"; then database=true; else database=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "database=$database" >> "$GITHUB_OUTPUT"
+          echo "code=$code database=$database"
+
   checks:
     name: Typecheck, lint and unit tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -42,11 +72,61 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Boundaries
-        run: npm run check:boundaries && npm run check:monorepo && npm run check:environment-naming
+      - name: Boundaries and deployment config
+        run: npm run check:boundaries && npm run check:boundaries:test && npm run check:monorepo && npm run check:environment-naming && npm run test:infra
 
       - name: Gateway unit tests
         run: npm test -- --ci
 
       - name: Console unit tests
         run: npm run test --workspace @apicenter/management
+
+  database:
+    name: Database migrations and integration tests
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: replay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d replay"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Replay migrations and run the database suites
+        run: npm run db:test:ci
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/replay
+
+      - name: Integration tests against the replayed database
+        run: npm run test:integration
+        env:
+          NODE_ENV: test
+          ALLOW_MISSING_EXTERNAL_MANIFESTS: 'true'
+          # tests/integration/support/database.ts fails these suites in CI when a variable is missing.
+          LINKED_ACCOUNTS_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/replay
+          APICENTER_CONTROL_PLANE_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/replay
+          MIGRATION_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres

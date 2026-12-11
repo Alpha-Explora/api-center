@@ -1,4 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
+import { createPostgresPool } from '@apicenter/runtime';
 import { mintId, type SharedServiceCaller } from '@apicenter/runtime';
 import type { EmailRecord } from './email-store';
 import type { EmailDeliveryEvent, EmailRepositoryInterface, EmailSendReservation, ProjectEmailSender } from './email-repository.interface';
@@ -9,11 +10,9 @@ const EMAIL_RECORD_COLUMNS = 'message_id, provider, status, recipients, recipien
 export class PostgresEmailStore implements EmailRepositoryInterface {
   private readonly pool: Pool;
 
-  constructor(connectionString = process.env.DATABASE_URL) {
-    this.pool = new Pool({
-      connectionString,
-      ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
-    });
+  /** Takes the runtime's pool, or opens one (with production TLS and an error listener) for a connection string. */
+  constructor(connection: string | Pool | undefined = process.env.DATABASE_URL) {
+    this.pool = typeof connection === 'object' ? connection : createPostgresPool({ connectionString: connection, name: 'email-records' });
   }
 
   /** Records the creating caller. A later save may update only a message in the same project and environment. */
@@ -86,7 +85,7 @@ export class PostgresEmailStore implements EmailRepositoryInterface {
     return this.markQueued(reservation.messageId, providerMessageId, owner);
   }
 
-  /** Checks the sender and the UTC-day limit, then inserts a 'pending' row, in one short transaction under the project lock. */
+  /** Checks the sender and the UTC-day recipient limit, then inserts a 'pending' row, in one short transaction under the project lock. */
   private async reserve(owner: SharedServiceCaller, message: EmailSendReservation): Promise<{ messageId: string; fromAddress: string }> {
     const client = await this.pool.connect();
     try {
@@ -101,8 +100,9 @@ export class PostgresEmailStore implements EmailRepositoryInterface {
       const fromAddress: string = config.rows[0]?.from_address ?? message.defaultFrom;
       if (message.requestedFrom !== undefined && message.requestedFrom !== fromAddress) throw new SenderNotApprovedError();
       const dailyLimit = Number(config.rows[0]?.daily_limit ?? message.defaultDailyLimit);
-      const count = await client.query(
-        `SELECT count(*)::int AS count
+      // The limit counts recipients, so one message to many addresses uses as much as many messages.
+      const usage = await client.query(
+        `SELECT COALESCE(sum(recipient_count), 0)::int AS recipients
            FROM shared_email.email_messages
           WHERE project_id = $1 AND environment = $2
             AND status <> 'failed'
@@ -110,7 +110,7 @@ export class PostgresEmailStore implements EmailRepositoryInterface {
             AND created_at < date_trunc('day', now(), 'UTC') + interval '1 day'`,
         [owner.projectId, owner.environment],
       );
-      if (Number(count.rows[0]?.count ?? 0) >= dailyLimit) throw new DailyLimitReachedError();
+      if (Number(usage.rows[0]?.recipients ?? 0) + message.recipients.length > dailyLimit) throw new DailyLimitReachedError();
       const messageId = mintId('eml');
       await client.query(
         `INSERT INTO shared_email.email_messages
@@ -204,7 +204,18 @@ export class PostgresEmailStore implements EmailRepositoryInterface {
   }
 }
 
-function mapEmailRecord(row: Record<string, any>): EmailRecord {
+/** The email record columns mapEmailRecord reads, as pg returns them. */
+type EmailRecordRow = {
+  message_id: string;
+  provider: string;
+  status: string;
+  recipients: string[];
+  recipient_count: number | string;
+  sent_at: Date | string;
+  created_at: Date | string;
+};
+
+function mapEmailRecord(row: EmailRecordRow): EmailRecord {
   return {
     messageId: row.message_id,
     provider: row.provider,

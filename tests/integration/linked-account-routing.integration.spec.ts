@@ -1,9 +1,10 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Pool } from 'pg';
+import { describeWithDatabase } from './support/database';
 
 const databaseUrl = process.env.LINKED_ACCOUNTS_TEST_DATABASE_URL;
-const testDatabase = databaseUrl ? describe : describe.skip;
+const testDatabase = describeWithDatabase('LINKED_ACCOUNTS_TEST_DATABASE_URL');
 
 testDatabase('linked-account collection routing through the payments runtime', () => {
   const originalFetch = global.fetch;

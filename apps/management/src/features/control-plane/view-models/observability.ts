@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { observability } from "../data/observability";
 import type { EnvironmentKind } from "../model/control-plane";
 import { auditSearch, requestLogSearch, type AuditFilters, type RequestLogFilters, type UsageRange } from "../model/observability";
+import { useProjectEnvironment } from "./project-environment";
 import { cpKeys } from "./query-keys";
 
 /** Query keys under the environment (or organization), so invalidating it refreshes these too. */
@@ -52,5 +53,14 @@ export function useQuotaUsage(organizationId: string, projectId: string, kind: E
     queryKey: observabilityKeys.quotaUsage(organizationId, projectId, kind),
     queryFn: () => observability.quotaUsage(organizationId, projectId, kind),
     refetchInterval: 60_000,
+  });
+}
+
+/** Admitted requests over time in the current environment, for the overview chart. */
+export function useUsageSeries(range: UsageRange) {
+  const { organizationId, project, kind } = useProjectEnvironment();
+  return useQuery({
+    queryKey: observabilityKeys.usageSeries(organizationId, project.id, kind, range),
+    queryFn: () => observability.usageSeries(organizationId, project.id, kind, range),
   });
 }

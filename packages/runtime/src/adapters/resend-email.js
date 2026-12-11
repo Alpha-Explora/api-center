@@ -20,8 +20,12 @@ function createResendEmailSender(env, ProviderError) {
       } catch (error) {
         throw new ProviderError('unreachable', 'resend', error instanceof Error ? error.message : String(error));
       }
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok || !body.id) throw new ProviderError('rejected', 'resend', body.message || `HTTP ${response.status}`);
+      const body = /** @type {{ id?: string, message?: string }} */ (await response.json().catch(() => ({})));
+      // Only a 4xx says the message was refused. A 5xx, or a success without an ID, leaves the outcome unknown.
+      if (response.status >= 400 && response.status < 500) {
+        throw new ProviderError('rejected', 'resend', body.message || `HTTP ${response.status}`);
+      }
+      if (!response.ok || !body.id) throw new ProviderError('unreachable', 'resend', body.message || `HTTP ${response.status}`);
       return { providerMessageId: body.id };
     },
   };

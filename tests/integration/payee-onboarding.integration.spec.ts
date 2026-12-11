@@ -5,9 +5,10 @@ import { z } from 'zod';
 import { RuntimeContextSigner } from '../../apps/gateway/src/domains/control-plane/runtime-context.signer';
 import { createPayoutStore } from '../../apps/payments/src/features/payouts/payout-store';
 import { PaymentOwnerStore } from '../../apps/payments/src/shared/payment-owner-store';
+import { describeWithDatabase } from './support/database';
 
 const databaseUrl = process.env.LINKED_ACCOUNTS_TEST_DATABASE_URL;
-const testDatabase = databaseUrl ? describe : describe.skip;
+const testDatabase = describeWithDatabase('LINKED_ACCOUNTS_TEST_DATABASE_URL');
 const payeeResult = z.object({ data: z.object({
   id: z.string(), destination: z.record(z.string(), z.unknown()).nullable(), destinationHoldUntil: z.string().nullable(),
 }) }).transform(({ data }) => data);

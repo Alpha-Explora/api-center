@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { AccessCheckUnavailableError } from "../../../../../src/lib/server/management-errors";
 import {
-  AccessCheckUnavailableError,
   getManagementAuthConfig,
   resolveManagementSessionFromGoogleClaims,
   type MembershipLookup,

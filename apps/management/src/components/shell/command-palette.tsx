@@ -1,12 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { CornerDownLeftIcon, FolderIcon, MoonIcon, SearchIcon, SunIcon, type LucideIcon, ArrowRightIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { controlPlane } from "@/features/control-plane/data/control-plane-repository";
-import { cpKeys } from "@/features/control-plane/view-models/query-keys";
+import { useProjectsQuery } from "@/features/control-plane/view-models/projects";
 import { useAccess, useOrganization } from "@/features/control-plane/view-models/use-organization";
 import { matchesQuery, parseConsolePath, projectHref, projectPageHref, projectPages, projectSections, visibleOrganizationNav } from "@/lib/app-navigation";
 import { cn } from "@/lib/utils";
@@ -26,11 +24,8 @@ export function CommandPalette() {
   const { setTheme, resolvedTheme } = useTheme();
   const { organizationId, platformAdmin } = useOrganization();
   const { access } = useAccess(organizationId);
-  const projects = useQuery({
-    queryKey: cpKeys.projects(organizationId ?? "none"),
-    queryFn: () => controlPlane.listProjects(organizationId as string),
-    enabled: Boolean(organizationId) && open,
-  });
+  const projects = useProjectsQuery(organizationId, { enabled: open });
+  const canManageQuotas = access?.canManageQuotas ?? false;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -77,7 +72,7 @@ export function CommandPalette() {
         });
       }
     }
-    for (const item of visibleOrganizationNav(platformAdmin, access.canManageQuotas)) {
+    for (const item of visibleOrganizationNav(platformAdmin, canManageQuotas)) {
       list.push({ id: `nav-${item.id}`, group: "Pages", label: item.label, keywords: `${item.description} ${item.keywords?.join(" ") ?? ""}`, icon: ArrowRightIcon, run: go(item.href) });
     }
     for (const project of projects.data ?? []) {
@@ -92,7 +87,7 @@ export function CommandPalette() {
       run: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
     });
     return list;
-  }, [access.canManageQuotas, pathname, platformAdmin, projects.data, resolvedTheme, router, setTheme]);
+  }, [canManageQuotas, pathname, platformAdmin, projects.data, resolvedTheme, router, setTheme]);
 
   const results = commands.filter((command) => matchesQuery(query, command.label, command.group, command.hint, command.keywords));
   const groups = [...new Set(results.map((command) => command.group))];

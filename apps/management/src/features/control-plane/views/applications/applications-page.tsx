@@ -2,7 +2,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppWindowIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,10 +19,10 @@ import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { projectHref } from "@/lib/app-navigation";
 import { SLUG_PATTERN, toSlug } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
 import { environmentWriteReason } from "../../model/access";
 import { RequireEnvironment, useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useCreateApplication, useEnvironmentApplications } from "../../view-models/applications";
+import { useCapabilityCatalog } from "../../view-models/catalog";
 import { RelativeTime } from "@/components/patterns/relative-time";
 import { LinkRow } from "@/components/patterns/link-row";
 import type { Application } from "../../model/control-plane";
@@ -37,13 +36,10 @@ export function ApplicationsPage() {
 }
 
 function ApplicationsList() {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
+  const { project, kind, canWrite } = useProjectEnvironment();
   const [creating, setCreating] = useState(false);
-  const applications = useQuery({
-    queryKey: cpKeys.applications(organizationId, project.id, kind),
-    queryFn: () => controlPlane.applications(organizationId, project.id, kind),
-  });
-  const catalog = useQuery({ queryKey: cpKeys.catalog, queryFn: controlPlane.capabilities, staleTime: 5 * 60_000 });
+  const applications = useEnvironmentApplications();
+  const catalog = useCapabilityCatalog();
   const capabilityName = (id: string) => catalog.data?.find((capability) => capability.id === id)?.name ?? id;
 
   return (
@@ -128,24 +124,21 @@ function ApplicationsList() {
 }
 
 function CreateApplicationSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const client = useQueryClient();
+  const { project, kind } = useProjectEnvironment();
   const router = useRouter();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const create = useMutation({
-    mutationFn: () => controlPlane.createApplication(organizationId, project.id, kind, { name: name.trim(), slug }),
+  const create = useCreateApplication({
     onSuccess: (application) => {
       toast.success(`Added ${application.name}`);
-      void client.invalidateQueries({ queryKey: cpKeys.applications(organizationId, project.id, kind) });
       onOpenChange(false);
       setName("");
       setSlug("");
       setSlugEdited(false);
       router.push(projectHref(project.id, kind, `/applications/${application.id}`));
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
   const slugValid = SLUG_PATTERN.test(slug);
 
@@ -156,7 +149,7 @@ function CreateApplicationSheet({ open, onOpenChange }: { open: boolean; onOpenC
           className="flex h-full flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            create.mutate();
+            create.mutate({ name: name.trim(), slug });
           }}
         >
           <SheetHeader>

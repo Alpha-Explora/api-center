@@ -1,3 +1,4 @@
+import "server-only";
 import { z } from "zod";
 import { ApiCenterAdminError, apiCenterAdminJson } from "./api-center-admin";
 import type { MembershipLookup, MembershipLookupFn } from "./management-auth";

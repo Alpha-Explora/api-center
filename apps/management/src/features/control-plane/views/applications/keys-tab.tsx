@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRoundIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,15 +14,13 @@ import { Panel } from "@/components/patterns/panel";
 import { SecretDialog } from "@/components/patterns/secret-dialog";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
 import { environmentWriteReason } from "../../model/access";
 import type { Application, Credential, IssuedCredential } from "../../model/control-plane";
 import { EXPIRY_WARNING_DAYS, expiryState, keysNeedingReplacement } from "../../model/environment-inventory";
-import { environmentCredentialsKey } from "../../view-models/environment-inventory";
+import { useApplicationCredentials, useIssueCredential, useRevokeCredential } from "../../view-models/applications";
 import { ExpiryBadge } from "./expiry-badge";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
-import { LoadMore, usePagedList } from "../../view-models/paged-list";
+import { LoadMore } from "../../view-models/paged-list";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
 const EXPIRY_OPTIONS = [30, 90, 180, 365];
@@ -42,37 +39,27 @@ export function SecretOnce({ credential, onClose }: { credential: IssuedCredenti
 }
 
 export function KeysTab({ application }: { application: Application }) {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
-  const key = [...cpKeys.application(organizationId, project.id, kind, application.id), "credentials"];
-  const credentials = usePagedList(key, (cursor) => controlPlane.credentials(organizationId, project.id, kind, application.id, cursor));
+  const { kind, canWrite } = useProjectEnvironment();
+  const credentials = useApplicationCredentials(application.id);
   const [issuing, setIssuing] = useState(false);
   const [expiresInDays, setExpiresInDays] = useState(90);
   const [operationId, setOperationId] = useState(() => crypto.randomUUID());
   const [issued, setIssued] = useState<IssuedCredential | null>(null);
   const [revoking, setRevoking] = useState<Credential | null>(null);
-  const refresh = () => {
-    void client.invalidateQueries({ queryKey: key });
-    void client.invalidateQueries({ queryKey: environmentCredentialsKey(organizationId, project.id, kind) });
-  };
-  const issue = useMutation({
-    mutationFn: () => controlPlane.issueCredential(organizationId, project.id, kind, application.id, { operationId, expiresInDays }),
+  const issue = useIssueCredential(application.id, {
     onSuccess: (credential) => {
       setIssuing(false);
       setIssued(credential);
       setOperationId(crypto.randomUUID());
-      refresh();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
-  const revoke = useMutation({
-    mutationFn: (input: { id: string; reason: string }) => controlPlane.revokeCredential(organizationId, project.id, kind, application.id, input.id, input.reason),
+  const revoke = useRevokeCredential(application.id, {
     onSuccess: () => {
       toast.success("Key revoked");
       setRevoking(null);
-      refresh();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
   const rows = credentials.items ?? [];
   const activeCount = rows.filter((row) => row.status === "active").length;
@@ -155,7 +142,7 @@ export function KeysTab({ application }: { application: Application }) {
             className="contents"
             onSubmit={(event) => {
               event.preventDefault();
-              issue.mutate();
+              issue.mutate({ operationId, expiresInDays });
             }}
           >
             <DialogHeader>

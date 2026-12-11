@@ -116,7 +116,12 @@ type AuditEventInput = Omit<AuditEventRecord, "id" | "timestamp"> & {
 
 type AuditRecordOptions = {
   requirePostgres?: boolean;
+  /** Writes through this client, so the event commits or rolls back with the caller's transaction. */
+  db?: AuditEventWriter;
 };
+
+/** Anything that can insert an audit row: the Prisma client or an interactive transaction's client. */
+export type AuditEventWriter = Pick<Prisma.TransactionClient, "auditEvent">;
 
 type AuditEventRow = {
   id: string;
@@ -149,9 +154,13 @@ export class AuditEventsService {
     return this.recordInternal(event, { requirePostgres: false });
   }
 
-  async recordRequired(event: AuditEventInput): Promise<AuditEventRecord> {
+  /**
+   * Records an event that must not be lost: a failed write throws. Pass the transaction client of
+   * the change being audited so the change and its event commit together or not at all.
+   */
+  async recordRequired(event: AuditEventInput, db?: AuditEventWriter): Promise<AuditEventRecord> {
     this.validateRequiredAuditEvent(event);
-    return this.recordInternal(event, { requirePostgres: true });
+    return this.recordInternal(event, { requirePostgres: true, ...(db ? { db } : {}) });
   }
 
   private async recordInternal(
@@ -164,10 +173,11 @@ export class AuditEventsService {
       timestamp: event.timestamp ?? new Date().toISOString(),
     };
 
+    await this.persistAuditEvent(record, options);
+
+    // Cached only once written, so a required event whose write failed is not shown as recorded.
     this.memoryEvents.unshift(record);
     this.memoryEvents.splice(MAX_EVENTS);
-
-    await this.persistAuditEvent(record, options);
 
     return record;
   }
@@ -284,7 +294,8 @@ export class AuditEventsService {
       return;
     }
 
-    if (!this.prisma) {
+    const writer = options.db ?? this.prisma;
+    if (!writer) {
       const message =
         "PrismaService is required for required audit writes when database mode is enabled.";
       if (options.requirePostgres) throw new Error(message);
@@ -295,7 +306,7 @@ export class AuditEventsService {
     const environment = resolveAuditEnvironment(record);
 
     try {
-      await this.prisma.auditEvent.create({
+      await writer.auditEvent.create({
         data: {
           id: record.id,
           environment,
@@ -319,14 +330,20 @@ export class AuditEventsService {
             environment,
             correlationId: record.correlationId,
             payload: record.payload ?? {},
-          } as any,
+          } as Prisma.InputJsonObject,
           createdAt: this.parseTimestamp(record.timestamp),
         },
       });
     } catch (err) {
       const message = `AuditEventsService Postgres write failed; retained cache event only: ${(err as Error).message}`;
-      if (options.requirePostgres) throw new Error(message);
-      this.logger.warn(message, "AuditEventsService");
+      if (options.requirePostgres) throw new Error(message, { cause: err });
+      // A best-effort event follows a change APICenter cannot roll back (another runtime's change, a sent
+      // email). Log the whole event at error level so it can be alerted on and restored from the logs.
+      this.logger.error(
+        JSON.stringify({ type: "apicenter_audit_event_unwritten", error: (err as Error).message, event: record }),
+        undefined,
+        "AuditEventsService",
+      );
     }
   }
 

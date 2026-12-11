@@ -19,7 +19,8 @@ test.after(async () => { if (client) await client.end(); });
 test.beforeEach(async () => {
   if (!client) return;
   await client.query('reset role');
-  for (const { schema, table } of MANAGED_TABLES) await client.query('truncate ' + schema + '.' + table);
+  // CASCADE because payment_replay_attempts references payment_event_outbox.
+  for (const { schema, table } of MANAGED_TABLES) await client.query('truncate ' + schema + '.' + table + ' cascade');
 });
 
 // Control-plane rows reference an organization, project, environment, application and credential.
@@ -90,6 +91,8 @@ const inserts = {
     "insert into apic_governance.payment_idempotency_keys (storage_key, fingerprint, expires_at) values ($1, 'f', now() - make_interval(days => $2))", [`retention_${Math.random()}`, days]),
   'shared_payment.collection_account_routes': (days) => client.query(
     "insert into shared_payment.collection_account_routes (environment, project_id, application_id, request_key, merchant_account_id, created_at) values ('test', 'p', 'a', encode(sha256(convert_to($1, 'utf8')), 'hex'), 'parent', now() - make_interval(days => $2))", [`retention_${Math.random()}`, days]),
+  'shared_payment.payment_event_outbox': (days) => client.query(
+    "insert into shared_payment.payment_event_outbox (environment, provider_event_id, event_type, aggregate_type, aggregate_id, project_id, status, published_at, created_at) values ('test', $1, 'payment.checkout.paid', 'checkout', 'chk_retention', 'prj_retention', 'published', now() - make_interval(days => $2), now() - make_interval(days => $2))", [`evt_retention_${Math.random()}`, days]),
   'shared_payment.payment_id_replacements': (days) => client.query(
     "insert into shared_payment.payment_id_replacements (environment, project_id, resource_type, old_id, new_id, replaced_at) values ('test', 'p', 'checkout', $1, shared_payment.mint_public_id('chk'), now() - make_interval(days => $2))", [`chk_retention_${Math.random()}`, days]),
 };
@@ -131,6 +134,19 @@ test('deletes rows past each table window and keeps the rest', { skip }, async (
     assert.equal(await count(qualified), 1, qualified + ' keeps only the row inside its window');
     assert.equal(results.find((result) => result.table === qualified).deleted, 1);
   }
+});
+
+test('payment events that were never published are kept however old they are', { skip }, async () => {
+  for (const status of ['pending', 'processing', 'quarantined']) {
+    await client.query(
+      "insert into shared_payment.payment_event_outbox (environment, provider_event_id, event_type, aggregate_type, aggregate_id, project_id, status, created_at) values ('test', $1, 'payment.checkout.paid', 'checkout', 'chk_retention', 'prj_retention', $2, now() - interval '5000 days')",
+      [`evt_unpublished_${status}`, status]);
+  }
+  await inserts['shared_payment.payment_event_outbox'](1000);
+
+  const results = await purgeExpiredHistory(client);
+  assert.equal(results.find((result) => result.table === 'shared_payment.payment_event_outbox').deleted, 1);
+  assert.equal(await count('shared_payment.payment_event_outbox'), 3);
 });
 
 test('deletes in batches until nothing expired is left', { skip }, async () => {

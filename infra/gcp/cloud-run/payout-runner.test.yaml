@@ -35,6 +35,11 @@ spec:
                     secretKeyRef:
                       name: apicenter-payments-test-secret-key
                       key: latest
+                - name: DATABASE_SSL_CA
+                  valueFrom:
+                    secretKeyRef:
+                      name: apicenter-database-ssl-ca
+                      key: latest
                 - name: SHARED_SERVICES_DATABASE_URL
                   valueFrom:
                     secretKeyRef:

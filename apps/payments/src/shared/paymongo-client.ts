@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { PayMongoError } from './payment-errors';
 import { toNeutralError } from './provider-errors';
+import type { Unchecked } from './unchecked';
 
 const baseUrl = (process.env.PAYMONGO_BASE_URL || 'https://api.paymongo.com/v1').replace(/\/+$/, '');
 
@@ -51,13 +52,39 @@ export function getAuthHeader(): string {
   return `Basic ${encoded}`;
 }
 
+const INVALID_BODY = Symbol('invalid provider body');
+
+/** The parsed JSON body; an empty body is `{}`, anything unparseable is INVALID_BODY. */
+async function readBody(response: Response): Promise<unknown> {
+  // Test doubles of fetch often provide only json().
+  if (typeof response.text !== 'function') {
+    try {
+      return await response.json();
+    } catch {
+      return INVALID_BODY;
+    }
+  }
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return INVALID_BODY;
+  }
+  if (!text.trim()) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return INVALID_BODY;
+  }
+}
+
 export async function paymongoRequest(endpoint: string, options: {
   method?: string;
-  body?: any;
+  body?: unknown;
   idempotencyKey?: string;
   /** The merchant account to act as. A child account is addressed with PayMongo's Account-ID header. */
   account?: PayMongoAccount;
-} = {}): Promise<any> {
+} = {}): Promise<Unchecked> {
   if (isMockMode()) {
     return { data: { id: `mock_${Date.now()}`, attributes: { status: 'succeeded' } } };
   }
@@ -90,7 +117,15 @@ export async function paymongoRequest(endpoint: string, options: {
     throw unreachable;
   }
 
-  const body: any = await response.json();
+  const body: Unchecked = await readBody(response);
+  if (body === INVALID_BODY) {
+    // A body that is not JSON (an HTML error page from a proxy, a cut-off response) says nothing about
+    // what PayMongo did. Callers classify by providerStatus, so a 2xx or 5xx stays an unknown outcome.
+    const invalid = new PayMongoError('The payment provider returned an unreadable response.', 502, 'PROVIDER_INVALID_RESPONSE');
+    invalid.providerStatus = response.status;
+    invalid.provider = { status: response.status, message: 'Response body is not JSON' };
+    throw invalid;
+  }
   if (!response.ok) {
     const errorDetails = Array.isArray(body?.errors) ? body.errors[0] : null;
     const providerCode: string | undefined = typeof errorDetails?.code === 'string' ? errorDetails.code : undefined;

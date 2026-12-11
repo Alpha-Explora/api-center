@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2Icon, Loader2Icon, SendIcon, XCircleIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +11,6 @@ import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { webhookDeliveries } from "../../data/webhook-deliveries";
 import { environmentWriteReason } from "../../model/access";
 import type { EventDestination } from "../../model/event-destinations";
 import {
@@ -25,7 +23,7 @@ import {
   type WebhookDelivery,
 } from "../../model/webhook-deliveries";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { useWebhookDeliveries, webhookDeliveriesKey } from "../../view-models/webhook-deliveries";
+import { useSendTestEvent, useWebhookDeliveries } from "../../view-models/webhook-deliveries";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
 /** A signed webhook's recent delivery attempts, and a button that sends it a test event and follows it. Key it by destination ID. */
@@ -39,7 +37,6 @@ export function WebhookDeliveriesPanel({
   selector?: ReactNode;
 }) {
   const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
   const scope = { organizationId, projectId: project.id, kind };
   const [sent, setSent] = useState<SentTestEvent | null>(null);
   const [timedOut, setTimedOut] = useState(false);
@@ -54,14 +51,12 @@ export function WebhookDeliveriesPanel({
     return () => window.clearTimeout(timer);
   }, [sent, settled]);
 
-  const send = useMutation({
-    mutationFn: () => webhookDeliveries.sendTestEvent(scope, destination.id),
+  const send = useSendTestEvent(scope, destination.id, {
     onSuccess: (result) => {
       setTimedOut(false);
       setSent(result);
-      void client.invalidateQueries({ queryKey: webhookDeliveriesKey(organizationId, project.id, kind, destination.id) });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
 
   const active = destination.status === "active";

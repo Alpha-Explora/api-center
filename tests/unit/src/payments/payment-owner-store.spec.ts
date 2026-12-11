@@ -91,7 +91,23 @@ describe('PaymentOwnerStore', () => {
     await store.save({ ...owner, projectId: 'project-b', resourceType: 'plan', resourceId: 'plan_b', snapshot: { planId: 'plan_b' } });
     await store.save({ ...owner, environment: 'live', resourceType: 'plan', resourceId: 'plan_live', snapshot: { planId: 'plan_live' } });
 
-    await expect(store.listOwned(owner, 'plan')).resolves.toEqual([{ planId: 'plan_a' }]);
+    await expect(store.listOwned(owner, 'plan')).resolves.toEqual({ records: [{ planId: 'plan_a' }] });
+  });
+
+  // /plans and /payment-links returned every row a project ever created in one response.
+  it('pages owned records newest first and hands back a cursor only while more remain', async () => {
+    const store = new PaymentOwnerStore('');
+    for (const [id, createdAt] of [['plan_1', '2026-12-01T00:00:00.000Z'], ['plan_2', '2026-12-02T00:00:00.000Z'], ['plan_3', '2026-12-03T00:00:00.000Z']]) {
+      await store.save({ ...owner, resourceType: 'plan', resourceId: id, createdAt, snapshot: { planId: id } });
+    }
+
+    const first = await store.listOwned(owner, 'plan', { limit: 2 });
+    expect(first.records).toEqual([{ planId: 'plan_3' }, { planId: 'plan_2' }]);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    await expect(store.listOwned(owner, 'plan', { limit: 2, cursor: first.nextCursor }))
+      .resolves.toEqual({ records: [{ planId: 'plan_1' }] });
+    await expect(store.listOwned(owner, 'payment_link', { cursor: first.nextCursor }))
+      .rejects.toMatchObject({ statusCode: 400, code: 'INVALID_CURSOR' });
   });
 });
 

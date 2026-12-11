@@ -4,14 +4,15 @@
 // without counting again), then increments every applicable budget with a conditional upsert. Any
 // full budget aborts the transaction, so no budget is charged for a rejected request.
 
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
-import { AuditEventsService, type AuditOwner } from "@audit/audit-events.service";
+import { AuditEventsService } from "@audit/audit-events.service";
 import { AppError, NotFoundError, ValidationError } from "@shared/errors";
 import { isKnownCapability } from "./capability-catalog";
 import { composeBudgets, listPlans, planAllowsLive, testDefaultDailyRequests, windowStart, type Budget } from "./quota-budgets";
 import { withTenant, type TenantDb } from "./tenant-transaction";
+import { recordControlPlaneAudit } from "./control-plane-audit";
 import type { ApplicationIdentity, EnvironmentKind } from "./control-plane.types";
 import type { EnvironmentScope } from "./control-plane-admin.service";
 
@@ -64,6 +65,8 @@ const NOT_DELETED = { not: "deleted" } as const;
 
 @Injectable()
 export class QuotaService {
+  private readonly logger = new Logger(QuotaService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditEventsService,
@@ -123,8 +126,9 @@ export class QuotaService {
           data: { outcome: statusCode < 500 ? "completed" : "failed", statusCode, completedAt: new Date() },
         }),
       );
-    } catch {
-      // Usage outcomes are reporting data.
+    } catch (error) {
+      // Usage outcomes are reporting data: a failure is logged and never fails the request.
+      this.logger.warn(`Usage outcome for ${requestKey} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -196,7 +200,7 @@ export class QuotaService {
         where: { organizationId: scope.organizationId, environmentId: environment.id, status: "active" },
         data: { status: "archived", archivedAt: new Date() },
       });
-      return db.cpEntitlement.create({
+      const created = await db.cpEntitlement.create({
         data: {
           id: newId("ent"),
           organizationId: scope.organizationId,
@@ -206,8 +210,9 @@ export class QuotaService {
           assignedBy: actor,
         },
       });
+      await this.recordAudit(db, scope, "control_plane.plan.assigned", actor, created.id, scope.environmentKind, { projectId: scope.projectId, planKey });
+      return created;
     });
-    await this.recordAudit(scope, "control_plane.plan.assigned", actor, entitlement.id, scope.environmentKind, { projectId: scope.projectId, planKey });
     return entitlement;
   }
 
@@ -253,9 +258,10 @@ export class QuotaService {
     const policy = await withTenant(this.prisma, { organizationId }, async (db) => {
       const existing = await db.cpQuotaPolicy.findFirst({ where: { id: policyId, organizationId, status: NOT_DELETED } });
       if (!existing) throw new NotFoundError(`Quota policy '${policyId}' was not found`);
-      return db.cpQuotaPolicy.update({ where: { id: policyId }, data: { status } });
+      const updated = await db.cpQuotaPolicy.update({ where: { id: policyId }, data: { status } });
+      await this.recordAudit(db, { organizationId, projectId: updated.projectId ?? undefined }, `control_plane.quota.${status}`, actor, policyId, updated.environmentKind, {});
+      return updated;
     });
-    await this.recordAudit({ organizationId, projectId: policy.projectId ?? undefined }, `control_plane.quota.${status}`, actor, policyId, policy.environmentKind, {});
     return policy;
   }
 
@@ -266,21 +272,20 @@ export class QuotaService {
    */
   async updatePolicy(organizationId: string, policyId: string, change: QuotaPolicyChange, actor: string) {
     if (change.capability && !isKnownCapability(change.capability)) throw new ValidationError(`Capability '${change.capability}' does not exist`);
-    const { before, policy } = await withTenant(this.prisma, { organizationId }, async (db) => {
+    return withTenant(this.prisma, { organizationId }, async (db) => {
       const existing = await db.cpQuotaPolicy.findFirst({ where: { id: policyId, organizationId, status: NOT_DELETED } });
       if (!existing) throw new NotFoundError(`Quota policy '${policyId}' was not found`);
       const updated = await db.cpQuotaPolicy.update({
         where: { id: policyId },
         data: { ...change, updatedAt: new Date(), updatedBy: actor },
       });
-      return { before: existing, policy: updated };
+      const fields = Object.keys(change) as Array<keyof QuotaPolicyChange>;
+      await this.recordAudit(db, { organizationId, projectId: updated.projectId ?? undefined }, "control_plane.quota.updated", actor, policyId, updated.environmentKind, {
+        before: Object.fromEntries(fields.map((field) => [field, existing[field]])),
+        after: Object.fromEntries(fields.map((field) => [field, updated[field]])),
+      });
+      return updated;
     });
-    const fields = Object.keys(change) as Array<keyof QuotaPolicyChange>;
-    await this.recordAudit({ organizationId, projectId: policy.projectId ?? undefined }, "control_plane.quota.updated", actor, policyId, policy.environmentKind, {
-      before: Object.fromEntries(fields.map((field) => [field, before[field]])),
-      after: Object.fromEntries(fields.map((field) => [field, policy[field]])),
-    });
-    return policy;
   }
 
   /**
@@ -288,17 +293,17 @@ export class QuotaService {
    * audit events and counters still name a real policy. A deleted policy cannot be restored.
    */
   async deletePolicy(organizationId: string, policyId: string, actor: string) {
-    const policy = await withTenant(this.prisma, { organizationId }, async (db) => {
+    await withTenant(this.prisma, { organizationId }, async (db) => {
       const existing = await db.cpQuotaPolicy.findFirst({ where: { id: policyId, organizationId, status: NOT_DELETED } });
       if (!existing) throw new NotFoundError(`Quota policy '${policyId}' was not found`);
-      return db.cpQuotaPolicy.update({ where: { id: policyId }, data: { status: "deleted", deletedAt: new Date(), deletedBy: actor } });
-    });
-    await this.recordAudit({ organizationId, projectId: policy.projectId ?? undefined }, "control_plane.quota.deleted", actor, policyId, policy.environmentKind, {
-      scope: policy.scope,
-      capability: policy.capability,
-      windowSeconds: policy.windowSeconds,
-      maxRequests: policy.maxRequests,
-      mode: policy.mode,
+      const policy = await db.cpQuotaPolicy.update({ where: { id: policyId }, data: { status: "deleted", deletedAt: new Date(), deletedBy: actor } });
+      await this.recordAudit(db, { organizationId, projectId: policy.projectId ?? undefined }, "control_plane.quota.deleted", actor, policyId, policy.environmentKind, {
+        scope: policy.scope,
+        capability: policy.capability,
+        windowSeconds: policy.windowSeconds,
+        maxRequests: policy.maxRequests,
+        mode: policy.mode,
+      });
     });
     return { id: policyId, deleted: true };
   }
@@ -357,27 +362,26 @@ export class QuotaService {
           data: [...new Set(target.projectIds)].map((projectId) => ({ organizationId, policyId: created.id, projectId })),
         });
       }
+      await this.recordAudit(db, { organizationId, projectId: created.projectId ?? undefined }, "control_plane.quota.created", actor, created.id, input.environmentKind, { scope: target.scope, ...input });
       return created;
     });
-    await this.recordAudit({ organizationId, projectId: policy.projectId ?? undefined }, "control_plane.quota.created", actor, policy.id, input.environmentKind, { scope: target.scope, ...input });
     return policy;
   }
 
-  private async recordAudit(owner: AuditOwner, type: string, actor: string, resourceId: string, environment: string, payload: Record<string, unknown>) {
-    await this.audit.record({
+  private recordAudit(db: TenantDb, owner: { organizationId: string; projectId?: string }, type: string, actor: string, resourceId: string, environment: string, payload: Record<string, unknown>) {
+    return recordControlPlaneAudit(this.audit, db, {
       type,
+      actor,
+      actionFamily: type.includes(".plan.") ? "plan" : "quota",
       organizationId: owner.organizationId,
       projectId: owner.projectId,
-      actionFamily: type.includes(".plan.") ? "plan" : "quota",
-      actor,
       resourceType: type.split(".")[1],
       resourceId,
       environment,
-      severity: "info",
-      message: type.replaceAll(".", " "),
       payload,
     });
   }
+
 }
 
 async function requireEnvironment(db: TenantDb, scope: EnvironmentScope) {

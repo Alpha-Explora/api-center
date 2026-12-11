@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GaugeIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,16 +13,13 @@ import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Panel } from "@/components/patterns/panel";
 import { matchesQuery } from "@/lib/app-navigation";
-import { cn } from "@/lib/utils";
-import { controlPlane } from "../../data/control-plane-repository";
-import { quotas } from "../../data/quotas";
+import { EnvironmentSwitch } from "@/components/patterns/environment-switch";
 import type { EnvironmentKind, ProjectSummary } from "../../model/control-plane";
 import { EMPTY_QUOTA_FORM, sharedQuotaFormToBody, type QuotaForm, type QuotaFormErrors, type QuotaPolicy, type SharedQuotaPolicyBody } from "../../model/quotas";
 import { PageSkeleton } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useProjectsQuery } from "../../view-models/projects";
+import { useCreateSharedPolicy, useOrganizationQuotaPolicies, useSharedQuotaUsage, useToggleQuotaPolicyStatus } from "../../view-models/quotas";
 import { useAccess, useOrganization } from "../../view-models/use-organization";
-import { observability } from "../../data/observability";
-import { observabilityKeys } from "../../view-models/observability";
 import { QuotaMeterBar } from "./quota-meter";
 import { QUOTA_LIMITATIONS, QUOTA_RULES, QuotaPolicyFields, QuotaPolicyTable, statusChangeCopy } from "./quota-parts";
 import { DeleteQuotaPolicyDialog, EditQuotaPolicySheet, QuotaPolicyMenu } from "./quota-policy-changes";
@@ -33,10 +29,11 @@ const DESCRIPTION = "Shared ceilings: one request budget that several projects d
 
 export function OrganizationQuotasPage() {
   const { organizationId } = useOrganization();
-  const { access, loading } = useAccess(organizationId);
+  const { access, error: accessError } = useAccess(organizationId);
 
   if (!organizationId) return <EmptyState title="No organization selected" description="Choose an organization from the switcher in the sidebar." />;
-  if (loading) return <PageSkeleton />;
+  if (accessError) return <ErrorPanel title="Your roles in this organization could not be loaded" error={accessError} />;
+  if (!access) return <PageSkeleton />;
   if (!access.canManageQuotas) {
     return (
       <>
@@ -52,31 +49,20 @@ export function OrganizationQuotasPage() {
 }
 
 function SharedCeilings({ organizationId }: { organizationId: string }) {
-  const client = useQueryClient();
-  const key = ["cp", organizationId, "quota-policies"];
-  const policies = useQuery({ queryKey: key, queryFn: () => quotas.organizationPolicies(organizationId) });
-  const projects = useQuery({ queryKey: cpKeys.projects(organizationId), queryFn: () => controlPlane.listProjects(organizationId) });
+  const policies = useOrganizationQuotaPolicies(organizationId);
+  const projects = useProjectsQuery(organizationId);
   const [creating, setCreating] = useState(false);
   const [changing, setChanging] = useState<QuotaPolicy | null>(null);
   const [editing, setEditing] = useState<QuotaPolicy | null>(null);
   const [deleting, setDeleting] = useState<QuotaPolicy | null>(null);
-  // Project quota pages list the shared ceilings that cover them.
-  const refreshOrganization = () => void client.invalidateQueries({ queryKey: ["cp", organizationId] });
-  const setStatus = useMutation({
-    mutationFn: (policy: QuotaPolicy) => quotas.setStatus(organizationId, policy.id, policy.status === "active" ? "disabled" : "active"),
+  const setStatus = useToggleQuotaPolicyStatus(organizationId, {
     onSuccess: (updated) => {
       toast.success(updated.status === "active" ? "Shared ceiling enabled" : "Shared ceiling disabled");
       setChanging(null);
-      // Project quota pages list the shared ceilings that cover them.
-      void client.invalidateQueries({ queryKey: ["cp", organizationId] });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
-  const usage = useQuery({
-    queryKey: observabilityKeys.sharedQuotaUsage(organizationId),
-    queryFn: () => observability.sharedQuotaUsage(organizationId),
-    refetchInterval: 60_000,
-  });
+  const usage = useSharedQuotaUsage(organizationId);
   const meters = new Map((usage.data?.meters ?? []).map((meter) => [meter.policyId, meter]));
   const names = new Map((projects.data ?? []).map((project) => [project.id, project.name]));
   const shared = (policies.data ?? []).filter((policy) => policy.scope === "shared");
@@ -137,8 +123,8 @@ function SharedCeilings({ organizationId }: { organizationId: string }) {
         );
       })}
 
-      <EditQuotaPolicySheet organizationId={organizationId} policy={editing} onOpenChange={(open) => !open && setEditing(null)} onSaved={refreshOrganization} />
-      <DeleteQuotaPolicyDialog organizationId={organizationId} policy={deleting} onOpenChange={(open) => !open && setDeleting(null)} onDeleted={refreshOrganization} />
+      <EditQuotaPolicySheet organizationId={organizationId} policy={editing} onOpenChange={(open) => !open && setEditing(null)} />
+      <DeleteQuotaPolicyDialog organizationId={organizationId} policy={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
 
       <CreateSharedCeilingSheet
         organizationId={organizationId}
@@ -146,7 +132,6 @@ function SharedCeilings({ organizationId }: { organizationId: string }) {
         projectsError={projects.error}
         open={creating}
         onOpenChange={setCreating}
-        onCreated={() => void client.invalidateQueries({ queryKey: ["cp", organizationId] })}
       />
 
       <ConfirmDialog
@@ -169,14 +154,12 @@ function CreateSharedCeilingSheet({
   projectsError,
   open,
   onOpenChange,
-  onCreated,
 }: {
   organizationId: string;
   projects: ProjectSummary[];
   projectsError: unknown;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreated: () => void;
 }) {
   const [form, setForm] = useState<QuotaForm>(EMPTY_QUOTA_FORM);
   const [kind, setKind] = useState<EnvironmentKind>("test");
@@ -184,12 +167,10 @@ function CreateSharedCeilingSheet({
   const [filter, setFilter] = useState("");
   const [errors, setErrors] = useState<QuotaFormErrors>({});
   const [confirming, setConfirming] = useState<SharedQuotaPolicyBody | null>(null);
-  const create = useMutation({
-    mutationFn: (body: SharedQuotaPolicyBody) => quotas.createSharedPolicy(organizationId, body),
+  const create = useCreateSharedPolicy(organizationId, {
     onSuccess: (_, body) => {
       toast.success(`Shared ceiling created for ${body.projectIds.length} project${body.projectIds.length === 1 ? "" : "s"} in ${body.environmentKind}`);
       close(false);
-      onCreated();
     },
   });
   const visible = projects.filter((project) => matchesQuery(filter, project.name, project.slug));
@@ -230,25 +211,7 @@ function CreateSharedCeilingSheet({
           <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-4">
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium">Environment</span>
-              <div role="radiogroup" aria-label="Environment" className="grid grid-cols-2 gap-0.5 rounded-md bg-muted p-0.5">
-                {(["test", "live"] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={kind === value}
-                    onClick={() => setKind(value)}
-                    className={cn(
-                      "flex h-7 items-center justify-center gap-1.5 rounded-[5px] text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
-                      kind === value && "bg-card text-foreground shadow-xs dark:bg-input/40",
-                      kind === value && value === "live" && "text-live",
-                    )}
-                  >
-                    <span aria-hidden className={cn("size-1.5 rounded-full", value === "live" ? "bg-live" : "bg-muted-foreground/60")} />
-                    {value === "live" ? "Live" : "Test"}
-                  </button>
-                ))}
-              </div>
+              <EnvironmentSwitch value={kind} onChange={setKind} />
             </div>
 
             <FormRow label={`Projects (${projectIds.length} chosen)`} htmlFor="shared-projects-filter" error={errors.projectIds}>

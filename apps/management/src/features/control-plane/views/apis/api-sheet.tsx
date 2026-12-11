@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api-center/client-core";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,7 @@ import { FormRow } from "@/components/patterns/form";
 import { Notice } from "@/components/patterns/notices";
 import { projectHref } from "@/lib/app-navigation";
 import { SLUG_PATTERN, toSlug } from "@/lib/format";
-import { publishedApis, type UpdateApiInput } from "../../data/published-apis";
+import type { UpdateApiInput } from "../../data/published-apis";
 import {
   draftsFrom,
   hasOperationErrors,
@@ -25,7 +24,7 @@ import {
   type PublishedApi,
 } from "../../model/published-apis";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { apiKeys } from "../../view-models/published-apis";
+import { usePublishApi, useUpdateApi } from "../../view-models/published-apis";
 import { OperationsEditor } from "./operations-editor";
 
 type FieldErrors = { slug?: string; upstream?: string };
@@ -57,8 +56,7 @@ export function EditApiSheet({ api, open, onOpenChange }: { api: PublishedApi; o
 }
 
 function PublishForm({ onDone }: { onDone: () => void }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const client = useQueryClient();
+  const { project, kind } = useProjectEnvironment();
   const router = useRouter();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -67,17 +65,13 @@ function PublishForm({ onDone }: { onDone: () => void }) {
   const [rows, setRows] = useState<OperationDraft[]>(() => [newOperationDraft()]);
   const [attempted, setAttempted] = useState(false);
   const [serverErrors, setServerErrors] = useState<FieldErrors>({});
-  const publish = useMutation({
-    mutationFn: () =>
-      publishedApis.publish(organizationId, project.id, kind, { name: name.trim(), slug, upstreamUrl: upstreamUrl.trim(), operations: toOperationsBody(rows) }),
+  const publish = usePublishApi({
     onSuccess: (api) => {
       toast.success(`Published ${api.name}`);
-      void client.invalidateQueries({ queryKey: apiKeys.list(organizationId, project.id, kind) });
-      void client.invalidateQueries({ queryKey: apiKeys.catalog(organizationId) });
       onDone();
       router.push(projectHref(project.id, kind, `/apis/${api.id}`));
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       const fields = fieldErrorFrom(error);
       if (fields) setServerErrors(fields);
       else toast.error(error.message);
@@ -97,7 +91,7 @@ function PublishForm({ onDone }: { onDone: () => void }) {
       onSubmit={(event) => {
         event.preventDefault();
         setAttempted(true);
-        if (!invalid) publish.mutate();
+        if (!invalid) publish.mutate({ name: name.trim(), slug, upstreamUrl: upstreamUrl.trim(), operations: toOperationsBody(rows) });
       }}
     >
       <SheetHeader>
@@ -159,8 +153,7 @@ function PublishForm({ onDone }: { onDone: () => void }) {
 }
 
 function EditForm({ api, onDone }: { api: PublishedApi; onDone: () => void }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const client = useQueryClient();
+  const { kind } = useProjectEnvironment();
   const [upstreamUrl, setUpstreamUrl] = useState(api.upstreamUrl);
   const [rows, setRows] = useState<OperationDraft[]>(() => draftsFrom(api.operations));
   const [attempted, setAttempted] = useState(false);
@@ -169,21 +162,16 @@ function EditForm({ api, onDone }: { api: PublishedApi; onDone: () => void }) {
 
   const upstreamChanged = upstreamUrl.trim() !== api.upstreamUrl;
   const opsChanged = operationsChanged(api.operations, rows);
-  const update = useMutation({
-    mutationFn: () => {
-      const input: UpdateApiInput = {
-        ...(upstreamChanged ? { upstreamUrl: upstreamUrl.trim() } : {}),
-        ...(opsChanged ? { operations: toOperationsBody(rows) } : {}),
-      };
-      return publishedApis.update(organizationId, project.id, kind, api.id, input);
-    },
+  const change: UpdateApiInput = {
+    ...(upstreamChanged ? { upstreamUrl: upstreamUrl.trim() } : {}),
+    ...(opsChanged ? { operations: toOperationsBody(rows) } : {}),
+  };
+  const update = useUpdateApi(api.id, {
     onSuccess: (updated) => {
       toast.success(`Saved ${updated.name}`);
-      void client.invalidateQueries({ queryKey: apiKeys.list(organizationId, project.id, kind) });
-      void client.invalidateQueries({ queryKey: apiKeys.catalog(organizationId) });
       onDone();
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       const fields = fieldErrorFrom(error);
       if (fields?.upstream) setServerErrors(fields);
       else toast.error(error.message);
@@ -206,7 +194,7 @@ function EditForm({ api, onDone }: { api: PublishedApi; onDone: () => void }) {
           if (invalid) return;
           // Live consumers are affected from the next request, so live edits ask first.
           if (kind === "live") setConfirming(true);
-          else update.mutate();
+          else update.mutate(change);
         }}
       >
         <SheetHeader>
@@ -256,7 +244,7 @@ function EditForm({ api, onDone }: { api: PublishedApi; onDone: () => void }) {
         busy={update.isPending}
         onConfirm={() => {
           setConfirming(false);
-          update.mutate();
+          update.mutate(change);
         }}
       />
     </>

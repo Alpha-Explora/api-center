@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2Icon, CircleIcon, RocketIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,29 +11,19 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { ApiError } from "@/lib/api-center/client-core";
 
 import { cn } from "@/lib/utils";
-import { controlPlane } from "../../data/control-plane-repository";
 import { PROJECT_ADMIN_REASON } from "../../model/access";
 import type { ActivationRequest } from "../../model/control-plane";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
 import { useOrganization } from "../../view-models/use-organization";
 import { RelativeTime } from "@/components/patterns/relative-time";
+import { useActivateLive, useActivationRequests, useDecideActivation, useLiveReadiness, useProvisionLive, useRequestActivation } from "../../view-models/go-live";
 
 /** Live setup: provision, pass readiness, get a second person's approval, activate. */
 export function GoLivePanel() {
-  const { organizationId, project, environment, canManage } = useProjectEnvironment();
-  const client = useQueryClient();
-  const refresh = () => {
-    void client.invalidateQueries({ queryKey: cpKeys.project(organizationId, project.id) });
-    void client.invalidateQueries({ queryKey: cpKeys.approvalsRoot });
-  };
-  const provision = useMutation({
-    mutationFn: () => controlPlane.provisionLive(organizationId, project.id),
-    onSuccess: () => {
-      toast.success("Live environment created");
-      refresh();
-    },
-    onError: (error: Error) => toast.error(error.message),
+  const { environment, canManage } = useProjectEnvironment();
+  const provision = useProvisionLive({
+    onSuccess: () => toast.success("Live environment created"),
+    onError: (error) => toast.error(error.message),
   });
 
   if (!environment) {
@@ -79,71 +68,42 @@ function Step({ done, children }: { done: boolean; children: React.ReactNode }) 
 }
 
 function ProvisioningPanel() {
-  const { organizationId, project, canManage } = useProjectEnvironment();
+  const { project, canManage } = useProjectEnvironment();
   const { session } = useOrganization();
-  const client = useQueryClient();
-  const readiness = useQuery({ queryKey: cpKeys.liveReadiness(organizationId, project.id), queryFn: () => controlPlane.liveReadiness(organizationId, project.id) });
-  const requests = useQuery({
-    queryKey: cpKeys.activationRequests(organizationId, project.id),
-    queryFn: () => controlPlane.activationRequests(organizationId, project.id),
-  });
+  const readiness = useLiveReadiness();
+  const requests = useActivationRequests();
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState<ActivationRequest | null>(null);
   // The approved request to activate, once the person confirms.
   const [activating, setActivating] = useState<ActivationRequest | null>(null);
-  const requestsKey = cpKeys.activationRequests(organizationId, project.id);
-  // Show the server's answer at once: a refetch can fail while the gateway is busy, and the old
-  // "Waiting for approval" with live buttons would invite a second click.
-  const storeRequest = (saved: ActivationRequest) => {
-    client.setQueryData<ActivationRequest[]>(requestsKey, (current) =>
-      current?.some((entry) => entry.id === saved.id)
-        ? current.map((entry) => (entry.id === saved.id ? saved : entry))
-        : [saved, ...(current ?? [])],
-    );
-  };
-  const refreshActivation = () => {
-    void client.invalidateQueries({ queryKey: requestsKey });
-    void client.invalidateQueries({ queryKey: cpKeys.approvalsRoot });
-  };
   const onError = (error: Error) => toast.error(error.message);
-  const request = useMutation({
-    mutationFn: () => controlPlane.requestActivation(organizationId, project.id, reason.trim()),
-    onSuccess: (saved) => {
+  const request = useRequestActivation({
+    onSuccess: () => {
       toast.success("Activation requested. Another admin must approve it.");
       setReason("");
-      storeRequest(saved);
-      refreshActivation();
     },
     onError,
   });
-  const decide = useMutation({
-    mutationFn: (input: { id: string; decision: "approve" | "reject"; reason?: string }) =>
-      controlPlane.decideActivation(organizationId, project.id, input.id, input.decision, input.reason),
-    onSuccess: (saved, input) => {
+  const decide = useDecideActivation({
+    onSuccess: (_, input) => {
       toast.success(input.decision === "approve" ? "Activation approved" : "Activation rejected");
       setRejecting(null);
-      storeRequest(saved);
-      refreshActivation();
     },
-    onError: (error: Error) => {
-      // Someone (possibly this person, in another tab or before a failed refresh) already decided it.
+    onError: (error) => {
+      // Someone (possibly this person, in another tab or before a failed refresh) already decided it; the
+      // hook refreshes the requests to show its current state.
       if (error instanceof ApiError && error.status === 409) {
         toast.info("This request was already decided. Showing its current state.");
         setRejecting(null);
-        refreshActivation();
         return;
       }
       onError(error);
     },
   });
-  const activate = useMutation({
-    mutationFn: (approvalRequestId: string) => controlPlane.activateLive(organizationId, project.id, approvalRequestId),
+  const activate = useActivateLive({
     onSuccess: () => {
       setActivating(null);
       toast.success("Live is active");
-      // The environment's status changes, so everything about the project is refreshed.
-      void client.invalidateQueries({ queryKey: cpKeys.project(organizationId, project.id) });
-      void client.invalidateQueries({ queryKey: cpKeys.approvalsRoot });
     },
     onError,
   });
@@ -261,7 +221,7 @@ function ProvisioningPanel() {
               className="flex flex-col gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
-                request.mutate();
+                request.mutate(reason.trim());
               }}
             >
               <Textarea

@@ -26,7 +26,7 @@ describe("requirePlatformAdministrator", () => {
 
   it("refuses an organization admin who is not a platform operator", async () => {
     sessionMocks.authenticateConsoleRequest.mockResolvedValue({ session: session(false), gatewayHeaders: {} });
-    await expect(requirePlatformAdministrator(request)).rejects.toThrow("Platform administrator required");
+    await expect(requirePlatformAdministrator(request)).rejects.toMatchObject({ code: "PLATFORM_ADMIN_REQUIRED", message: "Platform administrator required" });
   });
 
   it("refuses a caller without a session", async () => {

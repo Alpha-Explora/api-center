@@ -1,4 +1,5 @@
-export function normalizeAmount(rawAmount: any, currency = 'PHP') {
+import type { Unchecked } from '../../shared/unchecked';
+export function normalizeAmount(rawAmount: Unchecked, currency = 'PHP') {
   const value = Number(rawAmount);
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error('Amount must be a positive number.');
@@ -18,7 +19,7 @@ export type PaidCheckoutPayment = {
 };
 
 /** Extracts only the provider facts needed to register a refundable paid payment owner. */
-export function paidCheckoutPayment(attributes: any): PaidCheckoutPayment | undefined {
+export function paidCheckoutPayment(attributes: Unchecked): PaidCheckoutPayment | undefined {
   const payments = [
     ...(Array.isArray(attributes.payments) ? attributes.payments : []),
     ...(Array.isArray(attributes.payment_intent?.attributes?.payments) ? attributes.payment_intent.attributes.payments : []),
@@ -36,7 +37,7 @@ export function paidCheckoutPayment(attributes: any): PaidCheckoutPayment | unde
 }
 
 /** Payment success takes precedence over the checkout session's lifecycle status. */
-export function checkoutPaymentStatus(attributes: any): 'paid' | 'pending' | 'expired' {
+export function checkoutPaymentStatus(attributes: Unchecked): 'paid' | 'pending' | 'expired' {
   const payments = [
     ...(Array.isArray(attributes.payments) ? attributes.payments : []),
     ...(Array.isArray(attributes.payment_intent?.attributes?.payments) ? attributes.payment_intent.attributes.payments : []),

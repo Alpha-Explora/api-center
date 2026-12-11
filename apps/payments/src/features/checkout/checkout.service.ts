@@ -4,12 +4,13 @@ import { MemoryPaymentStore, assertTribeCanRead } from '../../shared/payment-sto
 import { isMockMode, paymongoRequest, type PayMongoAccount } from '../../shared/paymongo-client';
 import { checkoutPaymentStatus, normalizeAmount, paidCheckoutPayment } from './checkout.model';
 import type { PaidCheckoutPayment } from './checkout.model';
+import type { Unchecked } from '../../shared/unchecked';
 
 /** Speaks the payment provider's checkout IDs only; the runtime maps them to APICenter IDs. */
 export class CheckoutService {
   constructor(private readonly store = MemoryPaymentStore.getInstance()) {}
 
-  async charge(chargeData: any, options: { idempotencyKey?: string; tribeId?: string; account?: PayMongoAccount } = {}) {
+  async charge(chargeData: Unchecked, options: { idempotencyKey?: string; tribeId?: string; account?: PayMongoAccount } = {}) {
     const paymentMethodsAllowed = chargeData.paymentMethodsAllowed || ['card', 'gcash', 'paymaya'];
     const tribeId = options.tribeId || chargeData.tribeId;
 

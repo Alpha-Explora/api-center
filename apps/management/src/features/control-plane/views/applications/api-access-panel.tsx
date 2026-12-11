@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, WaypointsIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,36 +15,29 @@ import { GuardedButton } from "@/components/patterns/guarded-button";
 import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { Panel } from "@/components/patterns/panel";
 
-import { controlPlane } from "../../data/control-plane-repository";
-import { publishedApis } from "../../data/published-apis";
 import { environmentWriteReason } from "../../model/access";
 import type { Application, Grant } from "../../model/control-plane";
 import { apiActions, type CatalogApi } from "../../model/published-apis";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { apiKeys } from "../../view-models/published-apis";
-import { cpKeys } from "../../view-models/query-keys";
-import { grantsKey } from "./access-tab";
-import { OutgoingRequestsPanel, outgoingRequestsKey } from "./outgoing-requests-panel";
+import { useApiCatalog, useApplicationGrants, useRequestApiAccess, useRevokeGrants } from "../../view-models/applications";
+import { useProjectsQuery } from "../../view-models/projects";
+import { OutgoingRequestsPanel } from "./outgoing-requests-panel";
 import { RelativeTime } from "@/components/patterns/relative-time";
 
 /** API actions this application holds, and requests for more from the organization's API catalog. */
 export function ApiAccessPanel({ application }: { application: Application }) {
   const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
-  const key = grantsKey(organizationId, project.id, kind, application.id);
-  const grants = useQuery({ queryKey: key, queryFn: () => controlPlane.grants(organizationId, project.id, kind, application.id) });
-  const catalog = useQuery({ queryKey: apiKeys.catalog(organizationId), queryFn: () => publishedApis.catalog(organizationId) });
-  const projects = useQuery({ queryKey: cpKeys.projects(organizationId), queryFn: () => controlPlane.listProjects(organizationId), staleTime: 60_000 });
+  const grants = useApplicationGrants(application.id);
+  const catalog = useApiCatalog(organizationId);
+  const projects = useProjectsQuery(organizationId);
   const [requesting, setRequesting] = useState(false);
   const [revoking, setRevoking] = useState<Grant | null>(null);
-  const revoke = useMutation({
-    mutationFn: (grantId: string) => controlPlane.revokeGrant(organizationId, project.id, kind, application.id, grantId),
+  const revoke = useRevokeGrants(application.id, {
     onSuccess: () => {
       toast.success("API access revoked");
       setRevoking(null);
-      void client.invalidateQueries({ queryKey: key });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
 
   const apis = new Map((catalog.data ?? []).map((api) => [api.id, api]));
@@ -131,7 +123,6 @@ export function ApiAccessPanel({ application }: { application: Application }) {
         catalogError={catalog.error}
         granted={new Set(active.map((grant) => `${grant.apiId} ${grant.action}`))}
         projectName={(id) => projectNames.get(id) ?? id}
-        onRequested={() => void client.invalidateQueries({ queryKey: outgoingRequestsKey(organizationId, project.id) })}
       />
       <ConfirmDialog
         open={revoking !== null}
@@ -145,7 +136,7 @@ export function ApiAccessPanel({ application }: { application: Application }) {
         confirmLabel="Revoke"
         destructive
         busy={revoke.isPending}
-        onConfirm={() => revoking && revoke.mutate(revoking.id)}
+        onConfirm={() => revoking && revoke.mutate([revoking.id])}
       />
     </>
   );
@@ -159,7 +150,6 @@ function RequestApiSheet({
   catalogError,
   granted,
   projectName,
-  onRequested,
 }: {
   application: Application;
   open: boolean;
@@ -168,32 +158,26 @@ function RequestApiSheet({
   catalogError: Error | null;
   granted: Set<string>;
   projectName: (projectId: string) => string;
-  onRequested: () => void;
 }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const client = useQueryClient();
+  const { project, kind } = useProjectEnvironment();
   const [apiId, setApiId] = useState("");
   const [action, setAction] = useState("");
   const api = apis.find((entry) => entry.id === apiId);
   const actions = api ? apiActions(api) : [];
   const sameProject = api?.projectId === project.id;
-  const request = useMutation({
-    mutationFn: (input: { api: CatalogApi; action: string }) =>
-      publishedApis.requestAccess(organizationId, project.id, kind, application.id, { apiId: input.api.id, action: input.action }),
+  const request = useRequestApiAccess(application.id, {
     onSuccess: (outcome, input) => {
       if (outcome.kind === "granted") {
         toast.success(`Granted ${input.action} on ${input.api.name}`);
-        void client.invalidateQueries({ queryKey: grantsKey(organizationId, project.id, kind, application.id) });
       } else {
         const owner = projectName(input.api.projectId);
         toast.success(`Requested: an admin of ${owner} must approve`);
-        onRequested();
       }
       setApiId("");
       setAction("");
       onOpenChange(false);
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
 
   return (

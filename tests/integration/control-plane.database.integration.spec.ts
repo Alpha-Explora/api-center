@@ -22,18 +22,19 @@ import type { FeatureAppliers } from "../../apps/gateway/src/domains/control-pla
 import type { ConsoleAccessService } from "../../apps/gateway/src/domains/control-plane/console-access.service";
 import type { ConsoleRequest } from "../../apps/gateway/src/domains/control-plane/console-actor.guard";
 import type { PaymentsRuntimeClient } from "../../apps/gateway/src/domains/control-plane/payments-runtime.client";
+import { describeWithDatabase } from './support/database';
 
 const url = process.env.APICENTER_CONTROL_PLANE_TEST_URL;
 if (url && !["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
   throw new Error("Refusing a non-local control plane test database");
 }
-const describeWithDatabase = url ? describe : describe.skip;
+const databaseSuite = describeWithDatabase('APICENTER_CONTROL_PLANE_TEST_URL');
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 const runtimeKeys = loadRuntimeContextKeys(JSON.stringify([{ ...publicKey.export({ format: "jwk" }), kid: "k1" }]));
 const actor = "integration@example.test";
 
-describeWithDatabase("control plane on PostgreSQL", () => {
+databaseSuite("control plane on PostgreSQL", () => {
   let pool: Pool;
   let prisma: PrismaService;
   let admin: ControlPlaneAdminService;
@@ -63,7 +64,7 @@ describeWithDatabase("control plane on PostgreSQL", () => {
     }
     prisma = new PrismaService();
     await prisma.onModuleInit();
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
     admin = new ControlPlaneAdminService(prisma, audit);
     features = new FeatureRequestService(prisma, audit);
     quotas = new QuotaService(prisma, audit);

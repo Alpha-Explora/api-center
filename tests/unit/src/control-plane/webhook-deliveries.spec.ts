@@ -8,6 +8,7 @@ import { WebhookDeliveriesService } from "../../../../apps/gateway/src/domains/c
 import { createRuntimeDeliveryHistory, type WebhookDelivery } from "../../../../apps/gateway/src/domains/control-plane/event-destinations/webhook-delivery-history";
 import { buildTestEvent, createPubSubTestEventPublisher, type TestEventMessage } from "../../../../apps/gateway/src/domains/control-plane/event-destinations/webhook-test-event";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000301";
 const actor = "admin@example.test";
@@ -17,7 +18,7 @@ let prisma: FakeControlPlanePrisma;
 let admin: ControlPlaneAdminService;
 let destinations: EventDestinationService;
 let deliveries: WebhookDeliveriesService;
-let audit: { record: jest.Mock };
+let audit: { record: jest.Mock; recordRequired: jest.Mock };
 let published: Array<{ environment: string; message: TestEventMessage }>;
 let history: { list: jest.Mock };
 
@@ -29,7 +30,7 @@ beforeEach(() => {
   prisma = createFakeControlPlanePrisma();
   prisma.organization.rows.push({ id: ORG, status: "active" });
   const db = prisma as unknown as PrismaService;
-  audit = { record: jest.fn().mockResolvedValue(undefined) };
+  audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() };
   admin = new ControlPlaneAdminService(db, audit as unknown as AuditEventsService);
   const provisioner = { provision: jest.fn().mockResolvedValue({ subscriptionName: "apicenter.payment-events.test.app_x" }) };
   destinations = new EventDestinationService(db, provisioner as unknown as PaymentPubSubProvisioningService, audit as unknown as AuditEventsService, createMemoryWebhookConfigStore());

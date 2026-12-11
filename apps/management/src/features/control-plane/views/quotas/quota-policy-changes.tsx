@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { MoreHorizontalIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,7 +19,6 @@ import {
 } from "@/components/ui/sheet";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { ErrorPanel, Notice } from "@/components/patterns/notices";
-import { quotas } from "../../data/quotas";
 import {
   policyToForm,
   quotaPolicyChange,
@@ -28,6 +26,7 @@ import {
   tightensLivePolicy,
   type QuotaPolicyChange,
 } from "../../model/quota-edit";
+import { useRemoveQuotaPolicy, useUpdateQuotaPolicy } from "../../view-models/quotas";
 import type {
   QuotaForm,
   QuotaFormErrors,
@@ -78,12 +77,10 @@ export function EditQuotaPolicySheet({
   organizationId,
   policy,
   onOpenChange,
-  onSaved,
 }: {
   organizationId: string;
   policy: QuotaPolicy | null;
   onOpenChange: (open: boolean) => void;
-  onSaved: () => void;
 }) {
   return (
     <Sheet open={policy !== null} onOpenChange={onOpenChange}>
@@ -93,10 +90,7 @@ export function EditQuotaPolicySheet({
             key={policy.id}
             organizationId={organizationId}
             policy={policy}
-            onDone={(saved) => {
-              onOpenChange(false);
-              if (saved) onSaved();
-            }}
+            onDone={() => onOpenChange(false)}
           />
         ) : null}
       </SheetContent>
@@ -111,17 +105,15 @@ function EditForm({
 }: {
   organizationId: string;
   policy: QuotaPolicy;
-  onDone: (saved: boolean) => void;
+  onDone: () => void;
 }) {
   const [form, setForm] = useState<QuotaForm>(() => policyToForm(policy));
   const [errors, setErrors] = useState<QuotaFormErrors>({});
   const [confirming, setConfirming] = useState<QuotaPolicyChange | null>(null);
-  const save = useMutation({
-    mutationFn: (change: QuotaPolicyChange) =>
-      quotas.update(organizationId, policy.id, change),
+  const save = useUpdateQuotaPolicy(organizationId, policy, {
     onSuccess: (updated) => {
       toast.success(`Saved ${quotaPolicyName(updated)}`);
-      onDone(true);
+      onDone();
     },
   });
   const scope = policy.scope === "shared" ? "shared ceiling" : "project policy";
@@ -135,7 +127,7 @@ function EditForm({
           const result = quotaPolicyChange(policy, form);
           setErrors(result.kind === "invalid" ? result.errors : {});
           if (result.kind === "invalid") return;
-          if (result.kind === "unchanged") return onDone(false);
+          if (result.kind === "unchanged") return onDone();
           if (tightensLivePolicy(policy, result.change))
             setConfirming(result.change);
           else save.mutate(result.change);
@@ -170,7 +162,7 @@ function EditForm({
           ) : null}
         </div>
         <SheetFooter className="mt-auto flex-row justify-end border-t">
-          <Button type="button" variant="outline" onClick={() => onDone(false)}>
+          <Button type="button" variant="outline" onClick={() => onDone()}>
             Cancel
           </Button>
           <Button type="submit" disabled={save.isPending}>
@@ -199,22 +191,17 @@ export function DeleteQuotaPolicyDialog({
   organizationId,
   policy,
   onOpenChange,
-  onDeleted,
 }: {
   organizationId: string;
   policy: QuotaPolicy | null;
   onOpenChange: (open: boolean) => void;
-  onDeleted: () => void;
 }) {
-  const remove = useMutation({
-    mutationFn: (target: QuotaPolicy) =>
-      quotas.remove(organizationId, target.id),
+  const remove = useRemoveQuotaPolicy(organizationId, {
     onSuccess: (_, target) => {
       toast.success(`Deleted ${quotaPolicyName(target)}`);
       onOpenChange(false);
-      onDeleted();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
   return (
     <ConfirmDialog

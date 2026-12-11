@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { requirePlatformAdministrator } from "@/lib/server/organization-access";
 import { apiCenterAdminRequest } from "@/lib/server/api-center-admin";
-import { managementRouteErrorResponse } from "@/lib/server/management-route-error";
+import { sessionErrorResponse } from "@/lib/server/session-error-response";
 export async function GET(request: Request) {
   try {
     await requirePlatformAdministrator(request);
@@ -23,9 +23,6 @@ export async function GET(request: Request) {
     });
     return apiCenterAdminRequest(`/api/v1/admin/operations/requests?${query}`);
   } catch (error) {
-    return managementRouteErrorResponse(
-      error,
-      "Platform administrator access is required to inspect unattributed requests",
-    );
+    return sessionErrorResponse(error);
   }
 }

@@ -25,6 +25,8 @@ For a Node.js backend, the typed client is `api.email.send(...)` in the [APICent
 
 The optional `from` address must match the sender approved for the project and environment. If omitted, APICenter uses the approved project sender or its default sender.
 
+`to` is one address or a list of at most 50. Each must be a valid address (a local part, `@`, and a domain with a dot); otherwise the request returns `400 INVALID_REQUEST`. The project's daily email limit (500 by default, per UTC day) counts recipients, not requests: a message to 10 addresses uses 10. A send that would exceed it returns `429 DAILY_LIMIT_REACHED`.
+
 ```json
 {
   "to": "customer@example.com",

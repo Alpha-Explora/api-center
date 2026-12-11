@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +11,6 @@ import { FormRow } from "@/components/patterns/form";
 import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { DescriptionList } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { capabilityConfiguration } from "../../data/capability-configuration";
 import { PROJECT_ADMIN_REASON, environmentWriteReason } from "../../model/access";
 import { fieldErrors } from "../../model/form-errors";
 import {
@@ -25,18 +23,13 @@ import {
   type OtpSettings,
   type OtpSettingsForm,
 } from "../../model/otp-settings";
-import { configurationKey } from "../../view-models/configuration-key";
+import { useOtpSettings, useResetOtpSettings, useSaveOtpSettings } from "../../view-models/capabilities";
 import { useProjectEnvironment } from "../../view-models/project-environment";
-import { useAccess } from "../../view-models/use-organization";
 
 /** The environment's OTP settings from the OTP runtime, and the form to change or reset them. */
 export function OtpSettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const settings = useQuery({
-    queryKey: configurationKey(organizationId, project.id, kind, "otp"),
-    queryFn: () => capabilityConfiguration.otpSettings({ organizationId, projectId: project.id, kind }),
-    enabled: open,
-  });
+  const { project, kind } = useProjectEnvironment();
+  const settings = useOtpSettings({ enabled: open });
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -70,26 +63,20 @@ const describeAttempts = (value: number | null) =>
     : `${value} wrong code${value === 1 ? "" : "s"}`;
 
 function OtpSettingsForm({ current, onDone }: { current: OtpSettings; onDone: () => void }) {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
   // The message goes out through APICenter's own senders, so changing it needs a project admin even in test.
-  const canEditMessage = useAccess(organizationId).access.canManageProject(project.id);
-  const client = useQueryClient();
-  const scope = { organizationId, projectId: project.id, kind };
+  const { project, kind, canWrite, canManage: canEditMessage } = useProjectEnvironment();
   const [form, setForm] = useState<OtpSettingsForm>(() => otpSettingsFormFrom(current));
   const [submitted, setSubmitted] = useState(false);
   const [confirm, setConfirm] = useState<"save" | "reset" | null>(null);
   const finish = (message: string) => {
     toast.success(message);
-    void client.invalidateQueries({ queryKey: configurationKey(organizationId, project.id, kind, "otp") });
     onDone();
   };
-  const save = useMutation({
-    mutationFn: () => capabilityConfiguration.saveOtpSettings(scope, otpSettingsBody(form)),
+  const save = useSaveOtpSettings({
     onSettled: () => setConfirm(null),
     onSuccess: () => finish(`Saved OTP settings for ${kind}`),
   });
-  const reset = useMutation({
-    mutationFn: () => capabilityConfiguration.resetOtpSettings(scope),
+  const reset = useResetOtpSettings({
     onSettled: () => setConfirm(null),
     onSuccess: () => finish(`OTP in ${kind} uses the platform defaults again`),
   });
@@ -112,7 +99,7 @@ function OtpSettingsForm({ current, onDone }: { current: OtpSettings; onDone: ()
           setSubmitted(true);
           if (!parsed.success) return;
           if (kind === "live") setConfirm("save");
-          else save.mutate();
+          else save.mutate(otpSettingsBody(form));
         }}
       >
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
@@ -239,7 +226,7 @@ function OtpSettingsForm({ current, onDone }: { current: OtpSettings; onDone: ()
         description="Codes generated from the next request use these settings. Codes already sent are unchanged."
         confirmLabel="Save"
         busy={save.isPending}
-        onConfirm={() => save.mutate()}
+        onConfirm={() => save.mutate(otpSettingsBody(form))}
       />
       <ConfirmDialog
         open={confirm === "reset"}

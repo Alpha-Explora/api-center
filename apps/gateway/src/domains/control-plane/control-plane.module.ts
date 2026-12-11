@@ -2,7 +2,15 @@ import { Module } from "@nestjs/common";
 import { WhoAmIController } from "./whoami.controller";
 import { DatabaseModule } from "@database/database.module";
 import { AuthModule } from "@auth/auth.module";
-import { ControlPlaneAdminController } from "./control-plane-admin.controller";
+import { ConsolePeopleController } from "./console-people.controller";
+import { ConsoleProjectsController } from "./console-projects.controller";
+import { ConsolePlansController } from "./console-plans.controller";
+import { ConsoleLiveEnvironmentController } from "./console-live-environment.controller";
+import { ConsoleConfigurationController } from "./console-configuration.controller";
+import { ConsolePublishedApisController } from "./console-published-apis.controller";
+import { ConsoleApplicationsController } from "./console-applications.controller";
+import { CapabilityConfigurationUseCase } from "./capability-configuration.use-case";
+import { FeatureGatedChange } from "./features/feature-gated-change";
 import { PaymentsMerchantController } from "./payments-merchant.controller";
 import { PayoutPausesController, PayoutsConsoleController } from "./payouts-console.controller";
 import { ConsoleRuntimeContextService } from "./console-runtime-context.service";
@@ -50,7 +58,13 @@ import { FeatureNotifications } from "./features/feature-notifications";
 @Module({
   imports: [DatabaseModule, AuthModule, ApprovalsModule],
   controllers: [
-    ControlPlaneAdminController,
+    ConsolePeopleController,
+    ConsoleProjectsController,
+    ConsolePlansController,
+    ConsoleLiveEnvironmentController,
+    ConsoleConfigurationController,
+    ConsolePublishedApisController,
+    ConsoleApplicationsController,
     OrganizationAdminController,
     ApprovalsQueueController,
     PaymentsMerchantController,
@@ -91,6 +105,8 @@ import { FeatureNotifications } from "./features/feature-notifications";
     PlatformOperatorsService,
     PlatformMailService,
     FeatureNotifications,
+    FeatureGatedChange,
+    CapabilityConfigurationUseCase,
   ],
   exports: [ApplicationAccessService, ConsoleAccessService, ConsoleActorGuard, AuthModule],
 })

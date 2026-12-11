@@ -3,7 +3,8 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
-    "allowJs": true
+    "allowJs": true,
+    "checkJs": true
   },
   "include": ["src/**/*"]
 }

@@ -2,7 +2,8 @@
 // show what the consumer's endpoint answered. Kept in this runtime's own schema (shared_webhooks),
 // append-only, never the event body. Recording is best effort: a failed write is logged and never
 // changes whether Pub/Sub retries the event.
-import { Pool } from "pg";
+import type { Pool } from "pg";
+import { createPostgresPool } from "@apicenter/runtime";
 import type { DeliveryOutcome } from "./delivery";
 
 export type RecordedOutcome = "delivered" | "rejected" | "unreachable" | "no_active_secret" | "disabled";
@@ -80,18 +81,24 @@ type Row = {
   attempted_at: Date;
 };
 
-export function createPostgresDeliveryLog(connectionString: string): DeliveryLog {
-  // Bounded, so a hung database fails history writes and reads quickly instead of piling them up.
-  const pool = new Pool({
+/**
+ * The delivery-history pool. Bounded, so a hung database fails history writes and reads quickly instead of
+ * piling them up. TLS and idle-client error logging come from the shared runtime pool.
+ */
+export function createDeliveryLogPool(connectionString: string): Pool {
+  return createPostgresPool({
     connectionString,
+    name: "webhook-deliveries",
     max: 4,
     connectionTimeoutMillis: 2_000,
     statement_timeout: 5_000,
     query_timeout: 5_000,
     idleTimeoutMillis: 30_000,
-    ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : undefined,
   });
-  pool.on("error", () => undefined);
+}
+
+export function createPostgresDeliveryLog(connectionString: string): DeliveryLog {
+  const pool = createDeliveryLogPool(connectionString);
   return {
     async record(attempt) {
       await pool.query(

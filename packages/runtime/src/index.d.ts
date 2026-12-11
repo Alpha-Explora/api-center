@@ -40,6 +40,9 @@ export interface RateLimitStore {
 export interface CacheStore {
   get: (key: string) => Promise<any>;
   set: (key: string, value: any, options?: { ttlMs?: number }) => Promise<void>;
+  delete?: (key: string) => Promise<void>;
+  /** Entries held now (memory stores only). */
+  size?: () => number;
 }
 
 export interface CircuitBreaker {
@@ -55,7 +58,8 @@ export function createFailureResponse(status: number, code: string, message: str
 export function createMemoryIdempotencyStore(options?: { now?: () => number }): IdempotencyStore;
 /** Hash an idempotency key together with its trusted consumer and operation scope. */
 export function createScopedIdempotencyKey(options: ScopedIdempotencyKeyOptions): string | null;
-export function createMemoryRateLimitStore(): RateLimitStore;
+/** An in-process fixed-window limiter holding at most `maxKeys` buckets (10,000 by default), least recently used dropped first. */
+export function createMemoryRateLimitStore(options?: { now?: () => number; maxKeys?: number }): RateLimitStore & { size(): number };
 /** A per-recipient rate-limit key, normalised and scoped to the caller's project and environment. */
 export function recipientRateLimitKey(
   namespace: string,
@@ -63,7 +67,12 @@ export function recipientRateLimitKey(
   recipient: unknown,
 ): string;
 /** Where a runtime keeps shared state: its database and its own `shared_*` schema. */
-export interface SharedStoreOptions { databaseUrl?: string; schema: string }
+export interface SharedStoreOptions {
+  databaseUrl?: string;
+  schema: string;
+  /** The runtime's own pool. When given, the store uses it instead of opening one for `databaseUrl`. */
+  pool?: import('pg').Pool;
+}
 /** Idempotency claims in `<schema>.idempotency_keys`; production requires a database URL. */
 export function createSharedIdempotencyStore(options: SharedStoreOptions): IdempotencyStore;
 /** Fixed-window limits in `<schema>.rate_limit_windows`; production requires a database URL. */
@@ -95,7 +104,12 @@ export class MessagingProviderError extends Error {
   readonly provider: string;
   readonly detail: string;
   readonly statusCode: 502 | 503;
+  constructor(kind: 'not_configured' | 'rejected' | 'unreachable', provider: string, detail: string);
 }
+/** `not_sent` when the provider refused the message or is not configured; `unknown` for any other failure. */
+export function messagingOutcome(error: unknown): 'not_sent' | 'unknown';
+/** Logs a MessagingProviderError's provider detail under `type`; other errors are ignored. */
+export function logMessagingProviderError(type: string, error: unknown): void;
 export function createSmsSender(env?: NodeJS.ProcessEnv): SmsSender;
 export function createEmailSender(env?: NodeJS.ProcessEnv): EmailSender;
 /** `"Name" <address>` for a From header, or the bare address when no usable name is given. */
@@ -104,9 +118,94 @@ export function formatSender(address: string, name?: string): string;
 export function mintId(prefix: string): string;
 /** Matches IDs minted with one of `prefixes`. */
 export function mintedIdPattern(prefixes: string[]): RegExp;
-export function createMemoryCacheStore(): CacheStore;
+/** An in-process TTL cache holding at most `maxEntries` entries (10,000 by default), least recently used dropped first. */
+export function createMemoryCacheStore(options?: { now?: () => number; maxEntries?: number }): CacheStore & { size(): number };
 export function createCircuitBreaker(options: { provider: string; failureThreshold?: number; resetAfterMs?: number }): CircuitBreaker;
-export function withProviderTimeout<T>(promise: Promise<T>, options: { timeoutMs: number; provider: string; operation: string }): Promise<T>;
+/**
+ * Rejects with PROVIDER_TIMEOUT after `timeoutMs`. Pass `(signal) => promise` and give `signal` to fetch so the
+ * timeout aborts the request; a bare promise still works but keeps running after the timeout.
+ */
+export function withProviderTimeout<T>(
+  work: Promise<T> | ((signal: AbortSignal) => Promise<T>),
+  options: { timeoutMs: number; provider: string; operation: string },
+): Promise<T>;
+export class ProviderGuardError extends Error {
+  readonly code: string;
+  readonly provider: string;
+  readonly operation: string;
+  readonly statusCode: number;
+  readonly details?: unknown;
+}
+
+/** Production TLS for Postgres: verified by default; DATABASE_SSL_CA adds a CA, DATABASE_SSL_REJECT_UNAUTHORIZED=false opts out. */
+export function postgresSsl(env?: Record<string, string | undefined>): { rejectUnauthorized: boolean; ca?: string } | undefined;
+/**
+ * A pool with production TLS and an `error` listener that logs idle-client failures. Every other pg pool
+ * option (size, timeouts) passes through; `ssl` is always derived from the environment.
+ */
+export function createPostgresPool(options?: Omit<import('pg').PoolConfig, 'ssl'> & {
+  /** Names the pool in error logs. */
+  name?: string;
+  env?: Record<string, string | undefined>;
+}): import('pg').Pool;
+
+/** Constant-time comparison of a presented token with the expected one. An unset expected token matches nothing. */
+export function tokenMatches(candidate: string | undefined, expected: string | undefined): boolean;
+export interface AdminTokenOptions {
+  /** The request header that carries the token. */
+  header: string;
+  expectedToken: string | undefined;
+  /** Names the runtime in the 401 message, for example `Email`. */
+  label?: string;
+}
+/** False after answering 401 `{ error: 'UNAUTHORIZED', message }` when the admin token does not match. */
+export function requireAdminToken(req: Request, res: Response, options: AdminTokenOptions): boolean;
+export function createAdminTokenGate(options: AdminTokenOptions): (req: Request, res: Response, next: () => void) => void;
+
+/** The scoped storage key for the request's Idempotency-Key, or the 400/403 response to send. */
+export function idempotencyKeyFor(
+  req: Request,
+  caller: SharedServiceCaller,
+  options: { namespace: string; route: string },
+): { ok: true; key: string } | { ok: false; response: IdempotencyResponse };
+/** How a thrown write error is settled: released when nothing happened, recorded as unknown otherwise. */
+export type IdempotentWriteFailure = { performed: false | 'unknown'; response: IdempotencyResponse };
+export interface IdempotentWriteOptions {
+  store: IdempotencyStore;
+  key: string;
+  body: unknown;
+  ttlMs?: number;
+  /** Names the work in messages, for example `OTP delivery`. */
+  outcome: string;
+  /** Applies rate limits after the claim; returns a response to refuse the request. */
+  limit?: () => Promise<IdempotencyResponse | undefined>;
+  execute: () => Promise<IdempotencyResponse>;
+  classifyError: (error: unknown) => IdempotentWriteFailure;
+}
+/** Claim, limit, execute, then store the response; failures release the claim or record an unknown outcome. */
+export function runIdempotentWrite(options: IdempotentWriteOptions): Promise<{ response: IdempotencyResponse; replayed?: boolean }>;
+/** Sends a runIdempotentWrite result, with `x-idempotency-replayed: true` on a replay. */
+export function sendIdempotentResult(res: Response, result: { response: IdempotencyResponse; replayed?: boolean }): void;
+
+export const DELIVERY_EVENTS_TOKEN_HEADER: 'X-APICenter-Internal-Token';
+export const DELIVERY_EVENTS_TOKEN_ENV: 'APICENTER_DELIVERY_EVENTS_TOKEN';
+export interface DeliveryEventInput<Status extends string> {
+  providerEventId: string;
+  provider: string;
+  providerMessageId: string;
+  status: Status;
+  payload: unknown;
+}
+/** POST /delivery-events: requires the internal delivery token, validates the event, then applies it. */
+export function createDeliveryEventsHandler<Status extends string>(options: {
+  expectedToken: string | undefined;
+  statuses: readonly Status[];
+  defaultProvider: string;
+  apply: (event: DeliveryEventInput<Status>) => Promise<{ duplicate: boolean }>;
+  /** `Email` or `SMS`: names the runtime in messages and the pending code. */
+  label: string;
+  production?: boolean;
+}): (req: Request, res: Response) => Promise<unknown>;
 export function recordProviderMetric(metric: { serviceId: string; provider: string; operation: string; status: string; latencyMs: number }): void;
 
 export interface SharedServiceCaller {
@@ -130,6 +229,13 @@ export interface SharedServiceCaller {
 }
 
 export class SharedServiceCallerError extends Error {}
+
+/** The verified caller, or null after answering 403 CALLER_CONTEXT_REQUIRED. */
+export function requireSharedServiceCaller(
+  req: Request,
+  res: Response,
+  options?: { production?: boolean; runtimeAudience?: string; contextKeys?: Map<string, unknown>; now?: number },
+): SharedServiceCaller | null;
 
 export const RUNTIME_CONTEXT_HEADER: 'X-APICenter-Context';
 

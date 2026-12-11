@@ -12,7 +12,7 @@ import { getManagementSession, setSignedIn, signInWithGoogle, signOut } from "@/
 import { setSessionRejectedHandler } from "@/lib/api-center/client-core";
 import { isTransientError } from "@/lib/api-center/retry-policy";
 import { ApiError } from "@/lib/api-center/client-core";
-import { NO_ORGANIZATION_ACCESS_MESSAGE } from "@/lib/server/management-auth";
+import { CONSOLE_ERROR_CODES } from "@/lib/console-errors";
 
 const GOOGLE_IDENTITY_SCRIPT = "https://accounts.google.com/gsi/client";
 /** Where earlier versions kept the Google ID token in each tab; removed on load. */
@@ -47,6 +47,13 @@ const SESSION_EXPIRED_ERROR: SignInError = {
  * that failed because APICenter is starting up or busy can be tried again without a new Google sign-in.
  */
 function accessError(error: unknown): SignInError {
+  const code = error instanceof ApiError ? error.code : undefined;
+  if (code === CONSOLE_ERROR_CODES.noOrganizationAccess) {
+    return { title: "No access to APICenter", message: (error as ApiError).message };
+  }
+  if (code === CONSOLE_ERROR_CODES.authNotConfigured) {
+    return { title: "Sign-in is not set up", message: (error as ApiError).message };
+  }
   if (isTransientError(error)) {
     return {
       title: "APICenter is starting up",
@@ -58,9 +65,7 @@ function accessError(error: unknown): SignInError {
     error instanceof Error
       ? error.message
       : "We could not confirm your APICenter access. Try again in a moment.";
-  return message === NO_ORGANIZATION_ACCESS_MESSAGE
-    ? { title: "No access to APICenter", message }
-    : { title: "We could not confirm your access", message };
+  return { title: "We could not confirm your access", message };
 }
 
 type GoogleCredentialResponse = {

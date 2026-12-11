@@ -2,7 +2,6 @@ import { Request, Response } from 'express';
 import {
   createMemoryRateLimitStore,
   createSharedServiceApp,
-  readRuntimeApplicationContext,
   fail,
   ok,
 } from '@apicenter/runtime';
@@ -17,6 +16,8 @@ import { SecretManagerClientSecretReader } from './shared/client-secret-reader';
 import { createOAuthAppStore } from './shared/oauth-app-store';
 import { getStateSecret } from './shared/oauth-state.signer';
 import { createOAuthAppAdminHandler } from './shared/oauth-app-admin';
+import { gauthErrorResponse } from './shared/google-provider';
+import { readRequestProject } from './shared/request-project';
 
 // Throws at startup in production when GOOGLE_OAUTH_STATE_SECRET is missing, so the service never runs unsigned.
 getStateSecret(process.env);
@@ -24,7 +25,8 @@ getStateSecret(process.env);
 const port = Number(process.env.PORT || 4013);
 const authorizeLimit = Number(process.env.GAUTH_AUTHORIZE_LIMIT_PER_SUBJECT || 20);
 const authorizeWindowMs = Number(process.env.GAUTH_AUTHORIZE_LIMIT_WINDOW_MS || 60_000);
-const rateLimitStore = createMemoryRateLimitStore();
+// In memory per instance, capped so caller-chosen subjects (login hints) cannot grow it without bound.
+const rateLimitStore = createMemoryRateLimitStore({ maxKeys: Number(process.env.GAUTH_RATE_LIMIT_MAX_KEYS || 10_000) });
 const credentialDependencies = {
   store: createOAuthAppStore(process.env),
   secrets: new SecretManagerClientSecretReader(),
@@ -57,31 +59,20 @@ const verifyTokenService = new VerifyTokenService({
 app.all('/admin/oauth-apps/:projectId/:environment', oauthAppAdminHandler);
 
 /**
- * The project and environment come from the verified control-plane context. Production requires
- * it: the gateway no longer sets trusted project headers, so a header-only request could name any
- * project. Outside production the headers stand in for local development.
+ * The project and environment come from the verified control-plane context (see readRequestProject).
+ * Production requires it; outside production the headers stand in for local development.
  */
 async function resolveCredentialForRequest(req: Request, res: Response): Promise<GoogleOAuthCredential | null> {
   const redirectUri = typeof req.body?.redirectUri === 'string' ? req.body.redirectUri : null;
-  let context;
-  try {
-    context = readRuntimeApplicationContext(req, { runtimeAudience: 'apicenter-runtime:gauth' });
-  } catch (error) {
-    fail(res, 403, 'CALLER_CONTEXT_REQUIRED', error instanceof Error ? error.message : 'Runtime context is invalid');
-    return null;
-  }
-  if (!context && process.env.NODE_ENV === 'production') {
-    fail(res, 403, 'CALLER_CONTEXT_REQUIRED', 'A signed APICenter runtime context is required');
+  const project = readRequestProject(req);
+  if (!project.ok) {
+    fail(res, project.status, project.code, project.message);
     return null;
   }
   let resolved;
   try {
     resolved = await resolveGoogleOAuthCredential(
-      {
-        projectId: context ? context.projectId : req.header('X-APICenter-Project-Id'),
-        environment: context ? context.environmentKind : req.header('X-APICenter-Environment'),
-        redirectUri,
-      },
+      { projectId: project.projectId, environment: project.environment, redirectUri },
       credentialDependencies,
     );
   } catch {
@@ -118,8 +109,12 @@ app.post('/oauth/authorize', async (req: Request, res: Response) => {
     });
   }
 
-  const result = authorizeService.execute(payload, credential);
-  return ok(res, result);
+  try {
+    return ok(res, authorizeService.execute(payload, credential));
+  } catch (err) {
+    const failure = gauthErrorResponse(err, { status: 500, code: 'GOOGLE_AUTHORIZE_FAILED', message: 'The authorization URL could not be built.' });
+    return fail(res, failure.status, failure.code, failure.message, failure.details);
+  }
 });
 
 app.post('/oauth/token', async (req: Request, res: Response) => {
@@ -132,8 +127,9 @@ app.post('/oauth/token', async (req: Request, res: Response) => {
   try {
     const result = await tokenExchangeService.execute(req.body || {}, credential);
     return ok(res, result);
-  } catch (err: any) {
-    return fail(res, err.status || 502, err.code || 'GOOGLE_TOKEN_EXCHANGE_FAILED', err.message, err.details);
+  } catch (err) {
+    const failure = gauthErrorResponse(err, { status: 502, code: 'GOOGLE_TOKEN_EXCHANGE_FAILED', message: 'Google token exchange failed.' });
+    return fail(res, failure.status, failure.code, failure.message, failure.details);
   }
 });
 
@@ -147,17 +143,21 @@ app.post('/oauth/token/refresh', async (req: Request, res: Response) => {
   try {
     const result = await tokenRefreshService.execute(req.body || {}, credential);
     return ok(res, result);
-  } catch (err: any) {
-    return fail(res, err.status || 502, err.code || 'GOOGLE_TOKEN_REFRESH_FAILED', err.message, err.details);
+  } catch (err) {
+    const failure = gauthErrorResponse(err, { status: 502, code: 'GOOGLE_TOKEN_REFRESH_FAILED', message: 'Google token refresh failed.' });
+    return fail(res, failure.status, failure.code, failure.message, failure.details);
   }
 });
 
 app.post('/oauth/logout', async (req: Request, res: Response) => {
+  const project = readRequestProject(req);
+  if (!project.ok) return fail(res, project.status, project.code, project.message);
   try {
     const result = await logoutService.execute(req.body || {});
     return ok(res, result);
-  } catch (err: any) {
-    return fail(res, err.status || 502, err.code || 'GOOGLE_LOGOUT_FAILED', err.message);
+  } catch (err) {
+    const failure = gauthErrorResponse(err, { status: 502, code: 'GOOGLE_LOGOUT_FAILED', message: 'Google token revocation failed.' });
+    return fail(res, failure.status, failure.code, failure.message);
   }
 });
 

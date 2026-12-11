@@ -4,12 +4,12 @@ import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { LogOutIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorPanel } from "@/components/patterns/notices";
 import { DescriptionList, Panel } from "@/components/patterns/panel";
 import { MANAGEMENT_SIGN_OUT_EVENT } from "@/components/management-auth-gate";
 import { useOrganization } from "@/features/control-plane/view-models/use-organization";
-import { cn } from "@/lib/utils";
 
 const THEMES = [
   { value: "system", label: "System" },
@@ -51,23 +51,14 @@ export function AccountPanel() {
           {
             label: "Theme",
             value: mounted ? (
-              <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-md border bg-muted/40 p-0.5">
-                {THEMES.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={(theme ?? "system") === option.value}
-                    onClick={() => setTheme(option.value)}
-                    className={cn(
-                      "rounded-[5px] px-2.5 py-0.5 text-xs",
-                      (theme ?? "system") === option.value ? "bg-background font-medium shadow-xs" : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="Theme"
+                value={(theme ?? "system") as (typeof THEMES)[number]["value"]}
+                onValueChange={setTheme}
+                options={THEMES}
+                className="inline-flex rounded-md border bg-muted/40 p-0.5"
+                itemClassName="rounded-[5px] px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground data-checked:bg-background data-checked:font-medium data-checked:text-foreground data-checked:shadow-xs"
+              />
             ) : (
               <Skeleton className="h-6 w-40" />
             ),

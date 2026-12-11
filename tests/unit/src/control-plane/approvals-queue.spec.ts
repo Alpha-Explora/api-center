@@ -4,7 +4,7 @@ import type { ConsoleRequest } from "../../../../apps/gateway/src/domains/contro
 import type { ConsoleActor } from "../../../../apps/gateway/src/domains/control-plane/console-access.policy";
 import { ConsoleAccessService } from "../../../../apps/gateway/src/domains/control-plane/console-access.service";
 import { ApprovalsQueueController } from "../../../../apps/gateway/src/domains/control-plane/approvals-queue.controller";
-import { ApprovalsQueueService } from "../../../../apps/gateway/src/domains/control-plane/approvals-queue.service";
+import { ApprovalsQueueService, QUEUE_PENDING_LIMIT } from "../../../../apps/gateway/src/domains/control-plane/approvals-queue.service";
 import { buildApprovalItems } from "../../../../apps/gateway/src/domains/control-plane/approvals-queue";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
 
@@ -114,6 +114,27 @@ describe("approvals queue", () => {
     ]);
     expect(listPending).toHaveBeenCalledWith("environment.activate_live", undefined);
     expect(prisma.tenantSettings).toContain("platform");
+  });
+
+  it("reads only the projects its items name in the platform view, not every project", async () => {
+    prisma.cpProject.rows.push({ id: id("prj", 99), organizationId: OTHER, slug: "idle", name: "Idle" });
+    const findProjects = jest.spyOn(prisma.cpProject, "findMany");
+    await controller.all(undefined, req(member("ops@example.test", true)));
+
+    expect(findProjects).toHaveBeenCalledTimes(1);
+    const where = findProjects.mock.calls[0][0]?.where as { id: { in: string[] } };
+    expect([...where.id.in].sort()).toEqual([BILLING, ELSEWHERE, SHOP].sort());
+  });
+
+  it("caps each kind of waiting item and keeps the longest-waiting ones", async () => {
+    const pending = prisma.cpApiAccessRequest.rows.find((row) => row.status === "pending")!;
+    for (let index = 0; index < QUEUE_PENDING_LIMIT + 5; index += 1) {
+      prisma.cpApiAccessRequest.rows.push({ ...pending, id: `acr_extra_${index}`, createdAt: new Date(Date.UTC(2026, 11, 1) + index * 1000) });
+    }
+    const { data } = await controller.forOrganization(ORG, undefined, req(member("owner@example.test")));
+    const accessItems = data.filter((item) => item.kind === "api_access").map((item) => item.id);
+    expect(accessItems).toHaveLength(QUEUE_PENDING_LIMIT);
+    expect(accessItems).toContain(id("acr", 1));
   });
 
   it("refuses the cross-organization queue to organization members", async () => {

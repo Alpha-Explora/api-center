@@ -1,7 +1,7 @@
 // One HTTPS call to APICenter: the application key, a per-attempt timeout, retries for failures
 // that are safe to repeat, an idempotency key on every write (reused across those retries), and
 // typed errors. Uses only fetch and Web APIs, so it runs on Node, Deno, Bun and edge runtimes.
-import { ApiCenterError, ConnectionError, errorFor } from './errors.js';
+import { ApiCenterError, ConnectionError, IdempotencyError, errorFor } from './errors.js';
 import type { RequestHooks, RequestOptions } from '../types.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH';
@@ -14,6 +14,11 @@ export interface ApiRequest {
   /** A write carries an Idempotency-Key, generated unless the caller supplied one. */
   write?: boolean;
   idempotencyKey?: string;
+  /**
+   * False for a call that must reach the server at most once even on a connection failure, such as
+   * exchanging a single-use OAuth code: a retry after the first attempt was spent can only fail.
+   */
+  retry?: boolean;
   options?: RequestOptions;
 }
 
@@ -124,6 +129,11 @@ export class ApiCenterTransport {
   }
 
   async request<T>(request: ApiRequest): Promise<T> {
+    return (await this.requestWithHeaders<T>(request)).data;
+  }
+
+  /** Like request, and also returns the response headers, for a list whose next page is named in a header. */
+  async requestWithHeaders<T>(request: ApiRequest): Promise<{ data: T; headers: Headers }> {
     const signal = request.options?.signal;
     if (signal?.aborted) throw abortError(signal);
 
@@ -151,6 +161,7 @@ export class ApiCenterTransport {
     const body = request.body === undefined ? undefined : JSON.stringify(request.body);
     const timeoutMs = request.options?.timeoutMs ?? this.timeoutMs;
 
+    let firstError: ApiCenterError | undefined;
     for (let attempt = 1; ; attempt += 1) {
       this.hooks.onRequest?.({ method: request.method, url, attempt, idempotencyKey });
       const started = Date.now();
@@ -160,13 +171,18 @@ export class ApiCenterTransport {
         const text = await response.text();
         const result = this.decode<T>(response, text);
         this.hooks.onResponse?.({ method: request.method, url, attempt, status: response.status, durationMs: Date.now() - started, requestId: this.requestId(response) });
-        return result;
+        return { data: result, headers: response.headers };
       } catch (caught) {
         if (signal?.aborted) throw abortError(signal);
         if (!(caught instanceof ApiCenterError)) throw caught;
         error = caught;
         this.hooks.onResponse?.({ method: request.method, url, attempt, status: error.status, durationMs: Date.now() - started, requestId: error.requestId, error });
       }
+      // A retried write answered with an idempotency conflict (outcome unknown, or still in progress) only
+      // says the first attempt's fate is unsettled; the first attempt's error is the one that explains it.
+      if (firstError && request.write && error instanceof IdempotencyError) throw firstError;
+      firstError ??= error;
+      if (request.retry === false) throw error;
       const delay = this.retryDelay(error, attempt);
       if (delay === undefined) throw error;
       await sleep(delay, signal);

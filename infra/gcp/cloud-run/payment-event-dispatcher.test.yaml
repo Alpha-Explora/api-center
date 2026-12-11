@@ -25,6 +25,11 @@ spec:
                   value: apicenter-alpha-20260623
                 - name: APICENTER_PAYMENT_EVENTS_TOPIC_TEST
                   value: apicenter.payment-events.test
+                - name: DATABASE_SSL_CA
+                  valueFrom:
+                    secretKeyRef:
+                      name: apicenter-database-ssl-ca
+                      key: latest
                 - name: SHARED_SERVICES_DATABASE_URL
                   valueFrom:
                     secretKeyRef:

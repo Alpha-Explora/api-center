@@ -8,7 +8,7 @@ import {
 import { GeocodeService } from './features/geocode/geocode.service';
 import { ReverseGeocodeService } from './features/reverse-geocode/reverse-geocode.service';
 import { GeofenceCheckService } from './features/geofence-check/geofence-check.service';
-import { createGeocodingProvider } from './shared/geocoding-provider';
+import { createGeocodingProvider, GeocodingNoResultError } from './shared/geocoding-provider';
 
 const port = Number(process.env.PORT || 4015);
 const geocoding = createGeocodingProvider();
@@ -43,6 +43,12 @@ function announceDeprecatedFields(res: Response) {
 
 /** The provider's error stays in the log; callers get APICenter's code and message (ADR-0010). */
 function geocodingFailed(res: Response, operation: string, error: unknown) {
+  // No match, or input the provider refuses: an answer about the request, so not a 502 to retry.
+  if (error instanceof GeocodingNoResultError) {
+    return error.reason === 'not_found'
+      ? fail(res, 404, 'GEOCODING_NO_RESULT', 'No location matches this request.')
+      : fail(res, 400, 'INVALID_REQUEST', 'The geocoding request is invalid.');
+  }
   console.warn(JSON.stringify({ type: 'apicenter_geocoding_failed', operation, provider: geocoding.name,
     message: error instanceof Error ? error.message : String(error) }));
   return fail(res, 502, 'GEOCODING_FAILED', 'The address could not be geocoded. Try again later.');

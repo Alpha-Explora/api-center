@@ -4,7 +4,13 @@
 
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../../apps/gateway/src/app.module";
-import { ControlPlaneAdminController } from "../../apps/gateway/src/domains/control-plane/control-plane-admin.controller";
+import { ConsolePeopleController } from "../../apps/gateway/src/domains/control-plane/console-people.controller";
+import { ConsoleProjectsController } from "../../apps/gateway/src/domains/control-plane/console-projects.controller";
+import { ConsolePlansController } from "../../apps/gateway/src/domains/control-plane/console-plans.controller";
+import { ConsoleLiveEnvironmentController } from "../../apps/gateway/src/domains/control-plane/console-live-environment.controller";
+import { ConsoleConfigurationController } from "../../apps/gateway/src/domains/control-plane/console-configuration.controller";
+import { ConsolePublishedApisController } from "../../apps/gateway/src/domains/control-plane/console-published-apis.controller";
+import { ConsoleApplicationsController } from "../../apps/gateway/src/domains/control-plane/console-applications.controller";
 import { ApplicationAccessService } from "../../apps/gateway/src/domains/control-plane/application-access.service";
 import { ConsoleActorGuard } from "../../apps/gateway/src/domains/control-plane/console-actor.guard";
 import { EventDestinationsController } from "../../apps/gateway/src/domains/control-plane/event-destinations/event-destinations.controller";
@@ -18,7 +24,13 @@ describe("control plane wiring", () => {
     process.env.DATABASE_ENABLED = "false";
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     for (const token of [
-      ControlPlaneAdminController,
+      ConsolePeopleController,
+      ConsoleProjectsController,
+      ConsolePlansController,
+      ConsoleLiveEnvironmentController,
+      ConsoleConfigurationController,
+      ConsolePublishedApisController,
+      ConsoleApplicationsController,
       EventDestinationsController,
       PublishedApiProxyController,
       SharedServicesController,

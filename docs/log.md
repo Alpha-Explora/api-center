@@ -1,5 +1,13 @@
 # Documentation bundle changes
 
+## 2026-12-11
+
+- Control plane operations adds the audit fixes rollout: the `apicenter-delivery-events-token` and `apicenter-database-ssl-ca` secrets, migration `20261210001000`, deploying the gateway before email and SMS, and the 15-day PayMongo signature window. The stale `sms.yaml`/`otp.yaml` reference points at the deployed workspace exports.
+- Payment event outbox operations describes the single-row inline publish, stats over unpublished rows only, and 90-day retention of published rows.
+- The payments guides describe paging plan and payment-link lists (`limit`, `cursor`, `X-Next-Cursor`) and the SDK's `list()`/`listAll()`; the OpenAPI documents the parameters and header.
+- Control plane operations lists the provider-credential grants the SMS, OTP and Google sign-in runtimes need and the checks to run before deploying. The gauth runbook and shared-service database roles use the deployed manifests' secret names; the bare-named manifests are removed.
+- AGENTS.md describes what the boundary checks enforce; the feature escalation plan points at the split console controllers.
+
 ## 2026-11-25
 
 - Documented feature requests, named operators and approvals, per-project payout pilots, emergency pauses, the settlement hold, SMS and OTP daily limits and destination rules. The feature escalation plan tracks rollout and release.

@@ -14,8 +14,13 @@ import {
   type SubmitResult,
   type TransferRequest,
 } from './money-mover';
+import type { Unchecked } from '../../shared/unchecked';
 
-type ProviderTransfer = Record<string, any>;
+type ProviderTransfer = Record<string, Unchecked>;
+
+/** The page size PayMongo allows, and how many pages a reference lookup reads at most. */
+const LOOKUP_PAGE_SIZE = 100;
+const LOOKUP_MAX_PAGES = 50;
 
 export class PayMongoMoneyMover implements MoneyMover {
   async submit(request: TransferRequest): Promise<SubmitResult> {
@@ -62,14 +67,29 @@ export class PayMongoMoneyMover implements MoneyMover {
         throw error;
       }
     }
-    const response = await paymongoRequest('/v2/batch_transfers?limit=100', { account });
-    const batches: ProviderTransfer[] = Array.isArray(response?.data) ? response.data : [];
-    for (const batch of batches) {
-      for (const candidate of fields(batch)?.transfers ?? []) {
-        const transfer = fields(candidate);
-        if (transfer?.reference_number === key.referenceNumber) return found(transfer);
+    // Batches are listed newest first. Page back until a batch older than `since`, so a busy wallet's
+    // transfer is still found after it falls off the first page.
+    let after: string | undefined;
+    for (let page = 0; page < LOOKUP_MAX_PAGES; page += 1) {
+      const query = `limit=${LOOKUP_PAGE_SIZE}${after ? `&after=${encodeURIComponent(after)}` : ''}`;
+      const response = await paymongoRequest(`/v2/batch_transfers?${query}`, { account });
+      const batches: ProviderTransfer[] = Array.isArray(response?.data) ? response.data : [];
+      let reachedSince = false;
+      for (const batch of batches) {
+        const batchFields = fields(batch);
+        for (const candidate of batchFields?.transfers ?? []) {
+          const transfer = fields(candidate);
+          if (transfer?.reference_number === key.referenceNumber) return found(transfer);
+        }
+        const createdAt = timestampOf(batchFields?.created_at);
+        if (createdAt !== null && createdAt < key.since.getTime()) reachedSince = true;
       }
+      const last = batches[batches.length - 1];
+      if (reachedSince || response?.has_more !== true || typeof last?.id !== 'string') return { found: false };
+      after = last.id;
     }
+    console.warn(JSON.stringify({ type: 'apicenter_payout_lookup_truncated', merchantAccountId: account.id,
+      referenceNumber: key.referenceNumber, pages: LOOKUP_MAX_PAGES }));
     return { found: false };
   }
 
@@ -105,6 +125,16 @@ function found(transfer: ProviderTransfer | undefined): LookupResult {
     fee: amountOrNull(transfer.fee),
     failureCode: toTransferFailure(transfer.error_code ?? transfer.failure_code ?? transfer.errors?.[0]?.code ?? null),
   };
+}
+
+/** A PayMongo timestamp (Unix seconds, or an ISO string) in milliseconds, or null when absent. */
+function timestampOf(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value * 1000;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
 }
 
 function transferStatus(status: unknown): 'pending' | 'succeeded' | 'failed' {

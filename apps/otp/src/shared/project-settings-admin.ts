@@ -1,6 +1,5 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { DEFAULT_SMS_PREFIXES, parseSmsDeliverySettings, smsDailyLimitDefault } from '@apicenter/runtime';
+import { DEFAULT_SMS_PREFIXES, parseSmsDeliverySettings, smsDailyLimitDefault, requireAdminToken } from '@apicenter/runtime';
 import type { OtpRepositoryInterface } from './otp-repository.interface';
 import {
   DEFAULT_OTP_MESSAGE_TEMPLATE,
@@ -21,10 +20,7 @@ const DEFAULTS = {
 /** GET reads, PUT replaces and DELETE clears one project environment's OTP settings. */
 export function createOtpSettingsAdminHandler(deps: { store: OtpRepositoryInterface; expectedToken: string | undefined }) {
   return async (req: Request, res: Response): Promise<void> => {
-    if (!tokenMatches(req.header('X-APICenter-Otp-Admin-Token') || undefined, deps.expectedToken)) {
-      res.status(401).json({ error: 'UNAUTHORIZED', message: 'OTP admin token is invalid.' });
-      return;
-    }
+    if (!requireAdminToken(req, res, { header: 'X-APICenter-Otp-Admin-Token', expectedToken: deps.expectedToken, label: 'OTP' })) return;
     const projectId = typeof req.params.projectId === 'string' ? req.params.projectId : undefined;
     const environment = req.params.environment;
     if (!projectId || !/^[A-Za-z0-9_-]{1,200}$/.test(projectId) || (environment !== 'test' && environment !== 'live')) {
@@ -76,9 +72,3 @@ export function createOtpSettingsAdminHandler(deps: { store: OtpRepositoryInterf
   };
 }
 
-function tokenMatches(candidate: string | undefined, expected: string | undefined): boolean {
-  if (!candidate || !expected) return false;
-  const candidateHash = createHash('sha256').update(candidate).digest();
-  const expectedHash = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(candidateHash, expectedHash);
-}

@@ -54,24 +54,32 @@ export class LinkedAccountOnboarding<Details = MerchantDetails> {
     return record ? this.view(record) : null;
   }
 
+  // PayMongo is never called while the project lock (a database transaction) is held: each step reads
+  // the record, calls the provider outside the lock, then takes the lock only to record the result if the
+  // record is still in the state the call was made for. Every provider write is keyed by the record, so a
+  // step two requests run at once is applied once at PayMongo.
+
   async start(context: LinkedAccountContext, details: Details) {
     await this.switches.assertEnabledFor(context.environment, context.projectId);
     const provider = this.requireProvider();
     const id = await this.ensureCreated(context, provider);
-    await this.store.lock(context.environment, context.projectId, async (query) => {
-      const record = await this.owned(context, id, query);
-      if (record.status === 'created' && record.providerAccountId) {
-        unwrap(await provider.submitDetails(record.providerAccountId, details));
-        await this.update(record, { type: 'details_submitted' }, query);
-      }
-    });
+    const created = await this.owned(context, id);
+    if (created.status === 'created' && created.providerAccountId) {
+      unwrap(await provider.submitDetails(created.providerAccountId, details));
+      await this.store.lock(context.environment, context.projectId, async (query) => {
+        const record = await this.owned(context, id, query);
+        if (record.status === 'created' && record.providerAccountId === created.providerAccountId) {
+          await this.update(record, { type: 'details_submitted' }, query);
+        }
+      });
+    }
+    const submitted = await this.owned(context, id);
+    if (submitted.status !== 'details_submitted' || !submitted.providerAccountId) return this.view(submitted);
+    const link = unwrap(await provider.issueVerificationLink(submitted.providerAccountId, `${submitted.id}:initial`));
     return this.store.lock(context.environment, context.projectId, async (query) => {
       const record = await this.owned(context, id, query);
-      if (record.status === 'details_submitted' && record.providerAccountId) {
-        const link = unwrap(await provider.issueVerificationLink(record.providerAccountId, `${record.id}:initial`));
-        return this.recordLink(record, link, query);
-      }
-      return this.view(record);
+      if (record.status !== 'details_submitted' || record.providerAccountId !== submitted.providerAccountId) return this.view(record);
+      return this.recordLink(record, link, query);
     });
   }
 
@@ -103,37 +111,49 @@ export class LinkedAccountOnboarding<Details = MerchantDetails> {
   async reissueVerificationLink(context: LinkedAccountContext, id: string, requestKey: string) {
     await this.switches.assertEnabledFor(context.environment, context.projectId);
     const provider = this.requireProvider();
+    const before = this.reissuable(await this.owned(context, id));
+    const link = unwrap(await provider.issueVerificationLink(before.providerAccountId,
+      before.payeeId ? `${before.id}:reissue:${requestKey}` : requestKey));
     return this.store.lock(context.environment, context.projectId, async (query) => {
-      const record = await this.owned(context, id, query);
-      if (record.status === 'manual_review') {
-        throw new PayMongoError('Verification attempts are exhausted', 409, 'VERIFICATION_ATTEMPTS_EXHAUSTED');
-      }
-      if (!record.providerAccountId || !['details_submitted', 'verification_pending', 'verification_failed'].includes(record.status)) {
-        throw this.invalidState();
-      }
-      const link = unwrap(await provider.issueVerificationLink(record.providerAccountId,
-        record.payeeId ? `${record.id}:reissue:${requestKey}` : requestKey));
+      const record = this.reissuable(await this.owned(context, id, query));
+      if (record.providerAccountId !== before.providerAccountId) throw this.invalidState();
       return this.recordLink(record, link, query);
     });
+  }
+
+  /** A record a verification link may be issued for, or the error that says why not. */
+  private reissuable(record: LinkedAccountRecord): LinkedAccountRecord & { providerAccountId: string } {
+    if (record.status === 'manual_review') {
+      throw new PayMongoError('Verification attempts are exhausted', 409, 'VERIFICATION_ATTEMPTS_EXHAUSTED');
+    }
+    if (!record.providerAccountId || !['details_submitted', 'verification_pending', 'verification_failed'].includes(record.status)) {
+      throw this.invalidState();
+    }
+    return record as LinkedAccountRecord & { providerAccountId: string };
   }
 
   async advance(context: LinkedAccountContext, id: string) {
     await this.switches.assertEnabledFor(context.environment, context.projectId);
     const provider = this.requireProvider();
+    const before = await this.owned(context, id);
+    const accountId = before.providerAccountId;
+    if (!accountId) return this.view(before);
+    const action = nextAction(before, this.now());
+    let event: LifecycleEvent;
+    if (action === 'activate') {
+      unwrap(await provider.activate(accountId));
+      event = isSandboxAccountId(accountId) ? { type: 'activated', wallet: null } : { type: 'activation_requested' };
+    } else if (action === 'request_payment_methods' && !before.payeeId && !isSandboxAccountId(accountId)) {
+      unwrap(await provider.requestPaymentMethods(accountId));
+      event = { type: 'payment_methods_requested' };
+    } else {
+      return this.view(before);
+    }
     return this.store.lock(context.environment, context.projectId, async (query) => {
-      let record = await this.owned(context, id, query);
-      if (!record.providerAccountId) return this.view(record);
-      const action = nextAction(record, this.now());
-      if (action === 'activate') {
-        unwrap(await provider.activate(record.providerAccountId));
-        record = isSandboxAccountId(record.providerAccountId)
-          ? await this.update(record, { type: 'activated', wallet: null }, query)
-          : await this.update(record, { type: 'activation_requested' }, query);
-      } else if (action === 'request_payment_methods' && !record.payeeId && !isSandboxAccountId(record.providerAccountId)) {
-        unwrap(await provider.requestPaymentMethods(record.providerAccountId));
-        record = await this.update(record, { type: 'payment_methods_requested' }, query);
-      }
-      return this.view(record);
+      const record = await this.owned(context, id, query);
+      // Another request or a provider event moved the record on while PayMongo was called.
+      if (record.providerAccountId !== accountId || nextAction(record, this.now()) !== action) return this.view(record);
+      return this.view(await this.update(record, event, query));
     });
   }
 

@@ -8,6 +8,7 @@ import type { ApprovalRequestService } from "../../../../apps/gateway/src/domain
 import { EventDestinationService, ROTATION_OVERLAP_MS } from "../../../../apps/gateway/src/domains/control-plane/event-destinations/event-destination.service";
 import { createMemoryWebhookConfigStore } from "../../../../apps/gateway/src/domains/control-plane/event-destinations/webhook-config-store";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000201";
 const actor = "admin@example.test";
@@ -24,7 +25,7 @@ beforeEach(() => {
   prisma = createFakeControlPlanePrisma();
   prisma.organization.rows.push({ id: ORG, status: "active" });
   const db = prisma as unknown as PrismaService;
-  const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+  const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
   admin = new ControlPlaneAdminService(db, audit);
   provisioner = { provision: jest.fn().mockResolvedValue({ subscriptionName: "apicenter.payment-events.test.app_x" }) };
   webhookConfigs = createMemoryWebhookConfigStore();
@@ -181,7 +182,7 @@ describe("webhook destinations", () => {
   it("never rotates or disables a live webhook through the test environment", async () => {
     const { project, scope: test } = await setup();
     const approvals = { assertApprovedForAction: jest.fn() } as unknown as ApprovalRequestService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     await new LiveEnvironmentService(prisma as unknown as PrismaService, approvals, audit).provision(ORG, project.id, actor);
     const live = { ...test, environmentKind: "live" as const };
     await admin.setCapability(live, "payments", true, actor);

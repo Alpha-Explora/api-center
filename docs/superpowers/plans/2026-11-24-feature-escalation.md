@@ -6,7 +6,7 @@ owner: platform-maintainers
 audience: [engineers, maintainers, agents]
 last_verified: "unverified"
 verification: unverified
-sources: [apps/gateway/src/domains/control-plane/console-access.policy.ts, apps/gateway/src/domains/control-plane/control-plane-admin.controller.ts, apps/gateway/src/domains/control-plane/quota.service.ts, apps/gateway/src/domains/control-plane/capability-configuration.service.ts, apps/gateway/src/domains/control-plane/payouts-console.controller.ts, apps/gateway/src/domains/control-plane/approvals-queue.ts, apps/payments/src/features/payouts/payout-executor.ts, apps/payments/src/features/linked-accounts/linked-accounts-switch.ts, apps/payments/src/features/linked-accounts/payee-onboarding.routes.ts]
+sources: [apps/gateway/src/domains/control-plane/console-access.policy.ts, apps/gateway/src/domains/control-plane/console-plans.controller.ts, apps/gateway/src/domains/control-plane/console-applications.controller.ts, apps/gateway/src/domains/control-plane/capability-configuration.use-case.ts, apps/gateway/src/domains/control-plane/features/feature-gated-change.ts, apps/gateway/src/domains/control-plane/quota.service.ts, apps/gateway/src/domains/control-plane/capability-configuration.service.ts, apps/gateway/src/domains/control-plane/payouts-console.controller.ts, apps/gateway/src/domains/control-plane/approvals-queue.ts, apps/payments/src/features/payouts/payout-executor.ts, apps/payments/src/features/linked-accounts/linked-accounts-switch.ts, apps/payments/src/features/linked-accounts/payee-onboarding.routes.ts]
 ---
 # Feature Escalation Implementation Plan
 
@@ -221,7 +221,7 @@ Rules that apply to every feature:
 **Files:**
 - Create: `apps/gateway/src/domains/control-plane/features/feature-gate.ts`
 - Modify:
-  - `apps/gateway/src/domains/control-plane/control-plane-admin.controller.ts`, at three routes: `PUT ${ENV}/plan` (around line 393), `PUT ${ENV}/capabilities/:capability` (around 676) and `PUT ${ENV}/capabilities/:capability/configuration` (around 546)
+  - Three console routes (the console controller has since been split per resource): `PUT ${ENV}/plan` in `console-plans.controller.ts`, `PUT ${ENV}/capabilities/:capability` in `console-applications.controller.ts` (both through `features/feature-gated-change.ts`), and `PUT ${ENV}/capabilities/:capability/configuration`, whose gates are in `capability-configuration.use-case.ts`
   - `apps/gateway/src/domains/control-plane/payouts-console.controller.ts`:
     - The `PUT linked-account/enabled` route becomes `WRITE` instead of `OPERATE`, and is gated when `enabled` is true.
     - Add an `OPERATE` route, `PUT project-features/:feature` (`payouts_sending` or `payee_wallets`), that forwards to the Task 5 runtime route. It is how an operator switches these on or off directly; nobody else has a direct route.
@@ -687,7 +687,7 @@ Rules that apply to every feature:
 - Modify:
   - `prisma/schema.prisma` (`CpQuotaPolicy`)
   - `quota.service.ts`: create and `policyProject`
-  - `control-plane-admin.controller.ts`: `PUT organizations/:organizationId/quota-policies/:policyId/status`, around line 440
+  - `console-plans.controller.ts`: `PUT organizations/:organizationId/quota-policies/:policyId/status`
   - Console: the quotas page shows "Set by your organization" on locked policies
 - Test: the existing quotas spec and the console `quotas.test.ts`
 

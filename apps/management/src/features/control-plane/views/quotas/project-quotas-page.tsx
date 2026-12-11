@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GaugeIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,13 +12,12 @@ import { GuardedButton } from "@/components/patterns/guarded-button";
 import { ErrorPanel } from "@/components/patterns/notices";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Panel } from "@/components/patterns/panel";
-import { quotas } from "../../data/quotas";
 import { PROJECT_ADMIN_REASON } from "../../model/access";
-import { EMPTY_QUOTA_FORM, policiesForEnvironment, quotaFormToBody, type QuotaForm, type QuotaFormErrors, type QuotaPolicy } from "../../model/quotas";
+import { EMPTY_QUOTA_FORM, policiesForEnvironment, quotaFormToBody, type QuotaForm, type QuotaFormErrors, type QuotaPolicy, type QuotaPolicyBody } from "../../model/quotas";
 import { RequireEnvironment, useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
+import { useCreateProjectPolicy, useProjectQuotaPolicies, useToggleQuotaPolicyStatus } from "../../view-models/quotas";
 import { baseMeter } from "../../model/observability";
-import { observabilityKeys, useQuotaUsage } from "../../view-models/observability";
+import { useQuotaUsage } from "../../view-models/observability";
 import { QuotaMeterBar } from "./quota-meter";
 import { PlanPicker } from "./plan-picker";
 import { QUOTA_LIMITATIONS, QUOTA_RULES, QuotaPolicyFields, QuotaPolicyTable, statusChangeCopy } from "./quota-parts";
@@ -36,26 +34,17 @@ export function ProjectQuotasPage() {
 
 function ProjectQuotas() {
   const { organizationId, project, kind, access, canManage } = useProjectEnvironment();
-  const client = useQueryClient();
-  const key = [...cpKeys.project(organizationId, project.id), "quota-policies"];
-  const policies = useQuery({ queryKey: key, queryFn: () => quotas.projectPolicies(organizationId, project.id) });
+  const policies = useProjectQuotaPolicies(organizationId, project.id);
   const [creating, setCreating] = useState(false);
   const [changing, setChanging] = useState<QuotaPolicy | null>(null);
   const [editing, setEditing] = useState<QuotaPolicy | null>(null);
   const [deleting, setDeleting] = useState<QuotaPolicy | null>(null);
-  const refreshPolicies = () => {
-    void client.invalidateQueries({ queryKey: key });
-    void client.invalidateQueries({ queryKey: observabilityKeys.quotaUsage(organizationId, project.id, kind) });
-  };
-  const setStatus = useMutation({
-    mutationFn: (policy: QuotaPolicy) => quotas.setStatus(organizationId, policy.id, policy.status === "active" ? "disabled" : "active"),
+  const setStatus = useToggleQuotaPolicyStatus(organizationId, {
     onSuccess: (updated) => {
       toast.success(updated.status === "active" ? "Policy enabled" : "Policy disabled");
       setChanging(null);
-      void client.invalidateQueries({ queryKey: key });
-      void client.invalidateQueries({ queryKey: observabilityKeys.quotaUsage(organizationId, project.id, kind) });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
   const usage = useQuotaUsage(organizationId, project.id, kind);
   const meters = new Map((usage.data?.meters ?? []).flatMap((meter) => (meter.policyId ? [[meter.policyId, meter] as const] : [])));
@@ -164,17 +153,10 @@ function ProjectQuotas() {
         )}
       </Panel>
 
-      <CreateProjectPolicySheet
-        open={creating}
-        onOpenChange={setCreating}
-        onCreated={() => {
-          void client.invalidateQueries({ queryKey: key });
-          void client.invalidateQueries({ queryKey: observabilityKeys.quotaUsage(organizationId, project.id, kind) });
-        }}
-      />
+      <CreateProjectPolicySheet open={creating} onOpenChange={setCreating} />
 
-      <EditQuotaPolicySheet organizationId={organizationId} policy={editing} onOpenChange={(open) => !open && setEditing(null)} onSaved={refreshPolicies} />
-      <DeleteQuotaPolicyDialog organizationId={organizationId} policy={deleting} onOpenChange={(open) => !open && setDeleting(null)} onDeleted={refreshPolicies} />
+      <EditQuotaPolicySheet organizationId={organizationId} policy={editing} onOpenChange={(open) => !open && setEditing(null)} />
+      <DeleteQuotaPolicyDialog organizationId={organizationId} policy={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
 
       <ConfirmDialog
         open={changing !== null}
@@ -199,17 +181,15 @@ function LoadingRows() {
   );
 }
 
-function CreateProjectPolicySheet({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: () => void }) {
+function CreateProjectPolicySheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { organizationId, project, kind } = useProjectEnvironment();
   const [form, setForm] = useState<QuotaForm>(EMPTY_QUOTA_FORM);
   const [errors, setErrors] = useState<QuotaFormErrors>({});
-  const [confirming, setConfirming] = useState<Parameters<typeof quotas.createProjectPolicy>[2] | null>(null);
-  const create = useMutation({
-    mutationFn: (body: Parameters<typeof quotas.createProjectPolicy>[2]) => quotas.createProjectPolicy(organizationId, project.id, body),
+  const [confirming, setConfirming] = useState<QuotaPolicyBody | null>(null);
+  const create = useCreateProjectPolicy(organizationId, project.id, kind, {
     onSuccess: () => {
       toast.success(`Policy created for ${kind}`);
       close(false);
-      onCreated();
     },
   });
 

@@ -7,6 +7,7 @@ import { RuntimeContextSigner } from "../../../../apps/gateway/src/domains/contr
 import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane/quota.service";
 import { WhoAmIController } from "../../../../apps/gateway/src/domains/control-plane/whoami.controller";
 import { createFakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-0000000000f1";
 const actor = "admin@example.test";
@@ -20,7 +21,7 @@ describe("whoami", () => {
     const prisma = createFakeControlPlanePrisma();
     prisma.organization.rows.push({ id: ORG, status: "active" });
     const db = prisma as unknown as PrismaService;
-    const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+    const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
     const { privateKey } = generateKeyPairSync("ed25519");
     admin = new ControlPlaneAdminService(db, audit);
     access = new ApplicationAccessService(

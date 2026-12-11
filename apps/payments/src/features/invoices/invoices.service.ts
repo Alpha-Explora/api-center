@@ -1,6 +1,7 @@
 import { isMockMode, paymongoRequest } from '../../shared/paymongo-client';
+import type { Unchecked } from '../../shared/unchecked';
 
-function invoice(data: any) {
+function invoice(data: Unchecked) {
   const attributes = data?.attributes || {};
   return {
     invoiceId: data.id,

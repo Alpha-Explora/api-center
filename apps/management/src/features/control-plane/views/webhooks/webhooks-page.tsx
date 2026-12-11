@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontalIcon, PlusIcon, WebhookIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,15 +17,13 @@ import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { projectHref } from "@/lib/app-navigation";
 import { formatDateTime } from "@/lib/format";
-import { controlPlane } from "../../data/control-plane-repository";
-import { eventDestinations } from "../../data/event-destinations";
 import { environmentWriteReason } from "../../model/access";
 import type { Application } from "../../model/control-plane";
 import { TRANSPORT_LABELS, destinationEndpoint, sortDestinations, type EventDestination } from "../../model/event-destinations";
 import { eventTypesSummary, type EventTypeDefinition } from "../../model/event-types";
-import { eventDestinationsKey, useEventDestinations, useEventTypeCatalogue, usePaymentsEnabled } from "../../view-models/event-destinations";
+import { useEnvironmentApplications } from "../../view-models/applications";
+import { useDisableDestination, useEventDestinations, useEventTypeCatalogue, usePaymentsEnabled, useRotateWebhookSecret } from "../../view-models/event-destinations";
 import { RequireEnvironment, useProjectEnvironment } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
 import { CreateDestinationSheet } from "./create-destination-sheet";
 import { WebhookDeliveriesPanel } from "./webhook-deliveries-panel";
 import { WebhookSecretDialog, type IssuedSigningSecret } from "./webhook-secret-dialog";
@@ -43,14 +40,9 @@ export function WebhooksPage() {
 }
 
 function Webhooks() {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
-  const scope = { organizationId, projectId: project.id, kind };
+  const { project, kind, canWrite } = useProjectEnvironment();
   const destinations = useEventDestinations();
-  const applications = useQuery({
-    queryKey: cpKeys.applications(organizationId, project.id, kind),
-    queryFn: () => controlPlane.applications(organizationId, project.id, kind),
-  });
+  const applications = useEnvironmentApplications();
   const paymentsEnabled = usePaymentsEnabled();
   const [creating, setCreating] = useState(false);
   const [issued, setIssued] = useState<IssuedSigningSecret | null>(null);
@@ -58,14 +50,12 @@ function Webhooks() {
   const [disabling, setDisabling] = useState<EventDestination | null>(null);
   const [filtering, setFiltering] = useState<EventDestination | null>(null);
   const catalogue = useEventTypeCatalogue();
-  const refresh = () => client.invalidateQueries({ queryKey: eventDestinationsKey(organizationId, project.id, kind) });
 
   const appNames = new Map((applications.data ?? []).map((application) => [application.id, application.name]));
   const nameOf = (destination: EventDestination | null) =>
     destination ? (appNames.get(destination.recipientApplicationId) ?? destination.recipientApplicationId) : "";
 
-  const rotate = useMutation({
-    mutationFn: (destination: EventDestination) => eventDestinations.rotateSecret(scope, destination.id),
+  const rotate = useRotateWebhookSecret({
     onSuccess: (result, destination) => {
       setRotating(null);
       setIssued({
@@ -74,18 +64,15 @@ function Webhooks() {
         previousSecretExpiresAt: result.previousSecretExpiresAt,
         rotated: true,
       });
-      void refresh();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
-  const disable = useMutation({
-    mutationFn: (destination: EventDestination) => eventDestinations.disable(scope, destination.id),
+  const disable = useDisableDestination({
     onSuccess: (_, destination) => {
       setDisabling(null);
       toast.success(`Disabled ${nameOf(destination)}'s destination`);
-      void refresh();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
 
   const rows = sortDestinations(destinations.data ?? []);

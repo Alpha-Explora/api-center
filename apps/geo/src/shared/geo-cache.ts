@@ -21,14 +21,17 @@ export interface GeoCacheInput {
 
 export interface GeoCacheOptions {
   ttlMs?: number;
+  /** Most results held at once (GEO_CACHE_MAX_ENTRIES, 10,000 by default); least recently used go first. */
+  maxEntries?: number;
   store?: CacheStore;
 }
 
 export function createGeoCache({
   ttlMs = Number(process.env.GEO_CACHE_TTL_MS || 5 * 60 * 1000),
-  store = createMemoryCacheStore(),
+  maxEntries = Number(process.env.GEO_CACHE_MAX_ENTRIES || 10_000),
+  store = createMemoryCacheStore({ maxEntries }),
 }: GeoCacheOptions = {}) {
-  const inFlight = new Map<string, Promise<any>>();
+  const inFlight = new Map<string, Promise<unknown>>();
 
   function keyFor(input: GeoCacheInput): string {
     if (input.type === 'reverse') {
@@ -60,7 +63,7 @@ export function createGeoCache({
     }
 
     if (inFlight.has(key)) {
-      const value = await inFlight.get(key)!;
+      const value = (await inFlight.get(key)!) as T;
       return { ...value, cacheStatus: 'miss' };
     }
 

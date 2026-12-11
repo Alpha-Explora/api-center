@@ -8,6 +8,7 @@ import { z } from "zod";
 import { newResourceId } from "../application-credential";
 import type { EnvironmentScope } from "../control-plane-admin.service";
 import { withTenant, type TenantDb } from "../tenant-transaction";
+import { isUniqueViolation } from "../control-plane-audit";
 import { FEATURE_CATALOG, featureKeySchema, type FeatureKey } from "./feature-catalog";
 import { parseChange } from "./feature-gate";
 import { FeatureNotifications } from "./feature-notifications";
@@ -65,7 +66,7 @@ export class FeatureRequestService {
         },
       })));
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      if (isUniqueViolation(error)) {
         throw new AppError("A request for this feature is already pending", 409, "FEATURE_REQUEST_PENDING");
       }
       throw error;

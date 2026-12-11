@@ -1,10 +1,10 @@
-import { z } from "zod";
 import { createdOrganizationSchema, organizationSchema, organizationSummarySchema } from "../model/organizations";
-import { call, org, send } from "./http";
+import { call, callAll, org, send } from "./http";
 
 /** Platform-operator routes: every organization, and creating, renaming and suspending them. */
 export const organizationsAdmin = {
-  list: () => call(z.array(organizationSummarySchema), "organizations"),
+  /** Every organization, read page by page (the gateway pages this list). */
+  list: () => callAll(organizationSummarySchema, "organizations?limit=200"),
   create: (input: { name: string; slug: string; ownerEmail?: string }) => call(createdOrganizationSchema, "organizations", send("POST", input)),
   rename: (organizationId: string, input: { name: string; slug: string }) => call(organizationSchema, org(organizationId), send("PUT", input)),
   /** Renames an organization, keeping its slug; its owners may do this as well as platform operators. */

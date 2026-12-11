@@ -1,6 +1,5 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { DEFAULT_SMS_PREFIXES, parseSmsDeliverySettings, smsDailyLimitDefault } from '@apicenter/runtime';
+import { DEFAULT_SMS_PREFIXES, parseSmsDeliverySettings, smsDailyLimitDefault, requireAdminToken } from '@apicenter/runtime';
 import type { SmsRepositoryInterface } from './sms-repository.interface';
 import { isValidSmsSenderId } from './project-sender';
 
@@ -12,10 +11,7 @@ export function createSmsSenderAdminHandler(deps: {
   platformSenderConfigured: boolean;
 }) {
   return async (req: Request, res: Response): Promise<void> => {
-    if (!tokenMatches(req.header('X-APICenter-Sms-Admin-Token') || undefined, deps.expectedToken)) {
-      res.status(401).json({ error: 'UNAUTHORIZED', message: 'SMS admin token is invalid.' });
-      return;
-    }
+    if (!requireAdminToken(req, res, { header: 'X-APICenter-Sms-Admin-Token', expectedToken: deps.expectedToken, label: 'SMS' })) return;
     const projectId = typeof req.params.projectId === 'string' ? req.params.projectId : undefined;
     const environment = req.params.environment;
     if (!projectId || !/^[A-Za-z0-9_-]{1,200}$/.test(projectId) || (environment !== 'test' && environment !== 'live')) {
@@ -68,9 +64,3 @@ export function createSmsSenderAdminHandler(deps: {
   };
 }
 
-function tokenMatches(candidate: string | undefined, expected: string | undefined): boolean {
-  if (!candidate || !expected) return false;
-  const candidateHash = createHash('sha256').update(candidate).digest();
-  const expectedHash = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(candidateHash, expectedHash);
-}

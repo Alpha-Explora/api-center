@@ -17,6 +17,7 @@ steps:
     args:
       - -c
       - |
+        set -e
         npm ci
         npm run typecheck
         npm run check:contracts

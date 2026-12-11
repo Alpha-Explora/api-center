@@ -3,7 +3,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { InboxIcon } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
@@ -17,8 +16,7 @@ import { APPROVAL_KIND_LABEL, DECISION_LABEL, approvalHref, type ApprovalItem } 
 import { useApprovals } from "../../view-models/approvals";
 import { useOrganization } from "../../view-models/use-organization";
 import { RelativeTime } from "@/components/patterns/relative-time";
-import { featureAccess } from "../../data/features";
-import { cpKeys } from "../../view-models/query-keys";
+import { useDecideFeatureRequest } from "../../view-models/features";
 
 export function ApprovalsPage() {
   const { organizationId, platformAdmin, setOrganizationId, loading } = useOrganization();
@@ -149,15 +147,12 @@ function ApprovalRow({ item, showOrganization, onOpen }: { item: ApprovalItem; s
 }
 
 function FeatureDecision({ item }: { item: Extract<ApprovalItem, { kind: "feature" }> }) {
-  const client = useQueryClient();
   const [choice, setChoice] = useState<"approve" | "reject" | null>(null);
-  const decision = useMutation({
-    mutationFn: (note: string) => featureAccess.decide(item.id, choice === "approve" ? { approve: true } : { approve: false, note }),
-    onSuccess: () => {
-      toast.success(choice === "approve" ? "Request approved" : "Request rejected");
+  const scope = { organizationId: item.organizationId, projectId: item.projectId, kind: item.environmentKind };
+  const decision = useDecideFeatureRequest(item.id, scope, {
+    onSuccess: (_, input) => {
+      toast.success(input.approve ? "Request approved" : "Request rejected");
       setChoice(null);
-      void client.invalidateQueries({ queryKey: cpKeys.approvalsRoot });
-      void client.invalidateQueries({ queryKey: ["features", item.organizationId, item.projectId, item.environmentKind] });
     },
   });
   return <div className="flex items-center gap-2">
@@ -167,7 +162,7 @@ function FeatureDecision({ item }: { item: Extract<ApprovalItem, { kind: "featur
       title={choice === "approve" ? "Approve feature request" : "Reject feature request"}
       description={item.summary} reasonLabel={choice === "reject" ? "Reason for rejecting" : undefined}
       confirmLabel={choice === "approve" ? "Approve request" : "Reject request"} destructive={choice === "reject"}
-      busy={decision.isPending} onConfirm={(reason) => decision.mutate(reason)}>
+      busy={decision.isPending} onConfirm={(reason) => decision.mutate(choice === "approve" ? { approve: true } : { approve: false, note: reason ?? "" })}>
       {decision.error ? <ErrorPanel error={decision.error} /> : null}
     </ConfirmDialog>
   </div>;

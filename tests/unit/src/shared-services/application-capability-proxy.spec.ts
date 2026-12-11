@@ -29,12 +29,13 @@ function setup(authorize = jest.fn()) {
       headers: { "content-type": "application/json", "x-idempotency-replayed": "true", "set-cookie": "leak=1" },
     }),
   );
+  const recordOutcome = jest.fn().mockResolvedValue(undefined);
   const proxy = new ApplicationCapabilityProxy(
-    { authorize, recordOutcome: jest.fn().mockResolvedValue(undefined) } as unknown as ApplicationAccessService,
+    { authorize, recordOutcome } as unknown as ApplicationAccessService,
     new SharedServiceRoutingService({ SHARED_SERVICE_ROUTE_EMAIL_TEST: "http://email.internal:4012/" }),
     { fetchImpl, cloudRunAuthorizer: async () => undefined, timeoutMs: 1000 },
   );
-  return { proxy, authorize, fetchImpl };
+  return { proxy, authorize, fetchImpl, recordOutcome };
 }
 
 function request(overrides: Partial<AuthenticatedRequest> = {}): AuthenticatedRequest {
@@ -129,10 +130,26 @@ describe("ApplicationCapabilityProxy", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("reports an unreachable runtime as a bad gateway", async () => {
-    const { proxy, fetchImpl } = setup();
+  it("reports an unreachable runtime as a bad gateway and records the request as failed", async () => {
+    const { proxy, fetchImpl, recordOutcome } = setup();
     fetchImpl.mockRejectedValue(new TypeError("fetch failed"));
     await expect(proxy.forward("email", bearer, request(), response() as unknown as Response)).rejects.toMatchObject({ status: 502 });
+    expect(recordOutcome).toHaveBeenCalledWith(expect.objectContaining({ action: "email:send" }), 502);
+  });
+
+  it("records a timed-out call with the status the caller receives", async () => {
+    const { proxy, fetchImpl, recordOutcome } = setup();
+    fetchImpl.mockRejectedValue(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    await expect(proxy.forward("email", bearer, request(), response() as unknown as Response)).rejects.toMatchObject({ status: 504 });
+    expect(recordOutcome).toHaveBeenCalledTimes(1);
+    expect(recordOutcome).toHaveBeenCalledWith(expect.anything(), 504);
+  });
+
+  it("records the upstream status of a completed call once", async () => {
+    const { proxy, recordOutcome } = setup();
+    await proxy.forward("email", bearer, request(), response() as unknown as Response);
+    expect(recordOutcome).toHaveBeenCalledTimes(1);
+    expect(recordOutcome).toHaveBeenCalledWith(expect.anything(), 201);
   });
 });
 

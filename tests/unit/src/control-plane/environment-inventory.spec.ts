@@ -4,6 +4,7 @@ import type { AuditEventsService } from "../../../../apps/gateway/src/domains/co
 import { ControlPlaneAdminService } from "../../../../apps/gateway/src/domains/control-plane/control-plane-admin.service";
 import { EnvironmentInventoryService } from "../../../../apps/gateway/src/domains/control-plane/environment-inventory.service";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000401";
 const actor = "admin@example.test";
@@ -18,7 +19,7 @@ beforeEach(() => {
   prisma = createFakeControlPlanePrisma();
   prisma.organization.rows.push({ id: ORG, status: "active" });
   const db = prisma as unknown as PrismaService;
-  admin = new ControlPlaneAdminService(db, { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService);
+  admin = new ControlPlaneAdminService(db, { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService);
   inventory = new EnvironmentInventoryService(db);
 });
 

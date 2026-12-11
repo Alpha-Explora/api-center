@@ -3,9 +3,26 @@
 // `cursor` continues after it. `data` stays the array it always was, so callers that read only
 // the first page keep working.
 
+import { Logger } from "@nestjs/common";
 import { ValidationError } from "@shared/errors";
 
 export const DEFAULT_PAGE_SIZE = 100;
+/**
+ * Upper bound of the lists that are not paged (teams, applications, an application's grants). They
+ * stay plain arrays for the console; a query takes one row more than this to notice a cut-off.
+ */
+export const UNPAGED_LIST_CAP = 500;
+const cappedListLogger = new Logger("CappedList");
+
+/**
+ * The first UNPAGED_LIST_CAP rows of a query that asked for `take: UNPAGED_LIST_CAP + 1`. A longer list
+ * is cut and logged, so a list that outgrows the cap is noticed and can be moved to keyset pages.
+ */
+export function capList<T>(rows: T[], what: string): T[] {
+  if (rows.length <= UNPAGED_LIST_CAP) return rows;
+  cappedListLogger.warn(`${what} has more than ${UNPAGED_LIST_CAP} rows; listing the first ${UNPAGED_LIST_CAP}`);
+  return rows.slice(0, UNPAGED_LIST_CAP);
+}
 export const MAX_PAGE_SIZE = 200;
 
 export interface PageQuery {

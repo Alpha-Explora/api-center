@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { proxyControlPlane } from "@/lib/server/control-plane-proxy";
+import { ManagementAuthError } from "@/lib/server/management-errors";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000401";
 
 function setup(sessionOk = true) {
   const authenticate = vi.fn(async () => {
-    if (!sessionOk) throw new Error("Management authentication required");
+    if (!sessionOk) throw new ManagementAuthError();
     return { session: {} as never, gatewayHeaders: { "x-apicenter-user-session": "console-session" } };
   });
   const forward = vi.fn<(path: string, init?: unknown) => Promise<Response>>(async () => Response.json({ success: true, data: [] }));

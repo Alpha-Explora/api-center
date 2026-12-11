@@ -1,6 +1,7 @@
 // Forwards an authorized control-plane request upstream with only the signed context and an
 // allowlisted set of headers. The caller's own credentials never leave the gateway.
 
+import { HttpException } from "@nestjs/common";
 import type { Response } from "express";
 import { AppError, BadGatewayError } from "../errors";
 import type { AuthenticatedRequest } from "../../types";
@@ -23,10 +24,28 @@ export interface SignedForwardInput {
   fetchImpl: FetchLike;
   cloudRunAuthorizer: CloudRunAuthorizer;
   timeoutMs: number;
+  /**
+   * Called once the call ends, however it ends: with the upstream status, or with the status of
+   * the error the gateway answers when the upstream timed out or could not be reached.
+   */
+  onComplete?: (statusCode: number) => Promise<void>;
 }
 
 /** Returns the upstream status after writing the response. */
 export async function forwardSigned(input: SignedForwardInput): Promise<number> {
+  let statusCode: number | undefined;
+  try {
+    statusCode = await forward(input);
+    return statusCode;
+  } catch (error) {
+    statusCode = error instanceof HttpException ? error.getStatus() : 502;
+    throw error;
+  } finally {
+    await input.onComplete?.(statusCode ?? 502);
+  }
+}
+
+async function forward(input: SignedForwardInput): Promise<number> {
   const { req, res } = input;
   const headers: Record<string, string> = {
     "X-APICenter-Context": input.signedContext,
@@ -59,7 +78,8 @@ export async function forwardSigned(input: SignedForwardInput): Promise<number> 
       redirect: "manual",
     });
   } catch (error) {
-    if (error instanceof Error && error.name === "TimeoutError") {
+    // AbortSignal.timeout rejects with a DOMException, which is not an Error in every realm.
+    if ((error as { name?: unknown } | null)?.name === "TimeoutError") {
       throw new AppError(`${input.label} did not respond in time`, 504, "UPSTREAM_TIMEOUT");
     }
     throw new BadGatewayError(`${input.label} is unreachable`);

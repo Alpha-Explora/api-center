@@ -148,3 +148,77 @@ run("fails Prisma schemas without a bounded-context owner", () => {
     },
   );
 });
+
+// Cross-workspace rules: the temp repo is a small npm workspace tree like the real one.
+const workspaceRepo = (files) => ({
+  "package.json": JSON.stringify({ name: "root", private: true, workspaces: ["apps/*", "packages/*"] }),
+  "apps/gateway/package.json": JSON.stringify({ name: "@apicenter/gateway", dependencies: { "@apicenter/runtime": "*" } }),
+  "apps/sms/package.json": JSON.stringify({ name: "@apicenter/sms" }),
+  "apps/sms/src/store.ts": "export const store = 1;\n",
+  "apps/webhooks/package.json": JSON.stringify({ name: "@apicenter/webhooks" }),
+  "apps/webhooks/src/signature.ts": "export const sign = 1;\n",
+  "packages/runtime/package.json": JSON.stringify({ name: "@apicenter/runtime" }),
+  "packages/runtime/src/index.js": "module.exports = {};\n",
+  "packages/sdk/package.json": JSON.stringify({ name: "@alpha-explora/apicenter-sdk" }),
+  ...files,
+});
+const reasonsFor = (repoRoot, file) =>
+  runBoundaryChecks({ repoRoot }).filter((violation) => violation.file === file).map((violation) => violation.reason).join("\n");
+
+run("fails a relative import into another workspace even when the path does not name apps/", () => {
+  const file = "apps/gateway/src/domains/payments/features/bad.ts";
+  withTempRepo(workspaceRepo({ [file]: 'import { store } from "../../../../../sms/src/store";\nexport const x = store;\n' }), (repoRoot) => {
+    assert.match(reasonsFor(repoRoot, file), /reaches into apps\/sms by path; import @apicenter\/sms by package name/);
+  });
+});
+
+run("fails gateway imports of the webhooks runtime source", () => {
+  const file = "apps/gateway/src/bad.ts";
+  withTempRepo(workspaceRepo({ [file]: 'export { sign } from "../../webhooks/src/signature";\n' }), (repoRoot) => {
+    assert.match(reasonsFor(repoRoot, file), /reaches into apps\/webhooks by path/);
+  });
+});
+
+run("fails dynamic import() and require() that cross workspaces", () => {
+  const file = "apps/gateway/src/lazy.ts";
+  withTempRepo(workspaceRepo({
+    [file]: 'export const a = () => import("../../sms/src/store");\nexport const b = require("../../webhooks/src/signature");\n',
+  }), (repoRoot) => {
+    const reasons = reasonsFor(repoRoot, file);
+    assert.match(reasons, /"\.\.\/\.\.\/sms\/src\/store" reaches into apps\/sms/);
+    assert.match(reasons, /"\.\.\/\.\.\/webhooks\/src\/signature" reaches into apps\/webhooks/);
+  });
+});
+
+run("fails SDK imports of gateway internals and of files outside every workspace", () => {
+  const file = "packages/sdk/src/client.ts";
+  withTempRepo(workspaceRepo({
+    [file]: 'import { config } from "../../../apps/gateway/src/config/app";\nimport data from "../../../scripts/data.json";\nexport { config, data };\n',
+  }), (repoRoot) => {
+    const reasons = reasonsFor(repoRoot, file);
+    assert.match(reasons, /reaches into apps\/gateway by path/);
+    assert.match(reasons, /leaves packages\/sdk \(resolves to scripts\/data\.json\)/);
+  });
+});
+
+run("fails undeclared workspace packages and deep imports of a workspace's source", () => {
+  const undeclared = "apps/sms/src/uses-runtime.ts";
+  const deep = "apps/gateway/src/deep.ts";
+  withTempRepo(workspaceRepo({
+    [undeclared]: 'import { x } from "@apicenter/runtime";\nexport { x };\n',
+    [deep]: 'import { y } from "@apicenter/runtime/src/adapters/pg";\nexport { y };\n',
+  }), (repoRoot) => {
+    assert.match(reasonsFor(repoRoot, undeclared), /uses workspace package @apicenter\/runtime, which apps\/sms\/package\.json does not declare/);
+    assert.match(reasonsFor(repoRoot, deep), /deep-imports @apicenter\/runtime source/);
+  });
+});
+
+run("allows declared packages, own files, and import-shaped text inside strings", () => {
+  withTempRepo(workspaceRepo({
+    "apps/gateway/src/ok.ts":
+      'import { x } from "@apicenter/runtime";\nimport { y } from "./local";\nexport const snippet = `import { ApiCenter } from "../../sms/src/store";`;\nexport { x, y };\n',
+    "apps/gateway/src/local.ts": "export const y = 1;\n",
+  }), (repoRoot) => {
+    assert.deepEqual(runBoundaryChecks({ repoRoot }), []);
+  });
+});

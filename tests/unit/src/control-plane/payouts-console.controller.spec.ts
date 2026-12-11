@@ -1,4 +1,5 @@
 import { PayoutsConsoleController, maskPayee } from '../../../../apps/gateway/src/domains/control-plane/payouts-console.controller';
+import { FeatureGatedChange } from '../../../../apps/gateway/src/domains/control-plane/features/feature-gated-change';
 
 jest.mock('../../../../apps/gateway/src/shared/proxy/cloud-run-auth', () => ({
   getCloudRunAuthorizationHeader: jest.fn().mockResolvedValue(undefined),
@@ -15,8 +16,9 @@ describe('PayoutsConsoleController', () => {
   let calls: Array<{ url: string; init: any }>;
   let reply: { status: number; body: unknown };
 
-  function controller() {
-    const instance = new PayoutsConsoleController(access as any, contexts as any, audit as any);
+  function controller(notifications?: { override: jest.Mock }) {
+    const gated = notifications ? new FeatureGatedChange(notifications as any) : undefined;
+    const instance = new PayoutsConsoleController(access as any, contexts as any, audit as any, undefined, gated);
     instance.useFetch(async (url, init) => {
       calls.push({ url, init });
       return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { 'content-type': 'application/json' } });
@@ -130,6 +132,41 @@ describe('PayoutsConsoleController', () => {
       .rejects.toMatchObject({ code: 'FEATURE_APPROVAL_REQUIRED' });
     await expect(controller().setLinkedAccountEnabled(live, { enabled: false }, req)).rejects.toThrow('platform operators');
     expect(calls.slice(before).every((call) => !/enabled$|project-features\/payouts_sending$/.test(call.url) || call.init.method === 'GET')).toBe(true);
+  });
+
+  it('lets a platform operator override the live gate, and announces it only after the change is saved', async () => {
+    process.env.APICENTER_PAYMENTS_INTERNAL_TOKEN_LIVE = 'runtime-token';
+    const live = { ...params, environment: 'live' };
+    const operator = { consoleActor: { ...req.consoleActor, platformAdmin: true } } as any;
+    const order: string[] = [];
+    const notifications = { override: jest.fn(async () => { order.push('announce'); }) };
+    audit.record.mockImplementation(async () => { order.push('audit'); return {}; });
+    reply = { status: 200, body: { success: true, data: { enabled: false, projectEnabled: false } } };
+
+    await controller(notifications).setProjectFeature({ ...live, feature: 'payouts_sending' }, { enabled: true }, operator);
+    await controller(notifications).setLinkedAccountEnabled(live, { enabled: true }, operator);
+
+    expect(notifications.override.mock.calls.map(([scope, feature]: any[]) => [scope.environmentKind, feature])).toEqual([
+      ['live', 'payouts.sending'],
+      ['live', 'payouts.merchant_account'],
+    ]);
+    expect(order).toEqual(['audit', 'announce', 'audit', 'announce']);
+    // Each gate read the runtime's current state before the write.
+    expect(calls.map((call) => `${call.init.method} ${new URL(call.url).pathname}`)).toEqual([
+      'GET /admin/payouts/project-features/payouts_sending',
+      'PUT /admin/payouts/project-features/payouts_sending',
+      'GET /admin/payouts/linked-account',
+      'PUT /admin/payouts/linked-account/enabled',
+    ]);
+  });
+
+  it('switches off without reading the gate state or announcing anything', async () => {
+    const notifications = { override: jest.fn() };
+    const operator = { consoleActor: { ...req.consoleActor, platformAdmin: true } } as any;
+    await controller(notifications).setProjectFeature({ ...params, environment: 'live', feature: 'payee_wallets' }, { enabled: false }, operator);
+    await controller(notifications).setLinkedAccountEnabled({ ...params, environment: 'live' }, { enabled: false }, operator);
+    expect(calls.map((call) => call.init.method)).toEqual(['PUT', 'PUT']);
+    expect(notifications.override).not.toHaveBeenCalled();
   });
 
   it('rejects malformed targets and filters', async () => {

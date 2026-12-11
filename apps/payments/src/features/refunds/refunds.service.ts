@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { RefundStatus } from '@alpha-explora/apicenter-contracts';
 import { PayMongoError } from '../../shared/payment-errors';
 import { isMockMode, paymongoRequest, type PayMongoAccount } from '../../shared/paymongo-client';
+import type { Unchecked } from '../../shared/unchecked';
 
 const refundStatuses: ReadonlySet<string> = new Set(['pending', 'processing', 'succeeded', 'failed']);
 
@@ -11,7 +12,7 @@ export function isRefundStatus(status: unknown): status is RefundStatus {
 }
 
 export class RefundsService {
-  async refund(payload: any, options: { idempotencyKey?: string; tribeId?: string; account?: PayMongoAccount } = {}) {
+  async refund(payload: Unchecked, options: { idempotencyKey?: string; tribeId?: string; account?: PayMongoAccount } = {}) {
     const { amount, paymentId, reason = 'requested_by_customer', notes } = payload;
     if (!amount || !paymentId) throw new PayMongoError('amount and paymentId are required', 400);
 

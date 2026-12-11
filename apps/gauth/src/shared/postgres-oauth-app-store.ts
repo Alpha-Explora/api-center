@@ -1,4 +1,5 @@
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
+import { createPostgresPool } from '@apicenter/runtime';
 import type { GauthEnvironment, OAuthAppRecord, OAuthAppStore } from './oauth-app-store';
 
 interface OAuthAppRow {
@@ -16,11 +17,7 @@ export class PostgresOAuthAppStore implements OAuthAppStore {
   private readonly pool: Pool;
 
   constructor(connectionString: string) {
-    this.pool = new Pool({
-      connectionString,
-      max: 5,
-      ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
-    });
+    this.pool = createPostgresPool({ connectionString, name: 'gauth-oauth-apps', max: 5 });
   }
 
   async findByProjectAndEnvironment(projectId: string, environment: GauthEnvironment): Promise<OAuthAppRecord | null> {

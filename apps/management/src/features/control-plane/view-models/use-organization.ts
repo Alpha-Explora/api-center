@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getManagementSession } from "@/lib/api-center-client";
 import { controlPlane } from "../data/control-plane-repository";
 import { organizationsAdmin } from "../data/organizations";
-import { accessFrom } from "../model/access";
+import { accessFrom, type Access } from "../model/access";
 import { cpKeys } from "./query-keys";
 
 const STORAGE_KEY = "apicenter.controlPlane.organizationId";
@@ -84,13 +84,27 @@ export function useOrganization() {
   };
 }
 
-/** The signed-in person's roles in the current organization. */
-export function useAccess(organizationId: string | undefined) {
-  const me = useQuery({
+/** The signed-in person's own record in the organization: their organization role and project roles. */
+export function useMe(organizationId: string | undefined) {
+  return useQuery({
     queryKey: cpKeys.me(organizationId ?? "none"),
     queryFn: () => controlPlane.me(organizationId as string),
     enabled: Boolean(organizationId),
     staleTime: 60_000,
   });
-  return { access: accessFrom(me.data), loading: me.isLoading, error: me.error };
+}
+
+/**
+ * What the signed-in person may do in the organization. `access` is undefined until their roles are known:
+ * while they load (`loading`), when loading them failed (`error`), and when no organization is chosen.
+ * Unknown is never read as "no role", so a failed lookup shows an error instead of a console where every
+ * control is disabled with a "needs the admin role" reason.
+ */
+export function useAccess(organizationId: string | undefined): { access: Access | undefined; loading: boolean; error: Error | null } {
+  const me = useMe(organizationId);
+  return {
+    access: me.data ? accessFrom(me.data) : undefined,
+    loading: Boolean(organizationId) && me.isPending && !me.error,
+    error: me.error,
+  };
 }

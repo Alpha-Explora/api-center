@@ -87,9 +87,13 @@ describe('OTP settings in the runtime', () => {
 
     const verify = new VerifyOtpService(store);
     const wrong = generated.code === '00000000' ? '00000001' : '00000000';
-    expect((await verify.execute({ otpId: generated.otpId, code: wrong }, owner)).reason).toBe('OTP_INVALID');
-    expect((await verify.execute({ otpId: generated.otpId, code: wrong }, owner)).reason).toBe('OTP_INVALID');
-    expect((await verify.execute({ otpId: generated.otpId, code: generated.code! }, owner)).reason).toBe('OTP_ATTEMPTS_EXCEEDED');
+    const reason = async (code: string) => {
+      const outcome = await verify.execute({ otpId: generated.otpId, code }, owner);
+      return outcome.verified ? undefined : outcome.reason;
+    };
+    expect(await reason(wrong)).toBe('OTP_INVALID');
+    expect(await reason(wrong)).toBe('OTP_INVALID');
+    expect(await reason(generated.code!)).toBe('OTP_ATTEMPTS_EXCEEDED');
   });
 
   it('rejects a template the runtime would refuse with 400 before it reaches the table', async () => {

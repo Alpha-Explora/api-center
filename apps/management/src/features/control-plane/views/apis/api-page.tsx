@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftIcon, PencilIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -15,11 +14,10 @@ import { DescriptionList, Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { projectHref } from "@/lib/app-navigation";
 import { formatDateTime } from "@/lib/format";
-import { publishedApis } from "../../data/published-apis";
 import { environmentWriteReason } from "../../model/access";
 import type { PublishedApi } from "../../model/published-apis";
 import { PageSkeleton, RequireEnvironment, useProjectEnvironment } from "../../view-models/project-environment";
-import { apiKeys, useEnvironmentApis } from "../../view-models/published-apis";
+import { useEnvironmentApis, useUpdateApi } from "../../view-models/published-apis";
 import { AccessRequestsPanel } from "./access-requests-panel";
 import { EditApiSheet } from "./api-sheet";
 import { RelativeTime } from "@/components/patterns/relative-time";
@@ -57,20 +55,16 @@ function ApiDetail({ apiId }: { apiId: string }) {
 }
 
 function ApiView({ api }: { api: PublishedApi }) {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
-  const client = useQueryClient();
+  const { project, kind, canWrite } = useProjectEnvironment();
   const [editing, setEditing] = useState(false);
   const [toggling, setToggling] = useState(false);
   const active = api.status === "active";
-  const setStatus = useMutation({
-    mutationFn: (status: "active" | "disabled") => publishedApis.update(organizationId, project.id, kind, api.id, { status }),
+  const setStatus = useUpdateApi(api.id, {
     onSuccess: (updated) => {
       toast.success(updated.status === "active" ? `${updated.name} is serving again` : `${updated.name} is disabled`);
       setToggling(false);
-      void client.invalidateQueries({ queryKey: apiKeys.list(organizationId, project.id, kind) });
-      void client.invalidateQueries({ queryKey: apiKeys.catalog(organizationId) });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
 
   return (
@@ -181,7 +175,7 @@ function ApiView({ api }: { api: PublishedApi }) {
         confirmLabel={active ? "Disable API" : "Enable API"}
         destructive={active}
         busy={setStatus.isPending}
-        onConfirm={() => setStatus.mutate(active ? "disabled" : "active")}
+        onConfirm={() => setStatus.mutate({ status: active ? "disabled" : "active" })}
       />
     </>
   );

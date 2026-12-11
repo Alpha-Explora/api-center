@@ -1,3 +1,4 @@
+import "server-only";
 import { GoogleAuth, type IdTokenClient } from "google-auth-library";
 
 const cloudRunAuth = new GoogleAuth();
@@ -29,22 +30,6 @@ export async function fetchApiCenter(url: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   headers.set("X-Serverless-Authorization", authorization);
   return fetch(url, { ...init, headers });
-}
-
-export function getApiCenterAdminConfig() {
-  const platformSecret = getPlatformSecret();
-
-  return {
-    apiCenterBaseUrl: getApiCenterBaseUrl(),
-    hasApiCenterBaseUrl: Boolean(process.env.API_CENTER_BASE_URL),
-    hasPlatformSecret: Boolean(platformSecret),
-    exposesPlatformSecretToBrowser: Boolean(
-      process.env.NEXT_PUBLIC_API_CENTER_PLATFORM_ADMIN_SECRET,
-    ),
-    publicApiCenterBaseUrl:
-      process.env.NEXT_PUBLIC_API_CENTER_BASE_URL ??
-      "https://api.apicenter.itsandbox.site",
-  };
 }
 
 type ApiCenterAdminRequestInit = RequestInit & {
@@ -214,10 +199,6 @@ export async function apiCenterAdminJson<T>(path: string, init?: RequestInit & {
   }
 
   return JSON.parse(body) as T;
-}
-
-export function getApiCenterAdminUrl(path: string) {
-  return `${getApiCenterBaseUrl()}${path}`;
 }
 
 function getApiCenterBaseUrl() {

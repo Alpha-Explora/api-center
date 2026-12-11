@@ -1,31 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { ErrorPanel } from "@/components/patterns/notices";
-import { featureAccess } from "../../data/features";
 import type { ProjectPayoutFeature } from "../../model/features";
-import { usePayoutOverview } from "../../view-models/payouts";
+import { useProjectSwitch, useSetProjectSwitch } from "../../view-models/features";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 
 export function ProjectPayoutSwitch({ feature, title }: { feature: ProjectPayoutFeature; title: string }) {
   const { organizationId, project, kind } = useProjectEnvironment();
   const scope = { organizationId, projectId: project.id, kind };
-  const client = useQueryClient();
-  const overview = usePayoutOverview();
-  const key = ["payout-project-switch", organizationId, project.id, kind, feature];
-  const query = useQuery({ queryKey: key, queryFn: () => featureAccess.projectSwitch(scope, feature) });
+  const query = useProjectSwitch(scope, feature);
   const [confirm, setConfirm] = useState(false);
-  const update = useMutation({
-    mutationFn: (enabled: boolean) => featureAccess.setProjectSwitch(scope, feature, enabled),
-    onSuccess: () => {
-      setConfirm(false);
-      void client.invalidateQueries({ queryKey: key });
-      void overview.refetch();
-    },
-  });
+  const update = useSetProjectSwitch(scope, feature, { onSuccess: () => setConfirm(false) });
   const enabled = query.data?.enabled ?? false;
   return <div className="space-y-2">
     {query.error ? <ErrorPanel error={query.error} /> : null}

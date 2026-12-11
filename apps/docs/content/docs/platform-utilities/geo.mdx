@@ -55,6 +55,8 @@ Use `components` for the parts of the address and `precision` for how exactly th
 
 **Deprecated, removed after 2027-03-01:** responses still carry `placeId`, `types`, `provider` and `raw`, the geocoding source's own values, with `Deprecation` and `Sunset` headers. Do not build on them.
 
+An address or coordinates that match no place return `404 GEOCODING_NO_RESULT`, and input the geocoding source refuses returns `400 INVALID_REQUEST`; retrying either gives the same answer. `502 GEOCODING_FAILED` means the source itself failed, and is worth retrying later.
+
 ---
 
 ## 2. Reverse Geocode Coordinates

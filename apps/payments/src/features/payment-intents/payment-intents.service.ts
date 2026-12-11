@@ -2,11 +2,12 @@ import crypto from 'node:crypto';
 import { PayMongoError } from '../../shared/payment-errors';
 import { isMockMode, paymongoRequest, stepIdempotencyKey, type PayMongoAccount } from '../../shared/paymongo-client';
 import { declineMessage, declineReason, type DeclineReason } from '../../shared/provider-errors';
+import type { Unchecked } from '../../shared/unchecked';
 
 const WALLETS = new Set(['gcash', 'paymaya']);
 type PayMongoCall = typeof paymongoRequest;
 
-function nextAction(attributes: any) {
+function nextAction(attributes: Unchecked) {
   const action = attributes?.next_action;
   const redirect = action?.redirect;
   if (action?.type !== 'redirect' || typeof redirect?.url !== 'string') return undefined;
@@ -18,7 +19,7 @@ function nextAction(attributes: any) {
  * A failed attempt sends the provider's intent back to awaiting_payment_method with last_payment_error set.
  * APICenter reports that as failed with a neutral reason: the attempt the customer made did not go through.
  */
-function intentStatus(attributes: any): { status: string; lastPaymentError?: { code: DeclineReason; message: string;
+function intentStatus(attributes: Unchecked): { status: string; lastPaymentError?: { code: DeclineReason; message: string;
   deprecatedProviderCode?: string } } {
   const error = attributes?.last_payment_error;
   if (attributes?.status === 'awaiting_payment_method' && error) {
@@ -31,7 +32,7 @@ function intentStatus(attributes: any): { status: string; lastPaymentError?: { c
   return { status: attributes?.status };
 }
 
-function billingDetails(billing: any) {
+function billingDetails(billing: Unchecked) {
   if (!billing || typeof billing !== 'object') return undefined;
   const details = Object.fromEntries(['name', 'email', 'phone']
     .filter((field) => typeof billing[field] === 'string' && billing[field])
@@ -43,7 +44,7 @@ export class PaymentIntentsService {
   constructor(private readonly request: PayMongoCall = paymongoRequest,
     private readonly mockMode: () => boolean = isMockMode) {}
 
-  async createPaymentIntent(payload: any, options: { idempotencyKey?: string; tribeId?: string; account?: PayMongoAccount } = {}) {
+  async createPaymentIntent(payload: Unchecked, options: { idempotencyKey?: string; tribeId?: string; account?: PayMongoAccount } = {}) {
     if (payload?.paymentMethod !== undefined) return this.createWalletPaymentIntent(payload, options.idempotencyKey, options.account);
     const { amount, currency = 'PHP', description, paymentMethodsAllowed = ['card', 'gcash', 'paymaya'] } = payload;
     if (!amount) throw new PayMongoError('amount is required', 400);
@@ -98,7 +99,7 @@ export class PaymentIntentsService {
    * straight from the app to GCash or Maya. Each step has its own idempotency key; a retried request
    * repeats each step once and returns the same redirect.
    */
-  async createWalletPaymentIntent(payload: any, idempotencyKey?: string, account?: PayMongoAccount) {
+  async createWalletPaymentIntent(payload: Unchecked, idempotencyKey?: string, account?: PayMongoAccount) {
     const { amount, currency = 'PHP', description, referenceId, paymentMethod, returnUrl, billing } = payload || {};
     if (!Number.isSafeInteger(amount) || amount < 100) {
       throw new PayMongoError('amount must be an integer of at least 100 centavos', 400, 'INVALID_AMOUNT');
@@ -165,7 +166,7 @@ export class PaymentIntentsService {
     };
   }
 
-  async confirmPaymentIntent(paymentIntentId: string, payload: any, options: { idempotencyKey?: string; account?: PayMongoAccount } = {}) {
+  async confirmPaymentIntent(paymentIntentId: string, payload: Unchecked, options: { idempotencyKey?: string; account?: PayMongoAccount } = {}) {
     if (this.mockMode()) {
       return {
         paymentIntentId,

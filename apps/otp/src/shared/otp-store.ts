@@ -1,3 +1,4 @@
+import type { Pool } from 'pg';
 import type { SharedServiceCaller } from '@apicenter/runtime';
 import { sameProject } from '@apicenter/runtime';
 import type { OtpRepositoryInterface } from './otp-repository.interface';
@@ -93,8 +94,12 @@ function attemptsExhausted(record: OtpRecord): boolean {
   return record.maxAttempts != null && record.attemptCount >= record.maxAttempts;
 }
 
-/** Uses Postgres when DATABASE_URL is set. Production refuses to start without it. */
-export function createOtpRepository(): OtpRepositoryInterface {
+/**
+ * Uses Postgres when DATABASE_URL is set, on `pool` when the runtime passes its own. Production refuses to
+ * start without a database.
+ */
+export function createOtpRepository(pool?: Pool): OtpRepositoryInterface {
+  if (pool) return new PostgresOtpStore(pool);
   if (process.env.DATABASE_URL) return new PostgresOtpStore();
   if (process.env.NODE_ENV === 'production') {
     throw new Error('DATABASE_URL is required for the OTP record store in production');

@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { HistoryIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,24 +10,24 @@ import { NativeSelect } from "@/components/patterns/form";
 import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Panel } from "@/components/patterns/panel";
-import { controlPlane } from "../../data/control-plane-repository";
 import { AUDIT_REASON, type Access } from "../../model/access";
 import { AUDIT_ACTION_TYPES, AUDIT_RANGES, type AuditEntry, type AuditFilters, type AuditRange } from "../../model/observability";
 import { useAnchoredNow, useAuditLog } from "../../view-models/observability";
 import { usePlatformAuditLog } from "../../view-models/platform-audit";
 import { PageSkeleton } from "../../view-models/project-environment";
-import { cpKeys } from "../../view-models/query-keys";
 import { useAccess, useOrganization } from "../../view-models/use-organization";
 import { AuditSheet, AuditTable } from "./audit-parts";
+import { useProjectsQuery } from "../../view-models/projects";
 
 const DESCRIPTION = "Who changed what in the organization: projects, keys, grants, roles, quotas, webhooks and going live.";
 
 export function AuditLogPage() {
   const { organizationId } = useOrganization();
-  const { access, loading } = useAccess(organizationId);
+  const { access, error: accessError } = useAccess(organizationId);
 
   if (!organizationId) return <EmptyState title="No organization selected" description="Choose an organization from the switcher in the sidebar." />;
-  if (loading) return <PageSkeleton />;
+  if (accessError) return <ErrorPanel title="Your roles in this organization could not be loaded" error={accessError} />;
+  if (!access) return <PageSkeleton />;
   if (!access.canReadAuditLog) {
     return (
       <>
@@ -62,10 +61,7 @@ function AuditLog({ organizationId, access }: { organizationId: string; access: 
   const log = platformView ? platformLog : organizationLog;
   const organizationNames = new Map(organizations.map((entry) => [entry.id, entry.name]));
   const organizationName = platformView ? (id: string) => organizationNames.get(id) ?? `Organization ${id.slice(0, 8)}` : undefined;
-  const projects = useQuery({
-    queryKey: cpKeys.projects(organizationId),
-    queryFn: () => controlPlane.listProjects(organizationId),
-  });
+  const projects = useProjectsQuery(organizationId);
   const names = new Map((projects.data ?? []).map((project) => [project.id, project.name]));
   const projectOptions = (projects.data ?? []).filter((project) => organizationWide || access.canManageProject(project.id));
   const [selected, setSelected] = useState<AuditEntry | null>(null);

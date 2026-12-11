@@ -66,7 +66,7 @@ export class ApplicationCapabilityProxy {
     // Tells the developer why a test message never arrived.
     if (call.deliverySuppressed) res.setHeader("X-APICenter-Test-Delivery", "suppressed");
     const route = this.routing.resolve(capability, call.identity.environmentKind);
-    const status = await forwardSigned({
+    await forwardSigned({
       req,
       res,
       targetBaseUrl: route.targetUrl,
@@ -77,8 +77,9 @@ export class ApplicationCapabilityProxy {
       fetchImpl: this.fetchImpl,
       cloudRunAuthorizer: this.authorizeUpstream,
       timeoutMs: this.timeoutMs,
+      // Recorded on a timeout or an unreachable runtime too, so usage shows the failure.
+      onComplete: (status) => this.access.recordOutcome(call, status),
     });
-    await this.access.recordOutcome(call, status);
   }
 }
 

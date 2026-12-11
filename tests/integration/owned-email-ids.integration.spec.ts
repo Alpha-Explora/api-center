@@ -4,9 +4,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client, Pool } from 'pg';
+import { describeWithDatabase } from './support/database';
 
 const adminUrl = process.env.MIGRATION_TEST_DATABASE_URL;
-const testDatabase = adminUrl ? describe : describe.skip;
+const testDatabase = describeWithDatabase('MIGRATION_TEST_DATABASE_URL');
 const MIGRATION = '20261124001900_owned_email_ids.sql';
 const migrations = join(__dirname, '../../supabase/migrations');
 const EMAIL_ID = /^eml_[0-9a-hjkmnp-tv-z]{26}$/;

@@ -55,6 +55,15 @@
                   }
                 },
                 "name": "WEBHOOKS_ADMIN_TOKEN"
+              },
+              {
+                "name": "DATABASE_SSL_CA",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "latest",
+                    "name": "apicenter-database-ssl-ca"
+                  }
+                }
               }
             ],
             "resources": {

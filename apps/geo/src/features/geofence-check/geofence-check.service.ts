@@ -10,17 +10,26 @@ const defaultFences = [
   },
 ];
 
+/** A fence as a caller may send it. Coordinates and radius are read with Number(). */
+export interface GeofenceInput {
+  fenceId?: unknown;
+  name?: unknown;
+  latitude?: unknown;
+  longitude?: unknown;
+  radiusMeters?: unknown;
+}
+
 export class GeofenceCheckService {
-  execute(input: { latitude: number; longitude: number; fenceId?: string; fences?: any[] }) {
+  execute(input: { latitude: number; longitude: number; fenceId?: string; fences?: GeofenceInput[] }) {
     const { latitude, longitude, fenceId, fences: suppliedFences } = input;
-    const sourceFences = Array.isArray(suppliedFences) && suppliedFences.length > 0 ? suppliedFences : defaultFences;
+    const sourceFences: GeofenceInput[] = Array.isArray(suppliedFences) && suppliedFences.length > 0 ? suppliedFences : defaultFences;
     const fences = fenceId
-      ? sourceFences.filter((fence: any) => fence.fenceId === fenceId)
+      ? sourceFences.filter((fence) => fence.fenceId === fenceId)
       : sourceFences;
     const point = { latitude, longitude };
     const distanceDetails = fences
-      .filter((fence: any) => Number.isFinite(Number(fence.latitude)) && Number.isFinite(Number(fence.longitude)))
-      .map((fence: any) => {
+      .filter((fence) => Number.isFinite(Number(fence.latitude)) && Number.isFinite(Number(fence.longitude)))
+      .map((fence) => {
         const radiusMeters = Number(fence.radiusMeters);
         const distance = distanceMeters(point, {
           latitude: Number(fence.latitude),
@@ -37,7 +46,7 @@ export class GeofenceCheckService {
       });
 
     return {
-      inside: distanceDetails.some((detail: any) => detail.inside),
+      inside: distanceDetails.some((detail) => detail.inside),
       distanceDetails,
       provider: 'local',
     };

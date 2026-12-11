@@ -1,14 +1,12 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ErrorPanel } from "@/components/patterns/notices";
-import { eventDestinations } from "../../data/event-destinations";
 import type { EventDestination } from "../../model/event-destinations";
 import { eventTypesBody, selectionChanges, selectionFrom, type EventTypeSelection } from "../../model/event-types";
-import { eventDestinationsKey, useEventTypeCatalogue } from "../../view-models/event-destinations";
+import { useEventTypeCatalogue, useSetEventTypes } from "../../view-models/event-destinations";
 import { useProjectEnvironment } from "../../view-models/project-environment";
 import { EventTypesPicker } from "./event-types-picker";
 
@@ -32,16 +30,13 @@ export function EventTypesSheet({
 }
 
 function EventTypesForm({ destination, applicationName, onDone }: { destination: EventDestination; applicationName: string; onDone: () => void }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const client = useQueryClient();
+  const { kind } = useProjectEnvironment();
   const catalogue = useEventTypeCatalogue();
   const [selection, setSelection] = useState<EventTypeSelection>(() => selectionFrom(destination.eventTypes ?? []));
   const [problem, setProblem] = useState<string | undefined>();
-  const save = useMutation({
-    mutationFn: (eventTypes: string[]) => eventDestinations.setEventTypes({ organizationId, projectId: project.id, kind }, destination.id, eventTypes),
+  const save = useSetEventTypes(destination.id, {
     onSuccess: () => {
       toast.success(`Updated the events ${applicationName}'s webhook receives`);
-      void client.invalidateQueries({ queryKey: eventDestinationsKey(organizationId, project.id, kind) });
       onDone();
     },
   });

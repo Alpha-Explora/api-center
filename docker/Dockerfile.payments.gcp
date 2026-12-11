@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS builder
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS builder
 
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
@@ -11,7 +11,7 @@ RUN npm ci --include=dev --no-audit --no-fund \
     && npm prune --omit=dev --no-audit --no-fund \
     && mkdir -p /app/apps/payments/node_modules
 
-FROM node:24-bookworm-slim AS runner
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runner
 
 ENV NODE_ENV=production
 ENV PORT=8080

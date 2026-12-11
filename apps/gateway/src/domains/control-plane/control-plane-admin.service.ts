@@ -4,15 +4,15 @@
 
 import { Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { Prisma } from "@prisma/client";
 import { PrismaService } from "@database/prisma.service";
-import { AuditEventsService, type AuditOwner } from "@audit/audit-events.service";
-import { AppError, ConflictError, NotFoundError, ValidationError } from "@shared/errors";
+import { AuditEventsService } from "@audit/audit-events.service";
+import { AppError, NotFoundError, ValidationError } from "@shared/errors";
 import { isCatalogedAction, isKnownCapability, listCapabilities } from "./capability-catalog";
 import { generateApplicationCredential, newResourceId } from "./application-credential";
 import type { EnvironmentKind } from "./control-plane.types";
 import { withTenant, type TenantDb } from "./tenant-transaction";
-import { afterCreatedAt, pageFrom, type PageQuery } from "./list-page";
+import { recordControlPlaneAudit, uniqueOrConflict } from "./control-plane-audit";
+import { afterCreatedAt, capList, pageFrom, UNPAGED_LIST_CAP, type PageQuery } from "./list-page";
 import { consoleAccessCacheFor } from "./console-access-cache";
 import { assertMerchantBinding } from "./merchant-binding";
 
@@ -47,7 +47,7 @@ export class ControlPlaneAdminService {
   async createProject(organizationId: string, input: { slug: string; name: string }, actor: string, options: { creatorAdmin?: string } = {}) {
     const projectId = newResourceId("prj");
     const environmentId = newResourceId("env");
-    const project = await this.uniqueOrConflict(`Project slug '${input.slug}' is already used`, () =>
+    const project = await uniqueOrConflict(`Project slug '${input.slug}' is already used`, () =>
       this.tenant(organizationId, async (db) => {
         const organization = await db.organization.findUnique({ where: { id: organizationId } });
         if (!organization) throw new NotFoundError(`Organization '${organizationId}' was not found`);
@@ -65,14 +65,14 @@ export class ControlPlaneAdminService {
             data: { id: newResourceId("pra"), organizationId, projectId, memberEmail: options.creatorAdmin, role: "admin", createdBy: options.creatorAdmin },
           });
         }
+        await this.recordAudit(db, { organizationId, projectId }, "control_plane.project.created", actor, "cp_project", projectId, "test", {
+          organizationId,
+          slug: created.slug,
+        });
         return created;
       }),
     );
     if (options.creatorAdmin) consoleAccessCacheFor(this.prisma).invalidateOrganization(organizationId);
-    await this.recordAudit({ organizationId, projectId: project.id }, "control_plane.project.created", actor, "cp_project", project.id, "test", {
-      organizationId,
-      slug: project.slug,
-    });
     return this.getProject(organizationId, project.id);
   }
 
@@ -87,41 +87,42 @@ export class ControlPlaneAdminService {
       if (found.status === "suspended") {
         throw new AppError("An APICenter operator suspended this project; ask them to restore it", 403, "SUSPENDED_BY_PLATFORM");
       }
-      return db.cpProject.update({ where: { id: projectId }, data: { status } });
+      const updated = await db.cpProject.update({ where: { id: projectId }, data: { status } });
+      await this.recordAudit(db, { organizationId, projectId }, `control_plane.project.${status === "archived" ? "archived" : "restored"}`, actor, "cp_project", projectId, "test", {});
+      return updated;
     });
-    await this.recordAudit({ organizationId, projectId }, `control_plane.project.${status === "archived" ? "archived" : "restored"}`, actor, "cp_project", projectId, "test", {});
     return project;
   }
 
   /** Renames a project. The slug stays: it appears in identifiers people have already copied. */
   async renameProject(organizationId: string, projectId: string, name: string, actor: string) {
-    const { before, project } = await this.tenant(organizationId, async (db) => {
+    return this.tenant(organizationId, async (db) => {
       const found = await db.cpProject.findFirst({ where: { id: projectId, organizationId } });
       if (!found) throw new NotFoundError(`Project '${projectId}' was not found`);
-      return { before: found.name, project: found.name === name ? found : await db.cpProject.update({ where: { id: projectId }, data: { name } }) };
+      if (found.name === name) return found;
+      const renamed = await db.cpProject.update({ where: { id: projectId }, data: { name } });
+      await this.recordAudit(db, { organizationId, projectId }, "control_plane.project.renamed", actor, "cp_project", projectId, "test", { name, previousName: found.name });
+      return renamed;
     });
-    if (before !== name) {
-      await this.recordAudit({ organizationId, projectId }, "control_plane.project.renamed", actor, "cp_project", projectId, "test", { name, previousName: before });
-    }
-    return project;
   }
 
   /** Suspends an application or resumes it. A suspended application's keys and workload identities are refused (APPLICATION_INACTIVE). */
   async setApplicationStatus(scope: EnvironmentScope, applicationId: string, status: "active" | "suspended", actor: string) {
-    const application = await this.tenant(scope.organizationId, async (db) => {
+    return this.tenant(scope.organizationId, async (db) => {
       const found = await this.resolveApplication(db, scope, applicationId);
-      return db.cpApplication.update({ where: { id: found.id }, data: { status } });
+      const application = await db.cpApplication.update({ where: { id: found.id }, data: { status } });
+      await this.recordAudit(
+        db,
+        scope,
+        `control_plane.application.${status === "suspended" ? "suspended" : "resumed"}`,
+        actor,
+        "cp_application",
+        applicationId,
+        scope.environmentKind,
+        {},
+      );
+      return application;
     });
-    await this.recordAudit(
-      { organizationId: scope.organizationId, projectId: scope.projectId },
-      `control_plane.application.${status === "suspended" ? "suspended" : "resumed"}`,
-      actor,
-      "cp_application",
-      applicationId,
-      scope.environmentKind,
-      {},
-    );
-    return application;
   }
 
   /** A page of projects, oldest first. `onlyIds` limits it to the projects a member has a role on. */
@@ -197,7 +198,7 @@ export class ControlPlaneAdminService {
   async setCapability(scope: EnvironmentScope, capability: string, enabled: boolean, actor: string, authorizeChange?: (previous: boolean) => void) {
     if (!isKnownCapability(capability)) throw new NotFoundError(`Capability '${capability}' is not available`);
     const status = enabled ? "enabled" : "disabled";
-    const { environment, installation } = await this.tenant(scope.organizationId, async (db) => {
+    const { installation } = await this.tenant(scope.organizationId, async (db) => {
       const environment = await this.resolveEnvironment(db, scope);
       if (capability === "payments") {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`apicenter:payments-capability:${environment.id}`}, 0))`;
@@ -221,10 +222,10 @@ export class ControlPlaneAdminService {
       },
       update: { status },
       });
-      return { environment, installation };
-    });
-    await this.recordAudit(scope, `control_plane.capability.${status}`, actor, "cp_capability", `${environment.id}:${capability}`, environment.kind, {
-      projectId: environment.projectId,
+      await this.recordAudit(db, scope, `control_plane.capability.${status}`, actor, "cp_capability", `${environment.id}:${capability}`, environment.kind, {
+        projectId: environment.projectId,
+      });
+      return { installation };
     });
     return { capability: installation.capability, status: installation.status };
   }
@@ -232,7 +233,7 @@ export class ControlPlaneAdminService {
   // ── Applications ─────────────────────────────────────────────────────────
 
   async createApplication(scope: EnvironmentScope, input: { slug: string; name: string }, actor: string) {
-    const { environment, application } = await this.uniqueOrConflict(`Application slug '${input.slug}' is already used in this environment`, () =>
+    const application = await uniqueOrConflict(`Application slug '${input.slug}' is already used in this environment`, () =>
       this.tenant(scope.organizationId, async (db) => {
         const environment = await this.resolveEnvironment(db, scope);
         const application = await db.cpApplication.create({
@@ -246,13 +247,13 @@ export class ControlPlaneAdminService {
           createdBy: actor,
         },
         });
-        return { environment, application };
+        await this.recordAudit(db, scope, "control_plane.application.created", actor, "cp_application", application.id, environment.kind, {
+          projectId: environment.projectId,
+          slug: application.slug,
+        });
+        return application;
       }),
     );
-    await this.recordAudit(scope, "control_plane.application.created", actor, "cp_application", application.id, environment.kind, {
-      projectId: environment.projectId,
-      slug: application.slug,
-    });
     return toApplicationView(application);
   }
 
@@ -264,10 +265,14 @@ export class ControlPlaneAdminService {
     const { applications, credentials, grants } = await this.tenant(scope.organizationId, async (db) => {
       const environment = await this.resolveEnvironment(db, scope);
       const where = { environmentId: environment.id, projectId: environment.projectId, organizationId: environment.organizationId };
-      const [applications, credentials, grants] = await Promise.all([
-        db.cpApplication.findMany({ where, orderBy: { createdAt: "asc" } }),
-        db.cpCredential.findMany({ where: { ...where, status: "active" }, select: { applicationId: true, lastUsedAt: true } }),
-        db.cpApplicationGrant.findMany({ where: { ...where, status: "active" }, select: { applicationId: true, targetKind: true, targetId: true } }),
+      const applications = capList(
+        await db.cpApplication.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: UNPAGED_LIST_CAP + 1 }),
+        `Applications of ${scope.projectId} (${scope.environmentKind})`,
+      );
+      const listed = { ...where, applicationId: { in: applications.map((application) => application.id) }, status: "active" };
+      const [credentials, grants] = await Promise.all([
+        db.cpCredential.findMany({ where: listed, select: { applicationId: true, lastUsedAt: true } }),
+        db.cpApplicationGrant.findMany({ where: listed, select: { applicationId: true, targetKind: true, targetId: true } }),
       ]);
       return { applications, credentials, grants };
     });
@@ -293,7 +298,7 @@ export class ControlPlaneAdminService {
       throw new ValidationError(`'${input.action}' is not an action of capability '${input.capability}'`);
     }
     const target = { targetKind: "capability", targetId: input.capability, action: input.action };
-    const outcome = await this.uniqueOrConflict("This action is already granted", () =>
+    const outcome = await uniqueOrConflict("This action is already granted", () =>
       this.tenant(scope.organizationId, async (db) => {
         const application = await this.resolveApplication(db, scope, applicationId);
         const existing = await db.cpApplicationGrant.findFirst({
@@ -312,15 +317,13 @@ export class ControlPlaneAdminService {
           },
         });
         await db.cpApplication.update({ where: { id: application.id }, data: { authorizationVersion: { increment: 1 } } });
+        await this.recordAudit(db, scope, "control_plane.grant.created", actor, "cp_application_grant", grant.id, scope.environmentKind, {
+          applicationId,
+          action: grant.action,
+        });
         return { grant, created: true };
       }),
     );
-    if (outcome.created) {
-      await this.recordAudit(scope, "control_plane.grant.created", actor, "cp_application_grant", outcome.grant.id, scope.environmentKind, {
-        applicationId,
-        action: outcome.grant.action,
-      });
-    }
     return toGrantView(outcome.grant);
   }
 
@@ -329,10 +332,11 @@ export class ControlPlaneAdminService {
       const application = await this.resolveApplication(db, scope, applicationId);
       return db.cpApplicationGrant.findMany({
         where: { applicationId: application.id, environmentId: application.environmentId, organizationId: application.organizationId },
-        orderBy: { createdAt: "asc" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: UNPAGED_LIST_CAP + 1,
       });
     });
-    return grants.map(toGrantView);
+    return capList(grants, `Grants of application ${applicationId}`).map(toGrantView);
   }
 
   async revokeGrant(scope: EnvironmentScope, applicationId: string, grantId: string, actor: string) {
@@ -348,14 +352,12 @@ export class ControlPlaneAdminService {
         data: { status: "revoked", revokedAt: new Date(), revokedBy: actor },
       });
       await db.cpApplication.update({ where: { id: application.id }, data: { authorizationVersion: { increment: 1 } } });
+      await this.recordAudit(db, scope, "control_plane.grant.revoked", actor, "cp_application_grant", grantId, scope.environmentKind, {
+        applicationId,
+        action: updated.action,
+      });
       return { grant: updated, changed: true };
     });
-    if (outcome.changed) {
-      await this.recordAudit(scope, "control_plane.grant.revoked", actor, "cp_application_grant", grantId, scope.environmentKind, {
-        applicationId,
-        action: outcome.grant.action,
-      });
-    }
     return toGrantView(outcome.grant);
   }
 
@@ -419,6 +421,11 @@ export class ControlPlaneAdminService {
       await db.cpCredentialOperation.create({
         data: { operationId: input.operationId, organizationId: application.organizationId, applicationId: application.id, fingerprint, credentialId },
       });
+      await this.recordAudit(db, scope, "control_plane.credential.issued", actor, "cp_credential", credentialId, scope.environmentKind, {
+        applicationId,
+        lookupPrefix: generated.lookupPrefix,
+        expiresAt: expiresAt.toISOString(),
+      });
       return { kind: "issued" } as const;
     });
 
@@ -433,11 +440,6 @@ export class ControlPlaneAdminService {
       );
     }
 
-    await this.recordAudit(scope, "control_plane.credential.issued", actor, "cp_credential", credentialId, scope.environmentKind, {
-      applicationId,
-      lookupPrefix: generated.lookupPrefix,
-      expiresAt: expiresAt.toISOString(),
-    });
     return {
       id: credentialId,
       applicationId,
@@ -475,14 +477,12 @@ export class ControlPlaneAdminService {
         where: { id: credential.id },
         data: { status: "revoked", revokedAt: new Date(), revokedBy: actor, revokedReason: reason },
       });
-      return { credential: revoked, changed: true };
-    });
-    if (outcome.changed) {
-      await this.recordAudit(scope, "control_plane.credential.revoked", actor, "cp_credential", credentialId, scope.environmentKind, {
+      await this.recordAudit(db, scope, "control_plane.credential.revoked", actor, "cp_credential", credentialId, scope.environmentKind, {
         applicationId,
         reason,
       });
-    }
+      return { credential: revoked, changed: true };
+    });
     return toCredentialView(outcome.credential);
   }
 
@@ -511,19 +511,10 @@ export class ControlPlaneAdminService {
     return application;
   }
 
-  private async uniqueOrConflict<T>(message: string, work: () => Promise<T>): Promise<T> {
-    try {
-      return await work();
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new ConflictError(message);
-      }
-      throw error;
-    }
-  }
-
-  private async recordAudit(
-    owner: AuditOwner,
+  /** Records a change in its own transaction; credential events are `secret`, the rest `registration`. */
+  private recordAudit(
+    db: TenantDb,
+    owner: { organizationId: string; projectId?: string },
     type: string,
     actor: string,
     resourceType: string,
@@ -531,20 +522,19 @@ export class ControlPlaneAdminService {
     environment: string,
     payload: Record<string, unknown>,
   ) {
-    await this.audit.record({
+    return recordControlPlaneAudit(this.audit, db, {
       type,
+      actor,
+      actionFamily: type.includes("credential") ? "secret" : "registration",
       organizationId: owner.organizationId,
       projectId: owner.projectId,
-      actionFamily: type.includes("credential") ? "secret" : "registration",
-      actor,
       resourceType,
       resourceId,
       environment,
-      severity: "info",
-      message: type.replaceAll(".", " "),
       payload,
     });
   }
+
 }
 
 function toApplicationView(application: {

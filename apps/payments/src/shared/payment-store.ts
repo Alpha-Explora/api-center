@@ -1,4 +1,5 @@
 import { PayMongoError } from './payment-errors';
+import type { Unchecked } from './unchecked';
 
 export interface CheckoutRecord {
   checkoutId: string;
@@ -7,7 +8,7 @@ export interface CheckoutRecord {
   referenceId?: string;
   redirectUrl?: string;
   expiresAt?: string;
-  amount?: any;
+  amount?: Unchecked;
   tribeId?: string;
   cancellationReason?: string;
   createdAt: string;

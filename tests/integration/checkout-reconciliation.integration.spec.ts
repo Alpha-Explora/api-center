@@ -130,11 +130,12 @@ describe('checkout reconciliation through the payment runtime', () => {
 
   async function deliverPaidWebhook() {
     paid();
+    // Signed now: the payment runtime rejects a signature timestamp older than its replay window.
+    const timestamp = String(Math.floor(Date.now() / 1000));
     const body = JSON.stringify({ data: { id: `evt_reconcile_${sequence}`, attributes: {
-      type: 'checkout_session.payment.paid', livemode: false, created_at: 1792145775,
+      type: 'checkout_session.payment.paid', livemode: false, created_at: Number(timestamp),
       data: { id: `cs_reconcile_${sequence}`, attributes: providerAttributes },
     } } });
-    const timestamp = '1792145775';
     const signature = crypto.createHmac('sha256', 'reconciliation-webhook-secret').update(`${timestamp}.${body}`).digest('hex');
     return request('/webhooks', { method: 'POST', body, headers: {
       'X-APICenter-Internal-Token': 'reconciliation-runtime-token', 'Paymongo-Signature': `t=${timestamp},te=${signature}`,

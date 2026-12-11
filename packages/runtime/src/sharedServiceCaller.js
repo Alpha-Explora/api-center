@@ -1,4 +1,5 @@
 const { RuntimeContextError, loadRuntimeContextKeys, verifyRuntimeContext } = require('./runtimeContext');
+const { fail } = require('./app');
 
 const RUNTIME_CONTEXT_HEADER = 'X-APICenter-Context';
 
@@ -78,6 +79,19 @@ function readSharedServiceCaller(req, options = {}) {
   };
 }
 
+/**
+ * The caller for this request, or null after answering 403 CALLER_CONTEXT_REQUIRED when the signed
+ * context is missing in production or does not verify for `runtimeAudience`.
+ */
+function requireSharedServiceCaller(req, res, options = {}) {
+  try {
+    return readSharedServiceCaller(req, options);
+  } catch (error) {
+    fail(res, 403, 'CALLER_CONTEXT_REQUIRED', error instanceof Error ? error.message : 'Caller context is required');
+    return null;
+  }
+}
+
 /** Identity fields for createScopedIdempotencyKey, from the caller. */
 function callerIdempotencyScope(caller) {
   return { sourceServiceId: caller.serviceId, tribeId: caller.tribeId, environment: caller.environment };
@@ -114,6 +128,7 @@ function sameProject(left, right) {
 module.exports = {
   SharedServiceCallerError,
   readSharedServiceCaller,
+  requireSharedServiceCaller,
   readRuntimeApplicationContext,
   callerIdempotencyScope,
   createRuntimeContextGate,

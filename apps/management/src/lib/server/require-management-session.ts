@@ -1,3 +1,4 @@
+import "server-only";
 import { OAuth2Client } from "google-auth-library";
 import {
   createLocalDevSession,
@@ -9,6 +10,7 @@ import {
 } from "./management-auth";
 import { lookupOrganizationMemberships } from "./organization-membership";
 import { isSecureConsole, sessionKeyFrom, sessionTokenFromCookies, verifySessionToken, type SessionKey } from "./console-session";
+import { ManagementAuthError, ManagementConfigError } from "./management-errors";
 
 type RequireSessionInput = {
   env?: Record<string, string | undefined>;
@@ -32,15 +34,21 @@ export async function requireManagementSession(
 
   const token = getBearerToken(input.authorizationHeader);
   if (!token) {
-    throw new Error("Management authentication required");
+    throw new ManagementAuthError();
   }
 
   if (!config.googleClientId) {
-    throw new Error("GOOGLE_CLIENT_ID or NEXT_PUBLIC_GOOGLE_CLIENT_ID is required");
+    throw new ManagementConfigError("GOOGLE_CLIENT_ID or NEXT_PUBLIC_GOOGLE_CLIENT_ID is required");
   }
 
   const verifier = input.verifier ?? createGoogleVerifier();
-  const claims = await verifier.verifyIdToken(token, config.googleClientId);
+  let claims: GoogleClaims;
+  try {
+    claims = await verifier.verifyIdToken(token, config.googleClientId);
+  } catch (error) {
+    // Expired, forged or for another client: the credential is rejected, not the console broken.
+    throw new ManagementAuthError(`Google ID token was rejected: ${error instanceof Error ? error.message : "invalid token"}`);
+  }
 
   return resolveManagementSessionFromGoogleClaims(
     claims,
@@ -99,7 +107,7 @@ export async function authenticateConsoleRequest(request: Request, dependencies:
   const token = sessionTokenFromCookies(request.headers.get("cookie"), isSecureConsole(request.url, env));
   if (token) {
     const key = dependencies.sessionKey ?? sessionKeyFrom(env.MANAGEMENT_SESSION_SIGNING_KEY);
-    if (!key) throw new Error("Management authentication required");
+    if (!key) throw new ManagementConfigError("MANAGEMENT_SESSION_SIGNING_KEY is not configured");
     // An invalid or expired session reads as signed out (401).
     const claims = verifySessionToken(key, token);
     const session = await resolveManagementSessionFromGoogleClaims(

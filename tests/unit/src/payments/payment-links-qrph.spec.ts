@@ -113,7 +113,7 @@ describe('payment links and QR Ph', () => {
     const context = { tribeId: 'tribe', projectId: 'project-a', consumerServiceId: 'service', environment: 'test' as const };
     await owners.save({ ...context, resourceType: 'payment_link', resourceId: 'pl_1', referenceId: 'A', snapshot: { paymentLinkId: 'pl_1' } });
     await owners.save({ ...context, projectId: 'project-b', resourceType: 'payment_link', resourceId: 'pl_2', referenceId: 'B', snapshot: { paymentLinkId: 'pl_2' } });
-    await expect(owners.listOwned(context, 'payment_link')).resolves.toEqual([{ paymentLinkId: 'pl_1' }]);
+    await expect(owners.listOwned(context, 'payment_link')).resolves.toEqual({ records: [{ paymentLinkId: 'pl_1' }] });
     await expect(owners.assertOwned('payment_link', 'pl_2', context)).rejects.toMatchObject({ statusCode: 404 });
   });
 });

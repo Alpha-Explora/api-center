@@ -7,6 +7,7 @@ import { ApplicationAccessService } from "../../../../apps/gateway/src/domains/c
 import { RuntimeContextSigner } from "../../../../apps/gateway/src/domains/control-plane/runtime-context.signer";
 import { QuotaService } from "../../../../apps/gateway/src/domains/control-plane/quota.service";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const MERCHANT_ORG = "6f1c1d1e-0000-4000-8000-0000000000f1";
 const OTHER_ORG = "6f1c1d1e-0000-4000-8000-0000000000f2";
@@ -24,7 +25,7 @@ beforeEach(() => {
   prisma = createFakeControlPlanePrisma();
   prisma.organization.rows.push({ id: MERCHANT_ORG, status: "active" }, { id: OTHER_ORG, status: "active" });
   const db = prisma as unknown as PrismaService;
-  const audit = { record: jest.fn().mockResolvedValue(undefined) } as unknown as AuditEventsService;
+  const audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() } as unknown as AuditEventsService;
   admin = new ControlPlaneAdminService(db, audit);
   access = new ApplicationAccessService(
     db,

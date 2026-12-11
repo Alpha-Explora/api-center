@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
 import { PayMongoError } from '../../shared/payment-errors';
 import { isMockMode, paymongoRequest, stepIdempotencyKey, type PayMongoAccount } from '../../shared/paymongo-client';
+import type { Unchecked } from '../../shared/unchecked';
 
 type PayMongoCall = typeof paymongoRequest;
 
-function flatResource(response: any) {
+function flatResource(response: Unchecked) {
   const resource = response?.data || {};
   return { ...resource, ...(resource.attributes || {}) };
 }
@@ -20,7 +21,7 @@ type PaymentLinkView = {
 
 // PayMongo describes a link only by status: 'active' or 'archived'. Paid state comes from webhooks.
 // Fields PayMongo leaves out are omitted, so merging a response never erases a stored value.
-function paymentLink(resource: any): PaymentLinkView {
+function paymentLink(resource: Unchecked): PaymentLinkView {
   const value = flatResource(resource);
   const status = typeof value.status === 'string' ? value.status : undefined;
   const view: PaymentLinkView = { paymentLinkId: typeof value.id === 'string' && value.id ? value.id : undefined,
@@ -47,7 +48,7 @@ export class PaymentLinksService {
   constructor(private readonly request: PayMongoCall = paymongoRequest,
     private readonly mockMode: () => boolean = isMockMode) {}
 
-  async create(payload: any, idempotencyKey?: string, account?: PayMongoAccount) {
+  async create(payload: Unchecked, idempotencyKey?: string, account?: PayMongoAccount) {
     const { amount, currency = 'PHP', referenceId, description, remarks, metadata } = payload || {};
     if (!Number.isSafeInteger(amount) || amount < 100) {
       throw new PayMongoError('amount must be an integer of at least 100 centavos', 400, 'INVALID_AMOUNT');
@@ -90,7 +91,7 @@ export class QrPhService {
   constructor(private readonly request: PayMongoCall = paymongoRequest,
     private readonly mockMode: () => boolean = isMockMode) {}
 
-  async create(payload: any, idempotencyKey?: string, account?: PayMongoAccount) {
+  async create(payload: Unchecked, idempotencyKey?: string, account?: PayMongoAccount) {
     const { amount, currency = 'PHP', referenceId, description, expirySeconds } = payload || {};
     if (!Number.isSafeInteger(amount) || amount < 100) {
       throw new PayMongoError('amount must be an integer of at least 100 centavos', 400, 'INVALID_AMOUNT');

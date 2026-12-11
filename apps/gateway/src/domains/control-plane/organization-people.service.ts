@@ -1,16 +1,16 @@
 // Organization members, teams and project role assignments.
 
 import { Injectable, Optional } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "@database/prisma.service";
-import { AuditEventsService, type AuditOwner } from "@audit/audit-events.service";
+import { AuditEventsService } from "@audit/audit-events.service";
 import { ConfigService } from "@config/config.service";
-import { AppError, ConflictError, ForbiddenError, NotFoundError } from "@shared/errors";
+import { AppError, ForbiddenError, NotFoundError } from "@shared/errors";
 import { normalizeOrganizationRole, type OrganizationRole, type ProjectRole } from "./console-access.policy";
 import { consoleAccessCacheFor } from "./console-access-cache";
 import { withTenant, type TenantDb } from "./tenant-transaction";
-import { pageFrom, type PageQuery } from "./list-page";
+import { recordControlPlaneAudit, uniqueOrConflict } from "./control-plane-audit";
+import { capList, pageFrom, UNPAGED_LIST_CAP, type PageQuery } from "./list-page";
 import { assertProjectsKeepAdministrator } from "./project-admin-guard";
 import { PlatformOperatorsService } from "./platform-operators.service";
 
@@ -120,6 +120,22 @@ export class OrganizationPeopleService {
    * the actor may make, change or remove an owner (internal callers default to yes).
    */
   async setMember(organizationId: string, email: string, role: OrganizationRole, actor: string, options: { mayManageOwners: boolean } = { mayManageOwners: true }) {
+    return this.setMemberWithProjectRoles(organizationId, email, role, [], actor, options);
+  }
+
+  /**
+   * Adds or changes a member and gives their project roles in one transaction: either all of it is
+   * saved, or none of it. So a failed role never leaves a new member saved without the invite email,
+   * and a retry still sees a new member (`invite: true`) and sends it.
+   */
+  async setMemberWithProjectRoles(
+    organizationId: string,
+    email: string,
+    role: OrganizationRole,
+    projects: { projectId: string; role: ProjectRole }[],
+    actor: string,
+    options: { mayManageOwners: boolean } = { mayManageOwners: true },
+  ) {
     const { previous, invite } = await this.mutate(organizationId, async (db) => {
       await requireOrganization(db, organizationId);
       const existing = await db.organizationMember.findUnique({ where: { organization_members_pkey: { organizationId, email } } });
@@ -131,9 +147,14 @@ export class OrganizationPeopleService {
         create: { organizationId, email, role, createdBy: actor, status: "invited", inviteExpiresAt: new Date(Date.now() + INVITE_VALIDITY_MS) },
         update: { role },
       });
+      await this.recordAudit(db, { organizationId }, "control_plane.member.set", actor, `${organizationId}:${email}`, {
+        role,
+        previousRole: current ?? null,
+        invited: !existing,
+      });
+      for (const entry of projects) await this.applyProjectRole(db, organizationId, entry.projectId, { memberEmail: email }, entry.role, actor);
       return { previous: current, invite: !existing };
     });
-    await this.recordAudit({ organizationId }, "control_plane.member.set", actor, `${organizationId}:${email}`, { role, previousRole: previous ?? null, invited: invite });
     return { email, role, previousRole: previous ?? null, invite };
   }
 
@@ -149,9 +170,9 @@ export class OrganizationPeopleService {
         where: { organization_members_pkey: { organizationId, email } },
         data: { inviteExpiresAt: new Date(Date.now() + INVITE_VALIDITY_MS) },
       });
+      await this.recordAudit(db, { organizationId }, "control_plane.member.invite_renewed", actor, `${organizationId}:${email}`, { role: memberRole });
       return memberRole;
     });
-    await this.recordAudit({ organizationId }, "control_plane.member.invite_renewed", actor, `${organizationId}:${email}`, { role });
     return { email, role };
   }
 
@@ -163,7 +184,7 @@ export class OrganizationPeopleService {
     actor: string,
     options: { mayManageOwners: boolean } = { mayManageOwners: true },
   ) {
-    const previous = await this.mutate(organizationId, async (db) => {
+    await this.mutate(organizationId, async (db) => {
       const existing = await db.organizationMember.findUnique({ where: { organization_members_pkey: { organizationId, email } } });
       if (!existing) throw new NotFoundError(`'${email}' is not a member`);
       if (existing.status === "invited") {
@@ -176,60 +197,61 @@ export class OrganizationPeopleService {
         await assertProjectsKeepAdministrator(db, organizationId, { kind: "member", email });
       }
       await db.organizationMember.update({ where: { organization_members_pkey: { organizationId, email } }, data: { status } });
-      return existing.status;
-    });
-    await this.recordAudit({ organizationId }, `control_plane.member.${status === "suspended" ? "suspended" : "restored"}`, actor, `${organizationId}:${email}`, {
-      previousStatus: previous,
+      await this.recordAudit(db, { organizationId }, `control_plane.member.${status === "suspended" ? "suspended" : "restored"}`, actor, `${organizationId}:${email}`, {
+        previousStatus: existing.status,
+      });
     });
     return { email, status };
   }
 
   async removeMember(organizationId: string, email: string, actor: string, options: { mayManageOwners: boolean } = { mayManageOwners: true }) {
-    const previous = await this.mutate(organizationId, async (db) => {
+    await this.mutate(organizationId, async (db) => {
       const current = await roleOf(db, organizationId, email);
       if (!current) throw new NotFoundError(`'${email}' is not a member`);
       if (current === "owner" && !options.mayManageOwners) throw new ForbiddenError(OWNERS_ONLY);
       if (current === "owner") await assertNotLastOwner(db, organizationId);
       await assertProjectsKeepAdministrator(db, organizationId, { kind: "member", email });
       await db.organizationMember.delete({ where: { organization_members_pkey: { organizationId, email } } });
-      return current;
+      await this.recordAudit(db, { organizationId }, "control_plane.member.removed", actor, `${organizationId}:${email}`, { previousRole: current });
     });
-    await this.recordAudit({ organizationId }, "control_plane.member.removed", actor, `${organizationId}:${email}`, { previousRole: previous });
     return { email, removed: true };
   }
 
   // ── Teams ────────────────────────────────────────────────────────────────
 
   async createTeam(organizationId: string, input: { slug: string; name: string }, actor: string) {
-    const team = await this.uniqueOrConflict(`Team slug '${input.slug}' is already used`, () =>
+    const team = await uniqueOrConflict(`Team slug '${input.slug}' is already used`, () =>
       this.tenant(organizationId, async (db) => {
         await requireOrganization(db, organizationId);
-        return db.cpTeam.create({ data: { id: prefixedId("tm"), organizationId, slug: input.slug, name: input.name, createdBy: actor } });
+        const created = await db.cpTeam.create({ data: { id: prefixedId("tm"), organizationId, slug: input.slug, name: input.name, createdBy: actor } });
+        await this.recordAudit(db, { organizationId }, "control_plane.team.created", actor, created.id, { organizationId, slug: created.slug });
+        return created;
       }),
     );
-    await this.recordAudit({ organizationId }, "control_plane.team.created", actor, team.id, { organizationId, slug: team.slug });
     return { ...team, members: [] as string[] };
   }
 
   /** Deletes a team with its memberships and project roles, unless a project would lose its last administrator. */
   async deleteTeam(organizationId: string, teamId: string, actor: string) {
-    const team = await this.mutate(organizationId, async (db) => {
+    await this.mutate(organizationId, async (db) => {
       const found = await db.cpTeam.findFirst({ where: { id: teamId, organizationId } });
       if (!found) throw new NotFoundError(`Team '${teamId}' was not found`);
       await assertProjectsKeepAdministrator(db, organizationId, { kind: "team", teamId });
       await db.cpProjectRoleAssignment.deleteMany({ where: { organizationId, teamId } });
       await db.cpTeamMember.deleteMany({ where: { organizationId, teamId } });
       await db.cpTeam.delete({ where: { id: teamId } });
-      return found;
+      await this.recordAudit(db, { organizationId }, "control_plane.team.deleted", actor, teamId, { slug: found.slug });
     });
-    await this.recordAudit({ organizationId }, "control_plane.team.deleted", actor, teamId, { slug: team.slug });
     return { id: teamId, deleted: true };
   }
 
   async listTeams(organizationId: string) {
     return this.tenant(organizationId, async (db) => {
-      const teams = await db.cpTeam.findMany({ where: { organizationId }, orderBy: { slug: "asc" } });
-      const members = await db.cpTeamMember.findMany({ where: { organizationId } });
+      const teams = capList(
+        await db.cpTeam.findMany({ where: { organizationId }, orderBy: [{ slug: "asc" }, { id: "asc" }], take: UNPAGED_LIST_CAP + 1 }),
+        `Teams of organization ${organizationId}`,
+      );
+      const members = await db.cpTeamMember.findMany({ where: { organizationId, teamId: { in: teams.map((team) => team.id) } } });
       return teams.map((team) => ({
         ...team,
         members: members.filter((member) => member.teamId === team.id).map((member) => member.email).sort(),
@@ -248,8 +270,8 @@ export class OrganizationPeopleService {
         create: { organizationId, teamId, email, createdBy: actor },
         update: {},
       });
+      await this.recordAudit(db, { organizationId }, "control_plane.team.member_added", actor, teamId, { email });
     });
-    await this.recordAudit({ organizationId }, "control_plane.team.member_added", actor, teamId, { email });
     return { teamId, email };
   }
 
@@ -258,8 +280,8 @@ export class OrganizationPeopleService {
       await requireTeam(db, organizationId, teamId);
       await assertProjectsKeepAdministrator(db, organizationId, { kind: "teamMember", teamId, email });
       await db.cpTeamMember.deleteMany({ where: { organizationId, teamId, email } });
+      await this.recordAudit(db, { organizationId }, "control_plane.team.member_removed", actor, teamId, { email });
     });
-    await this.recordAudit({ organizationId }, "control_plane.team.member_removed", actor, teamId, { email });
     return { teamId, email, removed: true };
   }
 
@@ -279,25 +301,34 @@ export class OrganizationPeopleService {
     role: ProjectRole,
     actor: string,
   ) {
-    const assignment = await this.mutate(organizationId, async (db) => {
-      await requireProject(db, organizationId, projectId);
-      if ("memberEmail" in assignee) {
-        if (!(await roleOf(db, organizationId, assignee.memberEmail))) {
-          throw new AppError(`'${assignee.memberEmail}' must be an organization member first`, 409, "NOT_A_MEMBER");
-        }
-      } else {
-        await requireTeam(db, organizationId, assignee.teamId);
+    return this.mutate(organizationId, (db) => this.applyProjectRole(db, organizationId, projectId, assignee, role, actor));
+  }
+
+  private async applyProjectRole(
+    db: TenantDb,
+    organizationId: string,
+    projectId: string,
+    assignee: { memberEmail: string } | { teamId: string },
+    role: ProjectRole,
+    actor: string,
+  ) {
+    await requireProject(db, organizationId, projectId);
+    if ("memberEmail" in assignee) {
+      if (!(await roleOf(db, organizationId, assignee.memberEmail))) {
+        throw new AppError(`'${assignee.memberEmail}' must be an organization member first`, 409, "NOT_A_MEMBER");
       }
-      const where = { organizationId, projectId, ...assignee };
-      const existing = await db.cpProjectRoleAssignment.findFirst({ where });
-      if (existing?.role === "admin" && role !== "admin") {
-        await assertProjectsKeepAdministrator(db, organizationId, { kind: "assignment", assignmentId: existing.id });
-      }
-      return existing
-        ? db.cpProjectRoleAssignment.update({ where: { id: existing.id }, data: { role } })
-        : db.cpProjectRoleAssignment.create({ data: { id: prefixedId("pra"), ...where, role, createdBy: actor } });
-    });
-    await this.recordAudit({ organizationId, projectId }, "control_plane.project_role.set", actor, assignment.id, { projectId, ...assignee, role });
+    } else {
+      await requireTeam(db, organizationId, assignee.teamId);
+    }
+    const where = { organizationId, projectId, ...assignee };
+    const existing = await db.cpProjectRoleAssignment.findFirst({ where });
+    if (existing?.role === "admin" && role !== "admin") {
+      await assertProjectsKeepAdministrator(db, organizationId, { kind: "assignment", assignmentId: existing.id });
+    }
+    const assignment = existing
+      ? await db.cpProjectRoleAssignment.update({ where: { id: existing.id }, data: { role } })
+      : await db.cpProjectRoleAssignment.create({ data: { id: prefixedId("pra"), ...where, role, createdBy: actor } });
+    await this.recordAudit(db, { organizationId, projectId }, "control_plane.project_role.set", actor, assignment.id, { projectId, ...assignee, role });
     return assignment;
   }
 
@@ -307,8 +338,8 @@ export class OrganizationPeopleService {
       if (!existing) throw new NotFoundError(`Role assignment '${assignmentId}' was not found`);
       if (existing.role === "admin") await assertProjectsKeepAdministrator(db, organizationId, { kind: "assignment", assignmentId });
       await db.cpProjectRoleAssignment.delete({ where: { id: assignmentId } });
+      await this.recordAudit(db, { organizationId, projectId }, "control_plane.project_role.removed", actor, assignmentId, { projectId });
     });
-    await this.recordAudit({ organizationId, projectId }, "control_plane.project_role.removed", actor, assignmentId, { projectId });
     return { id: assignmentId, removed: true };
   }
 
@@ -336,29 +367,20 @@ export class OrganizationPeopleService {
     }
   }
 
-  private async uniqueOrConflict<T>(message: string, work: () => Promise<T>): Promise<T> {
-    try {
-      return await work();
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictError(message);
-      throw error;
-    }
-  }
-
-  private async recordAudit(owner: AuditOwner, type: string, actor: string, resourceId: string, payload: Record<string, unknown>) {
-    await this.audit.record({
+  /** Records a people change in its own transaction; the resource type is the event's second segment. */
+  private recordAudit(db: TenantDb, owner: { organizationId: string; projectId?: string }, type: string, actor: string, resourceId: string, payload: Record<string, unknown>) {
+    return recordControlPlaneAudit(this.audit, db, {
       type,
+      actor,
+      actionFamily: "registration",
       organizationId: owner.organizationId,
       projectId: owner.projectId,
-      actionFamily: "registration",
-      actor,
       resourceType: type.split(".")[1],
       resourceId,
-      severity: "info",
-      message: type.replaceAll(".", " "),
       payload,
     });
   }
+
 }
 
 const OWNERS_ONLY = "Your role does not allow organization owners.manage";

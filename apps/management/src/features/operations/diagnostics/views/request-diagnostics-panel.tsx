@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,17 +11,13 @@ import { ErrorPanel } from "@/components/patterns/notices";
 import { Panel } from "@/components/patterns/panel";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
-import { loadRequests } from "../data/diagnostics-repository";
+import { useRequestDiagnostics } from "../view-models/request-diagnostics";
 
 /** Platform lookup of a gateway request by the correlation ID returned with its response. */
 export function RequestDiagnosticsPanel() {
   const [input, setInput] = useState("");
   const [correlationId, setCorrelationId] = useState("");
-  const records = useQuery({
-    queryKey: ["request-diagnostics", correlationId],
-    queryFn: () => loadRequests(correlationId),
-    enabled: Boolean(correlationId),
-  });
+  const records = useRequestDiagnostics(correlationId);
 
   return (
     <Panel

@@ -33,9 +33,10 @@ const resend: DeliveryStatusNormalizer = {
     if (!req.rawBody || !headers.id || !headers.timestamp || !headers.signature) {
       throw new UnauthorizedError('Invalid Resend webhook signature');
     }
-    let event: any;
+    // The Resend event fields read below; the whole verified event is kept as the payload.
+    let event: { type?: unknown; data?: { email_id?: unknown } } | null;
     try {
-      event = verifyResendSignature(secret, req.rawBody, headers);
+      event = verifyResendSignature(secret, req.rawBody, headers) as typeof event;
     } catch {
       throw new UnauthorizedError('Invalid Resend webhook signature');
     }

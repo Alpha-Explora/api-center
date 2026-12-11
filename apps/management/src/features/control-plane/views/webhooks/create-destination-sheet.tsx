@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -8,7 +7,6 @@ import { FormRow, NativeSelect } from "@/components/patterns/form";
 import { ErrorPanel } from "@/components/patterns/notices";
 import { fieldErrors } from "../../model/form-errors";
 import type { Application } from "../../model/control-plane";
-import { eventDestinations } from "../../data/event-destinations";
 import {
   createOutcome,
   liveDestinationFor,
@@ -19,8 +17,7 @@ import {
   type WebhookForm,
 } from "../../model/event-destinations";
 import { ALL_EVENT_TYPES, eventTypesBody, type EventTypeSelection } from "../../model/event-types";
-import { eventDestinationsKey, useEventTypeCatalogue } from "../../view-models/event-destinations";
-import { useProjectEnvironment } from "../../view-models/project-environment";
+import { useCreateWebhook, useEventTypeCatalogue } from "../../view-models/event-destinations";
 import { EventTypesPicker } from "./event-types-picker";
 
 const EMPTY_WEBHOOK: WebhookForm = { recipientApplicationId: "", url: "" };
@@ -38,18 +35,13 @@ export function CreateDestinationSheet({
   destinations: EventDestination[];
   onWebhookCreated: (destination: CreatedWebhook) => void;
 }) {
-  const { organizationId, project, kind } = useProjectEnvironment();
-  const client = useQueryClient();
-  const scope = { organizationId, projectId: project.id, kind };
   const [webhook, setWebhook] = useState<WebhookForm>(EMPTY_WEBHOOK);
   const [eventTypes, setEventTypes] = useState<EventTypeSelection>(ALL_EVENT_TYPES);
   const catalogue = useEventTypeCatalogue();
   const [submitted, setSubmitted] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const create = useMutation({
-    mutationFn: () => eventDestinations.createWebhook(scope, webhookBody(webhook, chosenTypes.ok ? chosenTypes.eventTypes : [])),
-    onSettled: () => client.invalidateQueries({ queryKey: eventDestinationsKey(organizationId, project.id, kind) }),
+  const create = useCreateWebhook({
     onSuccess: (created) => {
       // The gateway answers 200 even when provisioning failed; that is a failure, not a new endpoint.
       const outcome = createOutcome(created);
@@ -88,7 +80,7 @@ export function CreateDestinationSheet({
             event.preventDefault();
             setSubmitted(true);
             setFailure(null);
-            if (parsed.success && chosenTypes.ok) create.mutate();
+            if (parsed.success && chosenTypes.ok) create.mutate(webhookBody(webhook, chosenTypes.eventTypes));
           }}
         >
           <SheetHeader>

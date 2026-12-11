@@ -9,7 +9,7 @@
     "start": "node dist/server.js",
     "dev": "node --watch --loader ts-node/esm src/server.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit"
+    "lint": "eslint --max-warnings 0 src"
   },
   "dependencies": {
     "@alpha-explora/apicenter-contracts": "*",

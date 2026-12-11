@@ -19,9 +19,14 @@ export class GoogleAuthClient {
     return this.transport.request({ path: '/api/v1/shared/gauth/oauth/authorize', method: 'POST', body: input, options });
   }
 
-  /** @sdk-operation auth.google.exchangeCode POST /api/v1/shared/gauth/oauth/token */
+  /**
+   * Exchanges the authorization code once. It is never retried: Google accepts a code a single time, so a retry
+   * after a lost response could only fail. A rejected code (used, expired or for another client) is a
+   * ValidationError with code GOOGLE_TOKEN_EXCHANGE_REJECTED; start a new sign-in.
+   * @sdk-operation auth.google.exchangeCode POST /api/v1/shared/gauth/oauth/token
+   */
   exchangeCode(input: GoogleTokenExchangeRequest, options?: RequestOptions): Promise<GoogleOAuthTokenResponse> {
-    return this.transport.request({ path: '/api/v1/shared/gauth/oauth/token', method: 'POST', body: input, options });
+    return this.transport.request({ path: '/api/v1/shared/gauth/oauth/token', method: 'POST', body: input, retry: false, options });
   }
 
   /** @sdk-operation auth.google.refreshToken POST /api/v1/shared/gauth/oauth/token/refresh */

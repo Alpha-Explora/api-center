@@ -1,5 +1,5 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
+import { requireAdminToken } from '@apicenter/runtime';
 import type { SharedServiceCaller } from '@apicenter/runtime';
 import type { EmailSendRequest } from '@alpha-explora/apicenter-contracts';
 import { DailyLimitReachedError } from './email-policy-errors';
@@ -44,10 +44,7 @@ export function createPlatformMessageAdminHandler(deps: {
   expectedToken: string | undefined;
 }) {
   return async (req: Request, res: Response): Promise<void> => {
-    if (!tokenMatches(req.header('X-APICenter-Email-Admin-Token') || undefined, deps.expectedToken)) {
-      res.status(401).json({ error: 'UNAUTHORIZED', message: 'Email admin token is invalid.' });
-      return;
-    }
+    if (!requireAdminToken(req, res, { header: 'X-APICenter-Email-Admin-Token', expectedToken: deps.expectedToken, label: 'Email' })) return;
     const body = req.body ?? {};
     const keys = Object.keys(body);
     const to = typeof body.to === 'string' ? body.to.trim() : '';
@@ -94,9 +91,3 @@ export function createPlatformMessageAdminHandler(deps: {
   };
 }
 
-function tokenMatches(candidate: string | undefined, expected: string | undefined): boolean {
-  if (!candidate || !expected) return false;
-  const candidateHash = createHash('sha256').update(candidate).digest();
-  const expectedHash = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(candidateHash, expectedHash);
-}

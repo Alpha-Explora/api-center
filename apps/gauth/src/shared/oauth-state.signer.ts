@@ -10,6 +10,11 @@ function base64UrlDecode(value: string): string {
 
 let developmentStateSecret: string | undefined;
 
+/** How long a signed state stays valid: the time a user has to finish signing in with Google. */
+export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+/** Tolerance for clocks that differ between gauth instances. */
+const CLOCK_SKEW_MS = 60 * 1000;
+
 /**
  * Returns the key that signs OAuth state. Production must set GOOGLE_OAUTH_STATE_SECRET, and gauth refuses
  * to start without it. Other environments get a random key per process, so state issued by one local process
@@ -30,7 +35,7 @@ function signPayload(payload: string, secret: string): string {
   return crypto.createHmac('sha256', secret).update(payload).digest('base64url');
 }
 
-export function createSignedOAuthState(payload: Record<string, any>, env: Record<string, string | undefined> = process.env): string {
+export function createSignedOAuthState(payload: Record<string, unknown>, env: Record<string, string | undefined> = process.env): string {
   const secret = getStateSecret(env);
   const body = base64UrlEncode(JSON.stringify({
     ...payload,
@@ -41,7 +46,15 @@ export function createSignedOAuthState(payload: Record<string, any>, env: Record
   return `${body}.${signature}`;
 }
 
-export function verifySignedOAuthState(state?: string, env: Record<string, string | undefined> = process.env): any | null {
+/**
+ * The state's payload when its signature verifies and it was issued within OAUTH_STATE_TTL_MS, otherwise null.
+ * An expired state cannot be replayed into a later token exchange.
+ */
+export function verifySignedOAuthState(
+  state?: string,
+  env: Record<string, string | undefined> = process.env,
+  now: number = Date.now(),
+): Record<string, unknown> | null {
   if (typeof state !== 'string' || !state.includes('.')) {
     return null;
   }
@@ -63,9 +76,15 @@ export function verifySignedOAuthState(state?: string, env: Record<string, strin
     return null;
   }
 
+  let payload: Record<string, unknown> | null;
   try {
-    return JSON.parse(base64UrlDecode(body));
+    payload = JSON.parse(base64UrlDecode(body));
   } catch {
     return null;
   }
+  const issuedAt = payload?.issuedAt;
+  if (typeof issuedAt !== 'number' || !Number.isFinite(issuedAt) || issuedAt > now + CLOCK_SKEW_MS || now - issuedAt > OAUTH_STATE_TTL_MS) {
+    return null;
+  }
+  return payload;
 }

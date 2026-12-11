@@ -2,32 +2,27 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { IdText } from "@/components/patterns/copy-button";
 import { DescriptionList, Panel } from "@/components/patterns/panel";
-import { organizationsAdmin } from "../../data/organizations";
-import { cpKeys } from "../../view-models/query-keys";
+import { useRenameOrganizationName } from "../../view-models/organizations";
 import { useAccess, useOrganization } from "../../view-models/use-organization";
 
 /** The current organization: its name (owners rename it), slug and ID, and where its people are managed. */
 export function OrganizationSettingsPanel() {
   const { organizationId, organization } = useOrganization();
   const { access } = useAccess(organizationId);
-  const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
-  const rename = useMutation({
-    mutationFn: () => organizationsAdmin.renameName(organizationId as string, name.trim()),
+  // Renaming is offered only once the organization is known (see the guard below).
+  const rename = useRenameOrganizationName(organizationId ?? "none", {
     onSuccess: (renamed) => {
       toast.success(`Renamed to ${renamed.name}`);
       setEditing(false);
-      void client.invalidateQueries({ queryKey: cpKeys.session });
-      void client.invalidateQueries({ queryKey: cpKeys.organizations });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error) => toast.error(error.message),
   });
 
   if (!organizationId || !organization) return null;
@@ -36,7 +31,7 @@ export function OrganizationSettingsPanel() {
       title="Organization"
       description="The organization you are working in. Switch organizations from the sidebar."
       actions={
-        access.canManageOwners && !editing ? (
+        access?.canManageOwners && !editing ? (
           <Button
             size="sm"
             variant="outline"
@@ -55,7 +50,7 @@ export function OrganizationSettingsPanel() {
           className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim() && name.trim() !== organization.name) rename.mutate();
+            if (name.trim() && name.trim() !== organization.name) rename.mutate(name.trim());
           }}
         >
           <Input aria-label="Organization name" autoFocus className="sm:max-w-sm" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} />

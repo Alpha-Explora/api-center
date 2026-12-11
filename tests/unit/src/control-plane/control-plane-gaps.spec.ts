@@ -11,12 +11,13 @@ import { PublishedApiService } from "../../../../apps/gateway/src/domains/contro
 import { ConsoleAccessService } from "../../../../apps/gateway/src/domains/control-plane/console-access.service";
 import { QuotaPoliciesController } from "../../../../apps/gateway/src/domains/control-plane/quota-policies.controller";
 import { ConsumerAccessController } from "../../../../apps/gateway/src/domains/control-plane/consumer-access.controller";
-import { ControlPlaneAdminController } from "../../../../apps/gateway/src/domains/control-plane/control-plane-admin.controller";
+import { consoleRoutes } from "./console-routes";
 import { ObservabilityService } from "../../../../apps/gateway/src/domains/control-plane/observability/observability.service";
 import type { ConsoleRequest } from "../../../../apps/gateway/src/domains/control-plane/console-actor.guard";
 import type { ConsoleActor } from "../../../../apps/gateway/src/domains/control-plane/console-access.policy";
 import { consoleAccessCacheFor } from "../../../../apps/gateway/src/domains/control-plane/console-access-cache";
 import { createFakeControlPlanePrisma, type FakeControlPlanePrisma } from "./fake-control-plane-prisma";
+import { requiredAudit } from "./required-audit";
 
 const ORG = "6f1c1d1e-0000-4000-8000-000000000501";
 const OTHER_ORG = "6f1c1d1e-0000-4000-8000-000000000502";
@@ -27,7 +28,7 @@ const req = (who: ConsoleActor) => ({ consoleActor: who }) as ConsoleRequest;
 const { privateKey } = generateKeyPairSync("ed25519");
 
 let prisma: FakeControlPlanePrisma;
-let audit: { record: jest.Mock };
+let audit: { record: jest.Mock; recordRequired: jest.Mock };
 let admin: ControlPlaneAdminService;
 let quotas: QuotaService;
 let apis: PublishedApiService;
@@ -46,7 +47,7 @@ beforeEach(() => {
     prisma.organizationMember.rows.push({ organizationId: ORG, email, role, status: "active", subject: null });
   }
   const db = prisma as unknown as PrismaService;
-  audit = { record: jest.fn().mockResolvedValue(undefined) };
+  audit = { record: jest.fn().mockResolvedValue(undefined), recordRequired: requiredAudit() };
   admin = new ControlPlaneAdminService(db, audit as unknown as AuditEventsService);
   quotas = new QuotaService(db, audit as unknown as AuditEventsService);
   apis = new PublishedApiService(db, audit as unknown as AuditEventsService);
@@ -76,7 +77,7 @@ describe("quota policy edit and delete", () => {
     const updated = await controller().update(params(policy.id), { windowSeconds: 3600, maxRequests: 5, mode: "observe", capability: "email" }, req(member("owner@example.test")));
     expect(updated.data).toMatchObject({ windowSeconds: 3600, maxRequests: 5, mode: "observe", capability: "email", updatedBy: "owner@example.test" });
 
-    const event = audit.record.mock.calls.map(([record]) => record).find((record) => record.type === "control_plane.quota.updated");
+    const event = audit.recordRequired.mock.calls.map(([record]) => record).find((record) => record.type === "control_plane.quota.updated");
     expect(event).toMatchObject({
       organizationId: ORG,
       projectId: project.id,
@@ -171,7 +172,7 @@ describe("quota policy edit and delete", () => {
 
     await expect(controller().remove(params(policy.id), req(member("owner@example.test")))).resolves.toMatchObject({ data: { id: policy.id, deleted: true } });
     expect(prisma.cpQuotaPolicy.rows[0]).toMatchObject({ id: policy.id, status: "deleted", deletedBy: "owner@example.test", deletedAt: expect.any(Date) });
-    expect(audit.record.mock.calls.map(([record]) => record.type)).toContain("control_plane.quota.deleted");
+    expect(audit.recordRequired.mock.calls.map(([record]) => record.type)).toContain("control_plane.quota.deleted");
 
     await expect(send()).resolves.toBeDefined();
     expect(await quotas.listPolicies(ORG)).toEqual([]);
@@ -206,7 +207,7 @@ describe("outgoing API access requests", () => {
   }
 
   function adminController() {
-    return new ControlPlaneAdminController(admin, consoleAccess, {} as never, quotas, {} as never, {} as never, apis, {} as never);
+    return consoleRoutes({ controlPlane: admin, access: consoleAccess, quotas, apis });
   }
 
   it("lists a project's requests with the API's name and status, and only that project's", async () => {
@@ -231,7 +232,7 @@ describe("outgoing API access requests", () => {
     await routes.decideApiAccess(params, { approve: false, reason: "  Use the read replica API instead  " }, req(member("owner@example.test")));
     const [outgoing] = await apis.listOutgoingRequests(ORG, consumer.project.id);
     expect(outgoing).toMatchObject({ status: "rejected", rejectionReason: "Use the read replica API instead", decidedBy: "owner@example.test" });
-    const event = audit.record.mock.calls.map(([record]) => record).find((record) => record.type === "control_plane.api_access.rejected");
+    const event = audit.recordRequired.mock.calls.map(([record]) => record).find((record) => record.type === "control_plane.api_access.rejected");
     expect(event?.payload).toMatchObject({ reason: "Use the read replica API instead" });
   });
 
