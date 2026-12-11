@@ -15,7 +15,6 @@ import { ApiError } from "@/lib/api-center/client-core";
 import { CONSOLE_ERROR_CODES } from "@/lib/console-errors";
 
 const GOOGLE_IDENTITY_SCRIPT = "https://accounts.google.com/gsi/client";
-const LEGACY_STORAGE_KEY = "apicenter.management.googleCredential";
 export const MANAGEMENT_SIGN_OUT_EVENT = "apicenter-management-sign-out";
 const PRESS_FEEDBACK_MS = 650;
 const GOOGLE_BUTTON_MAX_WIDTH = 400;
@@ -142,10 +141,6 @@ export function ManagementAuthGate({
   }, [settleSession]);
 
   useEffect(() => {
-    try {
-      window.sessionStorage.removeItem(LEGACY_STORAGE_KEY);
-    } catch {
-    }
     let active = true;
     getManagementSession().then(
       () => active && settleSession(),

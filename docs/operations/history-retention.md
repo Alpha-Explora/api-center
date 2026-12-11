@@ -10,14 +10,12 @@ sources: ["supabase/migrations"]
 ---
 # History retention
 
-Several tables only ever grow: audit events, quota evaluations, usage rollups and pipeline feedback actions. Each one declares its retention window in its table comment, for example `retention=400d`. `scripts/purge-expired-history.cjs` deletes rows older than that window, and the comment is the single source of the number.
+Several tables only ever grow, such as audit events and quota evaluations. Each one declares its retention window in its table comment, for example `retention=400d`. `scripts/purge-expired-history.cjs` deletes rows older than that window, and the comment is the single source of the number.
 
 | Table | Dated by | Window |
 | --- | --- | --- |
 | `apic_audit.audit_events` | `created_at` | 400 days |
 | `apic_runtime.quota_evaluations` | `created_at` | 180 days |
-| `apic_runtime.usage_rollups` | `window_end` | 400 days |
-| `apic_runtime.pipeline_feedback_actions` | `created_at` | 365 days |
 | `apic_catalog.cp_usage_records` | `created_at` | 90 days |
 | `apic_catalog.cp_quota_counters` | `window_start` | 62 days |
 | `apic_catalog.cp_credential_operations` | `created_at` | 30 days |

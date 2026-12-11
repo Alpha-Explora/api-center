@@ -81,12 +81,10 @@ function createGoogleVerifier(): GoogleSessionVerifier {
 export type ConsoleIdentity = {
   session: ManagementSession;
   gatewayHeaders: Record<string, string>;
-  googleToken?: string;
 };
 
 type AuthenticateDependencies = {
   env?: Record<string, string | undefined>;
-  verifier?: GoogleSessionVerifier;
   membershipLookup?: MembershipLookupFn;
   sessionKey?: SessionKey;
 };
@@ -97,26 +95,15 @@ export async function authenticateConsoleRequest(request: Request, dependencies:
   if (config.mode === "local-dev") return { session: createLocalDevSession(), gatewayHeaders: {} };
 
   const token = sessionTokenFromCookies(request.headers.get("cookie"), isSecureConsole(request.url, env));
-  if (token) {
-    const key = dependencies.sessionKey ?? sessionKeyFrom(env.MANAGEMENT_SESSION_SIGNING_KEY);
-    if (!key) throw new ManagementConfigError("MANAGEMENT_SESSION_SIGNING_KEY is not configured");
-    const claims = verifySessionToken(key, token);
-    const session = await resolveManagementSessionFromGoogleClaims(
-      { sub: claims.subject, email: claims.email, email_verified: true, name: claims.name },
-      dependencies.membershipLookup ?? lookupOrganizationMemberships,
-    );
-    return { session, gatewayHeaders: { "x-apicenter-user-session": token } };
-  }
-
-  const authorization = request.headers.get("authorization");
-  const session = await requireManagementSession({
-    env,
-    authorizationHeader: authorization,
-    verifier: dependencies.verifier,
-    membershipLookup: dependencies.membershipLookup,
-  });
-  const googleToken = getBearerToken(authorization);
-  return { session, gatewayHeaders: googleToken ? { "x-apicenter-user-token": googleToken } : {}, ...(googleToken ? { googleToken } : {}) };
+  if (!token) throw new ManagementAuthError();
+  const key = dependencies.sessionKey ?? sessionKeyFrom(env.MANAGEMENT_SESSION_SIGNING_KEY);
+  if (!key) throw new ManagementConfigError("MANAGEMENT_SESSION_SIGNING_KEY is not configured");
+  const claims = verifySessionToken(key, token);
+  const session = await resolveManagementSessionFromGoogleClaims(
+    { sub: claims.subject, email: claims.email, email_verified: true, name: claims.name },
+    dependencies.membershipLookup ?? lookupOrganizationMemberships,
+  );
+  return { session, gatewayHeaders: { "x-apicenter-user-session": token } };
 }
 
 export function isSameOriginRequest(request: Request, env: Record<string, string | undefined> = process.env): boolean {

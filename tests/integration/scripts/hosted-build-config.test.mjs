@@ -113,8 +113,7 @@ test('deployed shared runtime manifests exist and keep the invoker IAM check', (
     assert.equal(data.metadata.annotations['run.googleapis.com/invoker-iam-disabled'], undefined, `${manifest}: keep the invoker IAM check`);
   }
   for (const legacy of ['email', 'sms', 'otp', 'geo', 'gauth']) {
-    const file = path.join(root, `infra/gcp/cloud-run/${legacy}.yaml`);
-    if (fs.existsSync(file)) assert.match(fs.readFileSync(file, 'utf8'), /^# NOT DEPLOYED\./, `infra/gcp/cloud-run/${legacy}.yaml`);
+    assert.equal(fs.existsSync(path.join(root, `infra/gcp/cloud-run/${legacy}.yaml`)), false, `infra/gcp/cloud-run/${legacy}.yaml is retired`);
   }
 });
 

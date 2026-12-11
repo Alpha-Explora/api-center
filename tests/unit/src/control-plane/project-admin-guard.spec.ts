@@ -52,7 +52,7 @@ describe("project role changes keep an administrator", () => {
     prisma.organization.rows.push({ id: ORG, status: "active" });
     prisma.cpProject.rows.push({ id: PROJECT, organizationId: ORG, slug: "guarded", name: "Guarded", status: "active" });
     for (const email of ["dev@example.test", "dev2@example.test"]) {
-      prisma.organizationMember.rows.push({ organizationId: ORG, email, role: "operator", status: "active", subject: null });
+      prisma.organizationMember.rows.push({ organizationId: ORG, email, role: "developer", status: "active", subject: null });
     }
     people = new OrganizationPeopleService(prisma as unknown as PrismaService, { record: jest.fn(), recordRequired: requiredAudit() } as unknown as AuditEventsService);
   });

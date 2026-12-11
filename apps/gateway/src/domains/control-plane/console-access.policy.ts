@@ -41,10 +41,6 @@ export function normalizeOrganizationRole(stored: string): OrganizationRole | un
     case "developer":
     case "viewer":
       return stored;
-    case "operator":
-      return "developer";
-    case "observer":
-      return "viewer";
     default:
       return undefined;
   }

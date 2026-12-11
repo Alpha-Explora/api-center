@@ -1,15 +1,6 @@
-import { Logger } from "@nestjs/common";
 import { ValidationError } from "@shared/errors";
 
 export const DEFAULT_PAGE_SIZE = 100;
-export const UNPAGED_LIST_CAP = 500;
-const cappedListLogger = new Logger("CappedList");
-
-export function capList<T>(rows: T[], what: string): T[] {
-  if (rows.length <= UNPAGED_LIST_CAP) return rows;
-  cappedListLogger.warn(`${what} has more than ${UNPAGED_LIST_CAP} rows; listing the first ${UNPAGED_LIST_CAP}`);
-  return rows.slice(0, UNPAGED_LIST_CAP);
-}
 export const MAX_PAGE_SIZE = 200;
 
 export interface PageQuery {

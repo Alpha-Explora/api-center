@@ -69,12 +69,12 @@ function lookupReturning(lookup: Omit<MembershipLookup, "email">) {
 }
 
 describe("resolveManagementSessionFromGoogleClaims", () => {
-  it("builds an operator session from a member's highest role and organization ids", async () => {
+  it("builds a session from a member's highest role and organization ids", async () => {
     const lookup = lookupReturning({
       platformAdmin: false,
       memberships: [
-        { organizationId: ACME, organizationSlug: "acme", organizationName: "Acme", role: "observer" },
-        { organizationId: BETA, organizationSlug: "beta", organizationName: "Beta", role: "operator" },
+        { organizationId: ACME, organizationSlug: "acme", organizationName: "Acme", role: "viewer" },
+        { organizationId: BETA, organizationSlug: "beta", organizationName: "Beta", role: "developer" },
       ],
     });
 
@@ -85,11 +85,11 @@ describe("resolveManagementSessionFromGoogleClaims", () => {
       userId: "google-sub-1",
       email: "dana@acme.example",
       name: "Dana",
-      role: "operator",
+      role: "developer",
       source: "google",
       platformAdmin: false,
       organizationIds: [ACME, BETA],
-      organizationRoles: { [ACME]: "observer", [BETA]: "operator" },
+      organizationRoles: { [ACME]: "viewer", [BETA]: "developer" },
       organizations: [
         { id: ACME, slug: "acme", name: "Acme" },
         { id: BETA, slug: "beta", name: "Beta" },
@@ -103,7 +103,7 @@ describe("resolveManagementSessionFromGoogleClaims", () => {
       lookupReturning({
         platformAdmin: false,
         memberships: [
-          { organizationId: ACME, organizationSlug: "acme", organizationName: "Acme", role: "operator" },
+          { organizationId: ACME, organizationSlug: "acme", organizationName: "Acme", role: "developer" },
           { organizationId: BETA, organizationSlug: "beta", organizationName: "Beta", role: "admin" },
         ],
       }),
