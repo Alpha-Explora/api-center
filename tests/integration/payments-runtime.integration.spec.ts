@@ -7,18 +7,29 @@ import { PaymentReturnLinks } from '../../apps/gateway/src/domains/payments/feat
 import { PaymentIdempotencyService } from '../../apps/gateway/src/domains/payments/shared/payment-idempotency.service';
 import { PaymentLimitsService } from '../../apps/gateway/src/domains/payments/features/payment-limits/payment-limits.service';
 import { ApplicationAccessService } from '../../apps/gateway/src/domains/control-plane/application-access.service';
+import { RuntimeContextSigner } from '../../apps/gateway/src/domains/control-plane/runtime-context.signer';
+import { generateKeyPairSync } from 'node:crypto';
+
+const contextKeyPair = generateKeyPairSync('ed25519');
+const contextPublicKeys = JSON.stringify([{ ...contextKeyPair.publicKey.export({ format: 'jwk' }), kid: 'integration' }]);
+const signer = new RuntimeContextSigner({
+  APICENTER_RUNTIME_CONTEXT_SIGNING_KEY: JSON.stringify({ ...contextKeyPair.privateKey.export({ format: 'jwk' }), kid: 'integration' }),
+});
 
 const KEY = 'ak_test_aaaaaaaaaaaaaaaa_' + 'b'.repeat(43);
 const applications = {
   authorizeAction: jest.fn(async ({ bearer, action }: { bearer: string; action: string }) => {
     if (bearer !== KEY) throw Object.assign(new Error('Invalid application key'), { status: 401 });
+    const identity = { organizationId: 'org-integration', projectId: 'project-integration', environmentId: 'env_1', environmentKind: 'test' as const,
+      applicationId: 'app-integration', credentialId: 'crd_1' };
+    const resourceOwner = { groupId: 'org-integration', projectId: 'project-integration' };
     return {
-      identity: { organizationId: 'org-integration', projectId: 'project-integration', environmentId: 'env_1', environmentKind: 'test', applicationId: 'app-integration', credentialId: 'crd_1' },
-      resourceOwner: { groupId: 'org-integration', projectId: 'project-integration' },
+      identity,
+      resourceOwner,
       requestKey: 'req:1',
       capability: 'payments',
       action,
-      signedContext: 'unused',
+      signedContext: signer.sign({ identity, resourceOwner, capability: 'payments', action, requestId: 'req-integration' }),
     };
   }),
   recordOutcome: jest.fn().mockResolvedValue(undefined),
@@ -35,6 +46,7 @@ describe('payment gateway to runtime integration', () => {
     'SHARED_SERVICES_DATABASE_URL',
     'DATABASE_ENABLED',
     'NODE_ENV',
+    'APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS',
   ];
   const originalEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
   let gateway: INestApplication;
@@ -48,6 +60,7 @@ describe('payment gateway to runtime integration', () => {
     process.env.PAYMENT_PROVIDER_MODE = 'mock';
     process.env.APICENTER_PAYMENTS_INTERNAL_TOKEN = 'integration-runtime-token';
     process.env.APICENTER_PAYMENTS_INTERNAL_TOKEN_TEST = 'integration-runtime-token';
+    process.env.APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS = contextPublicKeys;
 
     const { app: paymentApp } = await import('../../apps/payments/src/server');
     paymentServer = paymentApp.listen(0);
