@@ -240,27 +240,14 @@ describe("ConsoleActorGuard", () => {
   const platformGuard = { canActivate: jest.fn().mockResolvedValue(true) } as unknown as ScopedAdminGuard;
   const config = { platformAdminEmails: ["ops@example.test"] } as unknown as ConfigService;
 
-  it("acts as the verified member when the console forwards a user token", async () => {
-    const verifier = jest.fn().mockResolvedValue({ email: "ops@example.test", subject: "s1" });
-    const guard = new ConsoleActorGuard(platformGuard, config, verifier);
-    const { request, ctx } = context({ "x-apicenter-user-token": "google-id-token" });
-    await guard.canActivate(ctx);
-    expect(verifier).toHaveBeenCalledWith("google-id-token");
-    expect(request.consoleActor).toEqual({ kind: "member", email: "ops@example.test", subject: "s1", platformAdmin: true });
-  });
-
-  it("acts as the platform without a user token, and never without platform authentication", async () => {
-    const guard = new ConsoleActorGuard(platformGuard, config, jest.fn());
+  it("acts as the platform without a member session, and never without platform authentication", async () => {
+    const guard = new ConsoleActorGuard(platformGuard, config);
     const { request, ctx } = context({});
     await guard.canActivate(ctx);
     expect(request.consoleActor).toEqual({ kind: "platform", id: "platform" });
 
     const rejecting = { canActivate: jest.fn().mockRejectedValue(new Error("Admin access requires…")) } as unknown as ScopedAdminGuard;
-    await expect(new ConsoleActorGuard(rejecting, config, jest.fn()).canActivate(context({ "x-apicenter-user-token": "t" }).ctx)).rejects.toThrow();
-  });
-
-  it("rejects an invalid user token instead of falling back to platform access", async () => {
-    const guard = new ConsoleActorGuard(platformGuard, config, jest.fn().mockRejectedValue(Object.assign(new Error("invalid"), { status: 401 })));
-    await expect(guard.canActivate(context({ "x-apicenter-user-token": "forged" }).ctx)).rejects.toMatchObject({ status: 401 });
+    await expect(new ConsoleActorGuard(rejecting, config).canActivate(context({}).ctx)).rejects.toThrow();
   });
 });
+
