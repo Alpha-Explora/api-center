@@ -65,19 +65,23 @@ describe("ConsoleActorGuard with a console session", () => {
     process.env.MANAGEMENT_SESSION_PUBLIC_KEYS = JSON.stringify([primary.publicJwk]);
     const platform = { canActivate: jest.fn().mockResolvedValue(true) } as unknown as ScopedAdminGuard;
     const config = { platformAdminEmails: ["abtorres.it@alphaexplora.com"] } as unknown as ConfigService;
-    const googleVerifier = jest.fn();
-    const guard = new ConsoleActorGuard(platform, config, googleVerifier);
+    const guard = new ConsoleActorGuard(platform, config);
     const request = { headers } as unknown as ConsoleRequest;
     const context = { switchToHttp: () => ({ getRequest: () => request }) } as never;
-    return { guard, request, context, googleVerifier };
+    return { guard, request, context };
   }
 
-  it("acts as the member the session names, without asking Google", async () => {
+  it("acts as the member the session names", async () => {
     const token = issueSessionToken(consoleKey, identity);
-    const { guard, request, context, googleVerifier } = guardWith({ "x-apicenter-user-session": token });
+    const { guard, request, context } = guardWith({ "x-apicenter-user-session": token });
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(request.consoleActor).toEqual({ kind: "member", email: identity.email, subject: identity.subject, platformAdmin: false, name: "Amgo" });
-    expect(googleVerifier).not.toHaveBeenCalled();
+  });
+
+  it("refuses a Google ID token header instead of treating the call as the platform's", async () => {
+    const { guard, request, context } = guardWith({ "x-apicenter-user-token": "google-id-token" });
+    await expect(guard.canActivate(context)).rejects.toMatchObject({ status: 401 });
+    expect(request.consoleActor).toBeUndefined();
   });
 
   it("refuses an invalid session instead of falling back to the platform", async () => {
