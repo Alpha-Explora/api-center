@@ -3,7 +3,7 @@ import { AccessCheckUnavailableError, ManagementAccessError, ManagementAuthError
 
 export type ManagementAuthMode = "local-dev" | "google";
 export type ManagementEnvironment = "test" | "live";
-export type ManagementRole = "admin" | "operator" | "observer";
+export type ManagementRole = "owner" | "admin" | "developer" | "viewer";
 
 export type ManagementSession = {
   userId: string;
@@ -34,9 +34,10 @@ export type MembershipLookup = {
 export type MembershipLookupFn = (email: string) => Promise<MembershipLookup>;
 
 const ROLE_RANK: Record<ManagementRole, number> = {
-  observer: 1,
-  operator: 2,
+  viewer: 1,
+  developer: 2,
   admin: 3,
+  owner: 4,
 };
 
 export type ManagementAuthConfig = {

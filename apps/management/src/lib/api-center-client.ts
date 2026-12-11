@@ -3,7 +3,7 @@ import { request } from "@/lib/api-center/client-core";
 
 export { getApiCenterBaseUrl, setSignedIn } from "@/lib/api-center/client-core";
 
-const consoleRole = z.enum(["admin", "operator", "observer"]);
+const consoleRole = z.enum(["owner", "admin", "developer", "viewer"]);
 
 const managementSessionSchema = z.object({
   userId: z.string(),

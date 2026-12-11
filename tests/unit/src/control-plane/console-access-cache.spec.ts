@@ -45,7 +45,7 @@ describe("cached console access", () => {
     prisma.organization.rows.push({ id: ORG, status: "active" }, { id: OTHER_ORG, status: "active" });
     prisma.organizationMember.rows.push(
       { organizationId: ORG, email: admin.email, role: "admin", status: "active", subject: null },
-      { organizationId: ORG, email: dev.email, role: "operator", status: "active", subject: null },
+      { organizationId: ORG, email: dev.email, role: "developer", status: "active", subject: null },
     );
     prisma.cpProject.rows.push({ id: "prj_1", organizationId: ORG, slug: "shop", name: "Shop", status: "active" });
     const db = prisma as unknown as PrismaService;
