@@ -108,15 +108,9 @@ function recordFilters(query: Request['query']): PaymentRecordFilters {
   return { type, status, createdAfter, createdBefore, limit, cursor: one('cursor') };
 }
 
-const contextOptions = {
-  canVerify: Boolean(process.env.APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS?.trim()),
-  production: process.env.NODE_ENV === 'production',
-};
-if (!contextOptions.canVerify && contextOptions.production) {
-  console.warn(JSON.stringify({
-    event: 'payments_runtime_context_unverified',
-    message: 'APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS is not set: payment requests are scoped by unsigned headers.',
-  }));
+const contextOptions = { production: process.env.NODE_ENV === 'production' };
+if (contextOptions.production && !process.env.APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS?.trim()) {
+  throw new Error('APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS is required in production: payment requests must carry a signed runtime context');
 }
 
 function paymentContext(req: Request): PaymentContext {

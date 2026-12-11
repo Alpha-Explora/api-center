@@ -55,8 +55,8 @@ describe('PayoutsConsoleController', () => {
     expect(contexts.sign).toHaveBeenCalledWith({ organizationId, projectId: 'prj_1', environmentKind: 'test', capability: 'payments',
       action: 'payments:payouts:read' });
     expect(calls[0].url).toBe('https://payments.internal/admin/payouts/overview');
-    expect(calls[0].init.headers).toMatchObject({ authorization: 'Bearer runtime-token', 'x-apicenter-context': 'signed.ctx',
-      'x-apicenter-owner-tribe-id': 'legacy-org', 'x-apicenter-project-id': 'legacy-prj', 'x-apicenter-consumer-service-id': 'console' });
+    expect(calls[0].init.headers).toMatchObject({ authorization: 'Bearer runtime-token', 'x-apicenter-context': 'signed.ctx' });
+    expect(calls[0].init.headers).not.toHaveProperty('x-apicenter-project-id');
   });
 
   it('lets only platform operators save settings or resolve a payout', async () => {

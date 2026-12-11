@@ -161,9 +161,6 @@ export class PaymentsController {
       "content-type": "application/json",
       "x-apicenter-context": call.signedContext,
       "x-apicenter-environment": env,
-      "x-apicenter-consumer-service-id": principal.consumerServiceId,
-      "x-apicenter-owner-tribe-id": principal.ownerTribeId,
-      "x-apicenter-project-id": principal.projectId,
     };
     headers.authorization = `Bearer ${token}`;
     let cloudRunAuthorization: string | undefined;

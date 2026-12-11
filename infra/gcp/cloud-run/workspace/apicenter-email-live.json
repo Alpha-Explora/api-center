@@ -102,6 +102,15 @@
                     "name": "apicenter-database-ssl-ca"
                   }
                 }
+              },
+              {
+                "name": "APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "latest",
+                    "name": "apicenter-runtime-context-public-keys"
+                  }
+                }
               }
             ],
             "resources": {

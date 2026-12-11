@@ -26,8 +26,8 @@ Manage operators in **Platform settings**. Bootstrap operators in `PLATFORM_ADMI
 2. Confirm the gateway's `DATABASE_URL` role is a member of `api_center_app` **without** `BYPASSRLS`. Otherwise tenant isolation is not enforced by the database (application-level scoping still applies).
 3. Generate runtime context keys with `node scripts/control-plane/generate-runtime-context-key.cjs`:
    - gateway: `APICENTER_RUNTIME_CONTEXT_SIGNING_KEY` (Secret Manager);
-   - every runtime (email, SMS, OTP, geo, Google sign-in, payments test and live) and every published-API publisher: `APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS`.
-   The payments runtime scopes records by the signed context only once it has these keys; without them it falls back to the unsigned `X-APICenter-*` headers and logs `payments_runtime_context_unverified` at startup. Deploy the gateway first (it sends the context), then give both payments services the keys.
+   - every runtime (email, SMS, OTP, geo, Google sign-in, payments test and live) and every published-API publisher: `APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS`. The runtime manifests read it from the `apicenter-runtime-context-public-keys` secret.
+   Every runtime refuses a production request without a verified context. The payments runtime does not start in production without the keys, and scopes every record by the signed context; it no longer reads the unsigned `X-APICenter-*` identity headers, and the gateway no longer sends them.
    Rotate by adding the new public key to every runtime first, then switching the gateway's signing key, then removing the old public key after one minute.
 4. Gateway settings:
    - `MANAGEMENT_SESSION_PUBLIC_KEYS`: a JSON array of the console's session public keys (Ed25519 JWKs with kids). The console signs a 12-hour session after checking the Google sign-in, keeps it in an HttpOnly cookie, and forwards it as `X-APICenter-User-Session`; the gateway still checks the member's roles and status on every request, so removing or suspending someone takes effect at once. The console's `MANAGEMENT_SESSION_SIGNING_KEY` holds the private half. Rotate by adding the new public key here, switching the console's signing key, and removing the old public key 12 hours later.
@@ -108,6 +108,16 @@ The audit fixes add two secrets, one migration and stricter database TLS. Deploy
 2. **Migration** `20261210001000_payment_outbox_retention`: marks published payment outbox rows for 90-day retention and indexes `published_at`. The history purge job deletes them from its next run.
 3. **Gateway, then the runtimes.** Deploy the gateway with the token first: the current email and SMS runtimes ignore the extra header. Then deploy email and SMS, which start requiring it. In the other order, the old gateway forwards delivery events without the token, and the runtimes' `401` may reach the provider as a refusal it does not retry.
 4. **PayMongo signatures.** The gateway and the payments runtime refuse a webhook whose signed timestamp is more than 15 days from now (`PAYMONGO_WEBHOOK_TOLERANCE_SECONDS` overrides the runtime's window). PayMongo retries and dashboard resends fall inside it; replays inside it are caught by event ID.
+
+## Signed context for payments (2026-12)
+
+The runtime manifests now read `APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS` from Secret Manager instead of relying on a value set by hand on each service, which `services replace` drops. The payments runtime requires the signed context in production and the gateway stops sending the unsigned identity headers. Roll out in this order:
+
+1. Create the `apicenter-runtime-context-public-keys` secret holding the public key set that matches the gateway's `APICENTER_RUNTIME_CONTEXT_SIGNING_KEY` (the `APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS` line of `scripts/control-plane/generate-runtime-context-key.cjs`). Grant the email, SMS, OTP, geo, Google sign-in and payments runtime identities `roles/secretmanager.secretAccessor` on it.
+2. Deploy the runtimes, payments test and live included. A payments revision without the keys stops at startup, and the previous revision keeps serving.
+3. Deploy the gateway. It sends only the signed context to payments.
+
+In the other order, a gateway that has stopped sending the identity headers reaches a payments revision with no keys, and every payment call fails with `401`.
 
 ## Staging acceptance
 

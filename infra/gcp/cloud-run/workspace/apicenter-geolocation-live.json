@@ -59,6 +59,15 @@
               {
                 "value": "apicenter-alpha-20260623",
                 "name": "GCP_PROJECT_ID"
+              },
+              {
+                "name": "APICENTER_RUNTIME_CONTEXT_PUBLIC_KEYS",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "latest",
+                    "name": "apicenter-runtime-context-public-keys"
+                  }
+                }
               }
             ],
             "resources": {
