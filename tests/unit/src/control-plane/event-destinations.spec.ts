@@ -90,20 +90,6 @@ describe("event destinations", () => {
       destinations.createWebhook(scope, { recipientApplicationId: `app_${randomUUID().replaceAll("-", "").slice(0, 24)}`, ...delivery }, actor),
     ).rejects.toMatchObject({ status: 404 });
   });
-
-  it("uses a migrated project's legacy owner for the subscription", async () => {
-    const { project, scope, app } = await setup();
-    prisma.cpResourceOwnerMapping.rows.push({
-      organizationId: ORG,
-      projectId: project.id,
-      environmentKind: "test",
-      ownerGroupId: "commerce-tribe",
-      ownerProjectId: "shop",
-      migrationRevision: "r1",
-    });
-    await destinations.createWebhook(scope, { recipientApplicationId: app.id, ...delivery }, actor);
-    expect(provisioner.provision).toHaveBeenCalledWith(expect.objectContaining({ ownerTribeId: "commerce-tribe" }));
-  });
 });
 
 describe("webhook destinations", () => {

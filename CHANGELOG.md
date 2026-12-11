@@ -99,6 +99,7 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ### Fixed
 
+- Control plane: the gateway no longer translates a migrated project's owner on each request or authorizes legacy services; every record is owned by its organization and project (migration `20261211000300` drops the empty `cp_resource_owner_mappings` table, and refuses to run if it still has rows). Nothing changes for callers: migration `20261119000300` already moved the records.
 - Payouts: a refund made outside APICenter (for example in the PayMongo dashboard), or one whose webhook arrived before APICenter recorded the refund, now cancels or claws back the payee's share. Before, the webhook was acknowledged and ignored, so the payee could be paid on refunded money. A refund that cannot be matched is recorded as `needs_reconciliation` instead of ignored. A refund request whose webhook stored the refund first returns that refund instead of an error.
 - Payments: a `payment.failed` processed at the same moment as `payment.paid` can no longer leave a paid intent `failed`; status is re-checked under a row lock.
 - Payouts: an unreadable provider response or one failing pool no longer stops the whole payout run, and finding an `unknown` transfer by reference number reads past the first 100 transfers.

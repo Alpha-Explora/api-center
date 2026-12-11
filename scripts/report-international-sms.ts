@@ -20,11 +20,9 @@ async function main() {
          SELECT tribe_id, project_id, environment, target, 'otp' AS service FROM shared_otp.otp_challenges
            WHERE created_at >= now() - interval '90 days' AND channel = 'sms'
        )
-       SELECT COALESCE(owner.project_id, outgoing.project_id) AS project_id, environment, service,
+       SELECT outgoing.project_id AS project_id, environment, service,
          COALESCE(country.prefix, 'unknown') AS calling_code, count(*)::int AS sends
        FROM outgoing
-       LEFT JOIN apic_catalog.cp_resource_owner_mappings AS owner ON owner.owner_group_id = outgoing.tribe_id
-         AND owner.owner_project_id = outgoing.project_id AND owner.environment_kind = outgoing.environment
        LEFT JOIN LATERAL (
          SELECT prefix FROM unnest($1::text[]) AS calling(prefix)
            WHERE starts_with(outgoing.target, prefix) ORDER BY length(prefix) DESC LIMIT 1

@@ -31,7 +31,7 @@ export class WebhookDeliveriesService {
   }
 
   async sendTestEvent(scope: EnvironmentScope, destinationId: string, actor: string) {
-    const { destination, owner } = await this.findWebhook(scope, destinationId);
+    const { destination } = await this.findWebhook(scope, destinationId);
     if (destination.status !== "active") {
       throw new AppError(`This destination is ${destination.status}; only an active webhook can receive a test event`, 409, "DESTINATION_NOT_ACTIVE");
     }
@@ -41,8 +41,8 @@ export class WebhookDeliveriesService {
       {
         destinationId,
         environment: scope.environmentKind,
-        organizationId: owner?.ownerGroupId ?? scope.organizationId,
-        projectId: owner?.ownerProjectId ?? scope.projectId,
+        organizationId: scope.organizationId,
+        projectId: scope.projectId,
         applicationId: destination.recipientApplicationId,
       },
       sentAt,
@@ -92,10 +92,7 @@ export class WebhookDeliveriesService {
         where: { id: destinationId, organizationId: scope.organizationId, projectId: scope.projectId, environmentId: environment.id },
       });
       if (!destination) return null;
-      const owner = await db.cpResourceOwnerMapping.findFirst({
-        where: { organizationId: scope.organizationId, projectId: scope.projectId, environmentKind: scope.environmentKind },
-      });
-      return { destination, owner };
+      return { destination };
     });
     if (!found) throw new NotFoundError(`Event destination '${destinationId}' was not found`);
     if (found.destination.transport !== "webhook") {

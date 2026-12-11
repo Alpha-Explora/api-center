@@ -33,22 +33,14 @@ export class ConsoleRuntimeContextService {
 
   async sign(input: { organizationId: string; projectId: string; environmentKind: EnvironmentKind; capability: string; action: string }):
     Promise<ConsoleRuntimeContext> {
-    const { environment, ownerMapping } = await withTenant(this.prisma, { organizationId: input.organizationId }, async (db) => {
-      const [environment, ownerMapping] = await Promise.all([
-        db.cpEnvironment.findFirst({
-          where: { organizationId: input.organizationId, projectId: input.projectId, kind: input.environmentKind },
-          select: { id: true },
-        }),
-        db.cpResourceOwnerMapping.findFirst({
-          where: { organizationId: input.organizationId, projectId: input.projectId, environmentKind: input.environmentKind },
-        }),
-      ]);
-      return { environment, ownerMapping };
-    });
+    const environment = await withTenant(this.prisma, { organizationId: input.organizationId }, (db) =>
+      db.cpEnvironment.findFirst({
+        where: { organizationId: input.organizationId, projectId: input.projectId, kind: input.environmentKind },
+        select: { id: true },
+      }),
+    );
     if (!environment) throw new NotFoundError(`Environment '${input.environmentKind}' was not found`);
-    const resourceOwner: ResourceOwner = ownerMapping
-      ? { groupId: ownerMapping.ownerGroupId, projectId: ownerMapping.ownerProjectId }
-      : { groupId: input.organizationId, projectId: input.projectId };
+    const resourceOwner: ResourceOwner = { groupId: input.organizationId, projectId: input.projectId };
     const requestId = randomUUID();
     const signedContext = this.signer.sign({
       identity: {
