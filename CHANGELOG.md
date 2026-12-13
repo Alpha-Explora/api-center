@@ -4,6 +4,11 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ## Unreleased
 
+### Finance operations
+
+- Project administrators can inspect shared-wallet balances and the active platform fee under Payouts. Operators can propose and review fees, reserves, disputes, recoveries and manual adjustments.
+- The PayMongo settlement scan stages matched payments for review. No import initiates a transfer.
+
 ### Project finance
 
 - Project administrators can download monthly payment and refund records from Payouts. Operator exports include merchant and provider references. New checkout references include a stable project code.

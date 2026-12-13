@@ -47,3 +47,74 @@ test('project reporting, reconciliation and transfer reservations', async () => 
     await pool.end();
   }
 });
+
+test('finance review separates operators, preserves historical fees and rejects over-release', async () => {
+  const { financeConsole } = require('../../apps/payments/src/shared/finance-console.ts');
+  const { syncSettlements } = require('../../apps/payments/src/shared/finance-sync.ts');
+  const { randomUUID } = require('node:crypto');
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const db = await pool.connect();
+  const scope = { environment: 'live', projectId: 'reviewproject', consumerServiceId: 'console' };
+  const a = 'a@example.test';
+  const b = 'b@example.test';
+  const issue = (actor, item) => financeConsole(db,scope,true,{actor,item});
+  const action = (kind, amount) => ({ kind, amount, source: randomUUID(), resourceId: 'paymentReview', evidence: 'review evidence' });
+  const approve = (id, actor=b) => issue(actor,{ kind: 'decision', id, approve: true });
+  const reject = async (fn) => {
+    await db.query('SAVEPOINT expected_error');
+    await assert.rejects(fn);
+    await db.query('ROLLBACK TO expected_error');
+  };
+  try {
+    await db.query("BEGIN; SELECT shared_payment.register_project('reviewproject','pilot'); SET LOCAL ROLE payments_runtime");
+    const policy = await issue(a,{kind:'policy',source:randomUUID(),bps:100,fixed:200,evidence:'agreement'});
+    await reject(() => approve(policy.requests[0].id,a));
+    await approve(policy.requests[0].id);
+    await db.query(`INSERT INTO shared_payment.resource_owners
+      (resource_type,resource_id,environment,tribe_id,consumer_service_id,project_id,amount_minor,currency,status,merchant_account_id,provider_resource_id,created_at)
+      VALUES ('payment','paymentReview','live','org','app','reviewproject',100000,'PHP','paid','parent','pay_review',clock_timestamp())`);
+    const get = async path => ({data: path.includes('/transactions') ?
+      [{type:'payment',id:'pay_review',attributes:{payment_id:'pay_review',payout_id:'po_sample',livemode:true,currency:'PHP',amount:100000,fee:3000,net_amount:97000}}] :
+      [{type:'payout',id:'po_sample',attributes:{status:'deposited',currency:'PHP',updated_at:1700000000}}]});
+    assert.equal((await syncSettlements(db,get)).staged,1);
+    assert.equal((await syncSettlements(db,get)).repeated,1);
+    const pending = await financeConsole(db,scope,true);
+    assert.equal(pending.balance,'0');
+    const posted = await approve(pending.requests[0].id);
+    assert.equal(posted.balance,'95800');
+    const hold = await issue(a,action('reserve',5000));
+    assert.equal((await approve(hold.requests.find(row => row.kind === 'reserve').id)).reserved,'5000');
+    const release = await issue(a,action('release',5001));
+    await reject(() => approve(release.requests.find(row => row.kind === 'release').id));
+    const dispute = await issue(a,action('dispute',99000));
+    assert.equal((await approve(dispute.requests.find(row => row.kind === 'dispute').id)).balance,'-8200');
+    const recovery = await issue(a,action('recovery',9000));
+    assert.equal((await approve(recovery.requests.find(row => row.kind === 'recovery').id)).balance,'800');
+    assert.deepEqual((await financeConsole(db,scope,false)).requests,[]);
+    const { WebhooksService } = require('../../apps/payments/src/features/webhooks/webhooks.service.ts');
+    const { createHmac } = require('node:crypto');
+    const previous = process.env.PAYMONGO_TEST_WEBHOOK_SECRET;
+    const secret = randomUUID();
+    process.env.PAYMONGO_TEST_WEBHOOK_SECRET = secret;
+    try {
+      const webhook = new WebhooksService({databasePool:db});
+      const payload = {data:{id:'evt_finance',attributes:{livemode:false,type:'dispute.created',
+        data:{id:'dsp_case',attributes:{status:'under_review',amount:5000,currency:'PHP'}}}}};
+      const rawBody = Buffer.from(JSON.stringify(payload));
+      const t = Math.floor(Date.now()/1000);
+      const signature = createHmac('sha256', secret).update(t + '.' + rawBody).digest('hex');
+      const options = {environment:'test',rawBody,signatureHeader:'t=' + t + ',te=' + signature};
+      assert.equal((await webhook.processWebhook(payload,options)).data.updated,1);
+      assert.equal((await webhook.processWebhook(payload,options)).data.updated,0);
+      assert.equal((await financeConsole(db,{...scope,environment:'test'},true)).disputes.length,1);
+      assert.deepEqual((await financeConsole(db,{...scope,environment:'test'},false)).disputes,[]);
+    } finally {
+      if (previous === undefined) delete process.env.PAYMONGO_TEST_WEBHOOK_SECRET;
+      else process.env.PAYMONGO_TEST_WEBHOOK_SECRET = previous;
+    }
+  } finally {
+    await db.query('ROLLBACK');
+    db.release();
+    await pool.end();
+  }
+});

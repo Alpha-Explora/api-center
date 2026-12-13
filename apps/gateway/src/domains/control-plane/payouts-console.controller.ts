@@ -58,6 +58,27 @@ export class PayoutsConsoleController {
     this.runtime.useFetch(fetchImpl);
   }
 
+  @Get("finance")
+  @Header("Cache-Control", "private, no-store")
+  async finance(@Param() params: Record<string,string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
+    const { operator } = parse(z.strictObject({ operator: z.literal("1").optional() }), query, "finance");
+    const scope = await this.authorize(params, req, { ...READ, action: "project.manage" });
+    if (operator) requireOperatorPerson(actorOf(req));
+    return this.runtime.call(scope, READ.scope, "GET", "/admin/payments/finance" + (operator ? "?operator=1" : ""));
+  }
+
+  @Post("finance")
+  async financeChange(@Param() params: Record<string,string>, @Body() item: unknown, @Req() req: ConsoleRequest) {
+    const scope = await this.authorize(params, req, { ...OPERATE, action: "project.manage" });
+    const actor = requireOperatorPerson(actorOf(req));
+    await this.audit.record({
+      type: "payments.finance_requested", message: "Finance change requested", actor,
+      actionFamily: "lifecycle", severity: "info", organizationId: scope.organizationId, projectId: scope.projectId,
+      environment: scope.environmentKind, resourceType: "finance", resourceId: scope.projectId,
+    });
+    return this.runtime.call(scope, OPERATE.scope, "POST", "/admin/payments/finance", { actor, item });
+  }
+
   @Get("statement")
   @Header("Cache-Control", "private, no-store")
   async statement(@Param() params: Record<string, string>, @Query() query: unknown, @Req() req: ConsoleRequest) {

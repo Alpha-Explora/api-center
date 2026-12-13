@@ -21,6 +21,7 @@ import { availabilityMessage, describeDestination, describeSchedule, formatCenta
 import { usePayees, usePayoutOverview, usePayouts, usePayoutSettings, useResolvePayout } from "../../view-models/payouts";
 import { RequireEnvironment, useProjectEnvironment } from "../../view-models/project-environment";
 import { useOrganization } from "../../view-models/use-organization";
+import { FinancePanel } from "./finance-panel";
 import { StatementExport } from "./statement-export";
 import { PayeeSheet } from "./payee-sheet";
 import { LinkedAccountPanel } from "./linked-account-panel";
@@ -78,7 +79,7 @@ function Payouts() {
         </ul>
       </Explainer>
 
-      {canManage && <StatementExport operator={platformAdmin} />}
+      {canManage && <><FinancePanel operator={platformAdmin} /><StatementExport operator={platformAdmin} /></>}
       <Panel title="Wallet and schedule">
         {overview.error ? (
           <ErrorPanel title="The payout wallet could not be loaded" error={overview.error} />

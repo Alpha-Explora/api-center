@@ -30,7 +30,22 @@ export const statementSchema = z.object({
   journal: z.array(z.object({ kind: z.string(), amount: z.string() })),
 });
 
+const financeSchema = z.object({
+  code: z.string(), gross: z.string(), settled: z.string(), unreconciled: z.string(), reserved: z.string(),
+  fees: z.string(), losses: z.string(), committed: z.string(), transit: z.string(), disbursed: z.string(), balance: z.string(),
+  policy: z.object({ bps: z.number(), fixed: z.string() }).nullable(),
+  disputes: z.array(z.object({ dispute_id: z.string(), status: z.string(), amount: z.string(), currency: z.string(), resource_id: z.string().nullable() })),
+  requests: z.array(z.object({
+    id: z.string(), kind: z.string(), amount: z.string(), fee: z.string(), bps: z.number(), fixed: z.string(),
+    evidence: z.string(), requested_by: z.string(), resource_id: z.string().nullable(), approved: z.boolean().nullable(),
+    reviewed_by: z.string().nullable(),
+  })),
+});
+
 export const payouts = {
+  finance: (scope: Scope, operator: boolean) =>
+    call(financeSchema, base(scope) + "/finance" + (operator ? "?operator=1" : "")),
+  changeFinance: (scope: Scope, item: unknown) => call(financeSchema, base(scope) + "/finance", send("POST", item)),
   statement: (scope: Scope, month: string, operator: boolean) =>
     call(statementSchema, `${base(scope)}/statement?month=${encodeURIComponent(month)}${operator ? "&operator=1" : ""}`),
   linkedAccount: (scope: Scope) => call(linkedAccountSchema, `${base(scope)}/linked-account`),

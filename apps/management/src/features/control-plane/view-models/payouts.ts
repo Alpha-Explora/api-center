@@ -14,6 +14,18 @@ function useScope() {
   return { organizationId, projectId: project.id, kind };
 }
 
+export function useProjectFinance(operator: boolean) {
+  const scope = useScope();
+  const queryKey = [...payoutsKey(scope.organizationId, scope.projectId, scope.kind), "finance", operator];
+  const client = useQueryClient();
+  const query = useQuery({ queryKey, queryFn: () => payouts.finance(scope, operator) });
+  const change = useMutation({
+    mutationFn: (item: unknown) => payouts.changeFinance(scope, item),
+    onSuccess: () => client.invalidateQueries({ queryKey }),
+  });
+  return { query, change };
+}
+
 export function useStatementDownload() {
   const scope = useScope();
   return (month: string, operator: boolean) => payouts.statement(scope, month, operator);

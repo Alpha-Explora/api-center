@@ -53,10 +53,22 @@ environment,merchant_account_id,provider_payment_id,source_id,kind,amount,curren
 
 Use distinct, individually authenticated operator sessions. The migrations do not provision operator logins. Restrict import inserts to the listed columns and provide only the read and row policies necessary for those operators. Migration 20261214000200 explicitly removes default payment runtime writes on the finance tables.
 
+## Finance review
+
+Project administrators open Payouts for the all-time PHP position. Gross includes paid principal. Unreconciled is the difference between gross and approved principal. The shared balance subtracts posted fees, losses, reserves, payee commitments and outgoing payments. A negative amount is a deficit. Stop releases and record only evidenced recoveries. The figure does not establish spendable wallet cash.
+
+Platform operators submit a proposal with a source or reason. Another operator approves or rejects the individual entry. The runtime rejects self-approval and previously reviewed requests. Review history shows the newest 100 entries with pending entries first. Use the APICenter payment ID for a reserve, release, loss, recovery, processing fee or completed manual payout. Verify prior postings, including any manual imports, before approving. An adjustment never initiates a transfer. The system bounds cumulative reserve releases and recoveries to the originating payment. A disputed amount should be recorded once across webhook evidence, payout deductions and manual losses.
+
+Fee proposals set a percentage and fixed PHP amount. The applicable policy is the last one approved when the payment record was created. The default is zero. Approval of an imported settlement records gross, actual fee and applicable commission together. Historical settlement rows keep their recorded amounts.
+
+Run the payment image with `node dist/shared/finance-sync.js` under the live payments identity. It reads PayMongo deposits and their paginated transactions. Repeated scans preserve stable source IDs. Only matching parent payment IDs with consistent currency, gross and net amounts enter the review queue. Check the job counts for unmatched and unsupported entries. Retain source reports separately and investigate returned deposits, unknown adjustments and unmatched rows manually. Never enter the same source through both the CSV and automatic paths.
+
+Signed parent dispute events are deduplicated by event ID. Operators see the last 50 matching and unassigned events. Unassigned events require investigation using PayMongo evidence. An event alone changes no financial balance. Child accounts and payout activation are separate operations.
+
 ## Live rollout
 
 Keep live sending and cash-out disabled. Existing test payouts remain simulated. New live settings require verified payees and a PHP 100 gross minimum. A live payout also requires a current finance_controls approval, adequate journal funding on its original merchant and wallet liquidity after open transfers. Unknown transfers continue consuming funds until resolved. Store manual disbursements only after checking for prior automated payouts. Investigate deficits before resuming.
 
 A linked_required control blocks fallback on new routed collections. It also blocks creating customers, plans and subscriptions until those products support the assigned merchant. Inventory existing links and subscriptions before any cutover. Retain original merchant routes for retries and refunds. Do not activate linked routing until provider approval, historical balance reconciliation and an independently approved cutover.
 
-Provider-specific report adapters, automated dispute feeds, the first real transfer and linked merchant migration remain unverified. Stop new sends during an incident and continue reconciling callbacks. Roll back application revisions without deleting financial evidence.
+Confirm dispute delivery and provider report coverage separately. The first real transfer and linked merchant migration remain unverified. Stop new sends during an incident and continue reconciling callbacks. Roll back application revisions without deleting financial evidence.

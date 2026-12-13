@@ -86,6 +86,20 @@ export class WebhooksService {
     if (!testIdentityEvent && payload?.data?.attributes?.livemode !== (environment === 'live')) {
       throw new PayMongoError('Webhook environment does not match payment', 403, 'ENVIRONMENT_MISMATCH');
     }
+    if (!options.accountId && ['dispute.created', 'dispute.updated', 'dispute.resolved'].includes(eventType)) {
+      const details = resourceData.attributes;
+      if (typeof resourceData.id !== 'string' || !Number.isSafeInteger(details?.amount) || details.amount <= 0
+        || typeof details.status !== 'string' || typeof details.currency !== 'string') {
+        throw new PayMongoError('Invalid dispute evidence', 400, 'INVALID_WEBHOOK_EVENT');
+      }
+      const db = this.owners.databasePool;
+      if (!db) throw new PayMongoError('Dispute storage required', 503, 'STORAGE_REQUIRED');
+      const inserted = await db.query(
+        `INSERT INTO shared_payment.dispute_inbox(environment,event_id,dispute_id,event_type,provider_payment_id,status,amount,currency)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
+        [environment,providerEventId,resourceData.id,eventType,details.payment_id ?? null,details.status,details.amount,details.currency]);
+      return { event: inserted.rowCount ? 'processed' : 'duplicate', data: { eventType, updated: inserted.rowCount } };
+    }
     if (accountEvent && this.onboarding) {
       const result = await this.onboarding.applyProviderEvent(environment, accountEvent);
       return { event: result === 'unknown_account' ? 'ignored' : result,

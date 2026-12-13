@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { financeConsole } from './shared/finance-console';
 import { checkoutLabel, financeStatement } from './shared/project-finance';
 import { createSharedServiceApp } from '@apicenter/runtime';
 import { CheckoutService } from './features/checkout/checkout.service';
@@ -289,6 +290,18 @@ async function publishWebhookEvent(environment: string | undefined, providerEven
 app.get('/payments/records', async (req: Request, res: Response) => {
   try {
     return ok(res, await owners.listRecords(paymentContext(req), recordFilters(req.query)));
+  } catch (err) { return handleCustomError(res, err); }
+});
+
+app.get('/admin/payments/finance', async (req: Request, res: Response) => {
+  try {
+    return ok(res, await financeConsole(owners.databasePool, paymentContext(req), req.query.operator === '1'));
+  } catch (err) { return handleCustomError(res, err); }
+});
+
+app.post('/admin/payments/finance', async (req: Request, res: Response) => {
+  try {
+    return ok(res, await financeConsole(owners.databasePool, paymentContext(req), true, req.body ?? {}));
   } catch (err) { return handleCustomError(res, err); }
 });
 
