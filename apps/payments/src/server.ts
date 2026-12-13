@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { checkoutLabel, financeStatement } from './shared/project-finance';
 import { createSharedServiceApp } from '@apicenter/runtime';
 import { CheckoutService } from './features/checkout/checkout.service';
 import { PaymentIntentsService } from './features/payment-intents/payment-intents.service';
@@ -147,6 +148,17 @@ app.use((req: Request, res: Response, next) => {
   } catch (error) { return handleCustomError(res, error); }
 });
 
+app.post(['/customers', '/plans', '/subscriptions'], async (req: Request, res: Response, next) => {
+  try {
+    const { environment, projectId } = paymentContext(req);
+    const required = await owners.databasePool?.query(
+      'SELECT 1 FROM shared_payment.finance_controls WHERE environment=$1 AND project_id=$2 AND linked_required',
+      [environment, projectId]);
+    if (required?.rows.length) return fail(res, 409, 'LINKED_RECURRING_UNAVAILABLE', 'Recurring billing requires compatible merchant routing');
+    return next();
+  } catch (error) { return handleCustomError(res, error); }
+});
+
 async function remember(type: string, id: string, req: Request, snapshot: Record<string, unknown>,
   references: { providerReference?: string; merchantAccountId?: string; providerResourceId?: string } = {}) {
   const context = paymentContext(req);
@@ -280,6 +292,14 @@ app.get('/payments/records', async (req: Request, res: Response) => {
   } catch (err) { return handleCustomError(res, err); }
 });
 
+app.get('/admin/payments/statement', async (req: Request, res: Response) => {
+  try {
+    const context = paymentContext(req);
+    if (context.consumerServiceId !== 'console') return fail(res, 403, 'FORBIDDEN', 'Console context required');
+    return ok(res, await financeStatement(owners.databasePool, context, req.query.month, req.query.operator === '1'));
+  } catch (err) { return handleCustomError(res, err); }
+});
+
 app.get('/admin/payments/records', async (req: Request, res: Response) => {
   try {
     const context = paymentContext(req);
@@ -373,7 +393,8 @@ app.post('/checkout/sessions', async (req: Request, res: Response) => {
     }
     const { body, allocations } = await plannedAllocations(req);
     const account = await collection.forCreate(paymentContext(req), 'checkout', key);
-    const created = await checkoutService.charge(body, { idempotencyKey: key, tribeId: tribeId(req), account });
+    const created = await checkoutService.charge(body, {
+      label: await checkoutLabel(owners.databasePool, paymentContext(req), key), idempotencyKey: key, tribeId: tribeId(req), account });
     const checkoutId = await publicIdFor(req, 'checkout', created.checkoutId);
     const data = { ...created, checkoutId };
     await remember('checkout', checkoutId, req, data, { merchantAccountId: account.id, providerResourceId: created.checkoutId });

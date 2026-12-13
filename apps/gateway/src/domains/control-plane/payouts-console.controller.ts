@@ -58,6 +58,25 @@ export class PayoutsConsoleController {
     this.runtime.useFetch(fetchImpl);
   }
 
+  @Get("statement")
+  @Header("Cache-Control", "private, no-store")
+  async statement(@Param() params: Record<string, string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
+    const { month, operator } = parse(z.strictObject({
+      month: z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/),
+      operator: z.literal("1").optional(),
+    }), query, "statement");
+    const scope = await this.authorize(params, req, { ...READ, action: "project.manage" });
+    const actor = operator ? requireOperatorPerson(actorOf(req)) : actorLabel(req);
+    await this.audit.record({
+      type: "payments.statement_requested", message: "Monthly payment statement requested",
+      actionFamily: "lifecycle", severity: "info", actor, organizationId: scope.organizationId, projectId: scope.projectId,
+      environment: scope.environmentKind, resourceType: "payment_statement", resourceId: month,
+      payload: { operator: Boolean(operator) },
+    });
+    return this.runtime.call(scope, READ.scope, "GET",
+      `/admin/payments/statement?month=${month}${operator ? "&operator=1" : ""}`);
+  }
+
   @Get("overview")
   overview(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
     return this.forward(params, req, READ, "GET", "/admin/payouts/overview");

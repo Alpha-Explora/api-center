@@ -24,7 +24,15 @@ function query(values: Record<string, string | undefined>): string {
   return entries.length ? `?${new URLSearchParams(entries).toString()}` : "";
 }
 
+export const statementSchema = z.object({
+  code: z.string(), projectId: z.string(), environment: z.string(), month: z.string(), asOf: z.string(),
+  records: z.array(z.record(z.string(), z.string().nullable())),
+  journal: z.array(z.object({ kind: z.string(), amount: z.string() })),
+});
+
 export const payouts = {
+  statement: (scope: Scope, month: string, operator: boolean) =>
+    call(statementSchema, `${base(scope)}/statement?month=${encodeURIComponent(month)}${operator ? "&operator=1" : ""}`),
   linkedAccount: (scope: Scope) => call(linkedAccountSchema, `${base(scope)}/linked-account`),
   updateLinkedAccount: async (scope: Scope, action: LinkedAccountAction) => {
     const path = `${base(scope)}/linked-account`;

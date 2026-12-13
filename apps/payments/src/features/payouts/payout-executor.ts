@@ -149,6 +149,7 @@ async function payPool(run: AccountRun, account: MerchantAccount, pool: PoolSumm
     payeeId: pool.payeeId,
     merchantAccountId: account.id,
     trigger: effectiveTrigger.kind,
+    walletBudget: available,
     ...(trigger.kind === 'cash_out' && policy.onDemand ? { dailyCap: policy.onDemand.dailyCap } : {}),
     compose: (entries, limits) => {
       const cap = Math.min(due.cap, limits.remainingDailyCap ?? Number.POSITIVE_INFINITY);

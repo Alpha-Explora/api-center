@@ -9,7 +9,7 @@ import type { Unchecked } from '../../shared/unchecked';
 export class CheckoutService {
   constructor(private readonly store = MemoryPaymentStore.getInstance()) {}
 
-  async charge(chargeData: Unchecked, options: { idempotencyKey?: string; tribeId?: string; account?: PayMongoAccount } = {}) {
+  async charge(chargeData: Unchecked, options: { label?: string; idempotencyKey?: string; tribeId?: string; account?: PayMongoAccount } = {}) {
     const paymentMethodsAllowed = chargeData.paymentMethodsAllowed || ['card', 'gcash', 'paymaya'];
     const tribeId = options.tribeId || chargeData.tribeId;
 
@@ -34,6 +34,7 @@ export class CheckoutService {
     const body = {
       data: {
         attributes: {
+          ...(options.label ? { reference_number: options.label } : {}),
           line_items: chargeData.lineItems || [{
             name: chargeData.description || chargeData.referenceId || 'Payment',
             amount: chargeData.amount,

@@ -14,6 +14,11 @@ function useScope() {
   return { organizationId, projectId: project.id, kind };
 }
 
+export function useStatementDownload() {
+  const scope = useScope();
+  return (month: string, operator: boolean) => payouts.statement(scope, month, operator);
+}
+
 export function useLinkedAccount() {
   const scope = useScope();
   return useQuery({

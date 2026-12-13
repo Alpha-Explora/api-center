@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
+import { funded } from '../../shared/project-finance';
 import { PayMongoError } from '../../shared/payment-errors';
 import type { PayoutDestination } from './money-mover';
 import type { PayeeVerification } from './payee-verification';
@@ -231,7 +232,9 @@ export class PostgresPayoutStore implements PayoutStore {
     const result = await this.pool.query(
       `SELECT * FROM shared_payment.project_payout_settings WHERE environment = $1 AND project_id = $2`, [environment, projectId]);
     const row = result.rows[0];
-    if (!row) return DEFAULT_PAYOUT_POLICY;
+    if (!row) return environment === 'live'
+      ? { ...DEFAULT_PAYOUT_POLICY, minimumPayout: 10_000, onDemand: null, requirePayeeVerification: true }
+      : DEFAULT_PAYOUT_POLICY;
     return {
       schedule: row.schedule_weekday === null ? null : { weekday: row.schedule_weekday, hour: row.schedule_hour },
       immediate: row.immediate,
@@ -301,7 +304,7 @@ export class PostgresPayoutStore implements PayoutStore {
           LEFT JOIN shared_payment.project_payout_settings s ON s.environment = p.environment AND s.project_id = p.project_id
           WHERE p.environment = $1 AND p.id = $2 AND p.status = 'active' FOR UPDATE OF p`, [environment, input.payeeId]);
       if (!payee.rows[0]) return { skipped: 'payee_not_found' };
-      if (payee.rows[0].require_payee_verification && !payee.rows[0].verified_at) return { skipped: 'payee_unverified' };
+      if ((environment === 'live' || payee.rows[0].require_payee_verification) && !payee.rows[0].verified_at) return { skipped: 'payee_unverified' };
       if (!payee.rows[0].destination) return { skipped: 'no_destination' };
       const clock = this.clock();
       if (payee.rows[0].destination_hold_until && new Date(payee.rows[0].destination_hold_until).getTime() > clock.getTime()) {
@@ -333,6 +336,9 @@ export class PostgresPayoutStore implements PayoutStore {
         { ...(remainingDailyCap === undefined ? {} : { remainingDailyCap }) });
       if ('skip' in composed) return { skipped: composed.skip };
       const owner = payee.rows[0];
+      if (environment === 'live' && !await funded(client, owner.project_id, input.merchantAccountId, composed.net + composed.fee, input.walletBudget ?? 0)) {
+        return { skipped: 'project_funding_unavailable' };
+      }
       const created = await client.query(
         `INSERT INTO shared_payment.payouts (id, environment, organization_id, project_id, consumer_service_id, merchant_account_id,
            payee_id, gross, fee, net, trigger, status, destination, created_at, updated_at)

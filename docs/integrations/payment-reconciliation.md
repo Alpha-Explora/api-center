@@ -23,14 +23,26 @@ GET /api/v1/payments/records?type=payment&createdAfter=2026-10-01T00%3A00%3A00Z&
 Authorization: Bearer apic_...
 ```
 
-## Operator CSV
+## Monthly CSV
 
-An APICenter operator can request `GET /api/v1/admin/payments/records` with `projectId`, `environment=test|live`, optional type/status/date filters, and `format=csv`. The export follows every page for that project and includes provider resource IDs, reference IDs, related payment IDs, amounts, currencies, statuses, and timestamps. Use provider IDs and the project reference to reconcile PayMongo transactions and refunds to the owning project. A refund is a separate record; `relatedResourceId` identifies its payment.
+Choose Payouts and then Monthly payment records in the project environment. A project administrator can export payments and refunds by creation month in Asia/Manila. A signed-in platform operator with project management access also receives provider and merchant identifiers. The console audits each request. The snapshot refuses months over 10,000 records. The existing project records API remains paginated.
 
-The export is an attribution ledger, not a PayMongo settlement statement. Reconcile its payment and refund rows against PayMongo's balance/settlement reports, and account for provider fees, failed payments, and settlement timing before calculating the amount due to each team.
+Project codes apply to every application in a project. The registry allocates a globally unique uppercase code, adding a suffix for duplicate slugs. An authorized database operator can use shared_payment.change_unused_code before the first recorded resource or pinned route. A rename leaves the code intact. New checkouts carry a code and a stable operation digest in reference_number. Verify label visibility with the provider. Match by verified provider payment ID, environment and merchant. Keep the consumer reference separate.
 
-## Paying teams and chargebacks
+Amounts are integer minor units. Keep transaction rows separate from journal totals. The journal groups by effective month. The report is provisional until reconciled. Save a copy with the provider evidence for each close.
 
-The APICenter operator or finance team calculates each team's net payable from reconciled successful payments less refunds, chargebacks, and agreed fees, then pays the team outside PayMongo. A chargeback is a liability against the shared merchant account; record its project attribution using the related payment ID and handle the deduction in the same finance process. Keep the source PayMongo report, exported CSV, reconciliation period, calculation, approver, and payout or recovery reference together in the finance record.
+## Settlement review
 
-The CSV export contains a page snapshot at request time. For reproducible monthly close, save the downloaded export and PayMongo source report rather than relying on later queries, since webhook updates can change record statuses.
+Migration 20261214000100 precedes deployment. It backfills project codes and creates empty controls. The payments runtime has read-only access to the finance tables. No live sending approval or settlement credit is seeded.
+
+Normalize evidence to one row per economic event in shared_payment.finance_imports. Use a stable source_id across overlapping reports, the actual provider_payment_id, environment, merchant_account_id, kind, positive amount, PHP currency, effective_at and evidence reference. A settlement credits gross principal. Enter actual fees separately. Preserve the original file outside the database in restricted storage. Keep unmatched or ambiguous rows pending. Do not infer a settlement from a paid payment.
+
+Use distinct authorized database logins with column-limited insert rights excluding requested_by for preparation and execute access to shared_payment.approve_finance_import(uuid) for review. Provision access separately. The function checks the original payment, rejects self-approval, excessive settlement, reserve release or loss recovery, and records the two identities. The statement shows approved entries only. Do not use a shared administrator identity for both operations.
+
+## Live rollout
+
+Keep live sending and cash-out disabled. Existing test payouts remain simulated. New live settings require verified payees and a PHP 100 gross minimum. A live payout also requires a current finance_controls approval, adequate journal funding on its original merchant and wallet liquidity after open transfers. Unknown transfers continue consuming funds until resolved. Store manual disbursements only after checking for prior automated payouts. Investigate deficits before resuming.
+
+A linked_required control blocks fallback on new routed collections. It also blocks creating customers, plans and subscriptions until those products support the assigned merchant. Inventory existing links and subscriptions before any cutover. Retain original merchant routes for retries and refunds. Do not activate linked routing until provider approval, historical balance reconciliation and an independently approved cutover.
+
+Provider-specific report adapters, automated dispute feeds, the first real transfer and linked merchant migration remain unverified. Stop new sends during an incident and continue reconciling callbacks. Roll back application revisions without deleting financial evidence.

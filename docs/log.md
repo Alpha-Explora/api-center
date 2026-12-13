@@ -1,5 +1,9 @@
 # Documentation bundle changes
 
+## 2026-12-14
+
+- Updated payment reconciliation for project codes, monthly exports, independent settlement review and live funding gates.
+
 ## 2026-12-11
 
 - The payments, geocoding, email and OTP guides drop the ADR-0010 deprecation notes: the deprecated fields are removed ahead of their sunset. ADR-0010 records the early removal.
