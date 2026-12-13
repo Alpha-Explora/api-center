@@ -39,6 +39,20 @@ Normalize evidence to one row per economic event in shared_payment.finance_impor
 
 Use distinct authorized database logins with column-limited insert rights excluding requested_by for preparation and execute access to shared_payment.approve_finance_import(uuid) for review. Provision access separately. The function checks the original payment, rejects self-approval, excessive settlement, reserve release or loss recovery, and records the two identities. The statement shows approved entries only. Do not use a shared administrator identity for both operations.
 
+## Operator tools
+
+Run the following from the checkout using an authorized PostgreSQL session with verified TLS. Keep normalized CSV files outside the checkout. The import expects the exact header below and a stable source ID per underlying event. Use explicit UTC offsets and integer centavos. Record the source report digest and row locator in evidence.
+
+```csv
+environment,merchant_account_id,provider_payment_id,source_id,kind,amount,currency,effective_at,evidence
+```
+
+1. Pipe the normalized CSV into `psql -X -f scripts/finance-stage.sql`. A repeat event is skipped. Conflicting amounts or ownership details abort the batch.
+2. A different operator runs `psql -X -f scripts/finance-review.sql`. Review the evidence and any actual payment, refund, bank and wallet records. Never approve an unmatched transaction. Use `SELECT shared_payment.approve_finance_import('reviewed-row-uuid')` only for an individually verified row.
+3. Run `psql -X -q -f scripts/finance-position.sql` for the current project and merchant position. Unreconciled gross includes paid principal without settlement evidence. Uncommitted funds subtract holds, committed allocations and outgoing transfers. This figure cannot confirm actual wallet liquidity. Reconcile any variance before release.
+
+Use distinct, individually authenticated operator sessions. The migrations do not provision operator logins. Restrict import inserts to the listed columns and provide only the read and row policies necessary for those operators. Migration 20261214000200 explicitly removes default payment runtime writes on the finance tables.
+
 ## Live rollout
 
 Keep live sending and cash-out disabled. Existing test payouts remain simulated. New live settings require verified payees and a PHP 100 gross minimum. A live payout also requires a current finance_controls approval, adequate journal funding on its original merchant and wallet liquidity after open transfers. Unknown transfers continue consuming funds until resolved. Store manual disbursements only after checking for prior automated payouts. Investigate deficits before resuming.
