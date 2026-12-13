@@ -374,12 +374,19 @@ async function verifyRuntimeRoles(client: any, failures: string[]): Promise<void
       failures.push("No tables found in runtime schema " + runtime.schema);
     }
 
+    const financeAccess = new Map<string, readonly string[]>([
+      ["shared_payment.project_codes", ["SELECT"]],
+      ["shared_payment.finance_entries", ["SELECT"]],
+      ["shared_payment.finance_controls", ["SELECT"]],
+      ["shared_payment.finance_imports", []],
+      ["shared_payment.project_code_history", []],
+    ]);
     const mismatches: string[] = [];
     for (const table of ownTables) {
       const objectName = runtime.schema + "." + String(table.name);
       for (const privilege of tablePrivileges) {
         const granted = table[tablePrivilegeColumns[privilege]] === true;
-        const required = runtime.privileges.includes(privilege);
+        const required = (financeAccess.get(objectName) ?? runtime.privileges).includes(privilege);
         if (required && !granted) mismatches.push(runtime.role + " lacks " + privilege + " on " + objectName);
         if (!required && granted) mismatches.push(runtime.role + " must not have " + privilege + " on " + objectName);
       }
