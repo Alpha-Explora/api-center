@@ -37,6 +37,19 @@ describe('PayoutsConsoleController', () => {
     reply = { status: 200, body: { success: true, data: {} } };
   });
 
+  it('requires project finance access and audits a monthly export', async () => {
+    await controller().statement(params, { month: '2026-12' }, req);
+    expect(access.require).toHaveBeenCalledWith(req.consoleActor, organizationId, 'project.finance', expect.anything());
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    expect(calls[0].url).toContain('/admin/payments/statement?month=2026-12');
+  });
+
+  it('rejects an operator export from a project member and invalid months', async () => {
+    await expect(controller().statement(params, { month: '2026-12', operator: '1' }, req)).rejects.toThrow();
+    await expect(controller().statement(params, { month: '2026-13' }, req)).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
   afterAll(() => {
     if (saved.token === undefined) delete process.env.APICENTER_PAYMENTS_INTERNAL_TOKEN_TEST; else process.env.APICENTER_PAYMENTS_INTERNAL_TOKEN_TEST = saved.token;
     if (saved.url === undefined) delete process.env.APICENTER_PAYMENTS_URL; else process.env.APICENTER_PAYMENTS_URL = saved.url;

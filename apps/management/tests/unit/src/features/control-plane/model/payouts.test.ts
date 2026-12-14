@@ -34,7 +34,7 @@ describe("payout model", () => {
 
   it("explains features that are not available yet", () => {
     expect(availabilityMessage("transfers", { available: true, reason: null })).toBeNull();
-    expect(availabilityMessage("transfers", { available: false, reason: "not_enabled" })).toMatch(/not available in live yet\. Try it in test/);
+    expect(availabilityMessage("transfers", { available: false, reason: "not_enabled" })).toMatch(/Live cash-outs require an approved request/);
     expect(availabilityMessage("transfers", { available: false, reason: "wallet_not_configured" })).toMatch(/payout wallet/);
     expect(availabilityMessage("payeeWallets", { available: false, reason: "test_only" })).toMatch(/not available in live yet/);
     expect(availabilityMessage("payeeWallets", { available: false, reason: "provider_unavailable" })).toMatch(/local mock mode/);

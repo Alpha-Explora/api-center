@@ -1,4 +1,9 @@
 import { Request, Response } from 'express';
+import { currentPolicy, estimate, methods, planCollection } from './shared/pricing';
+import { projectReport } from './shared/project-report';
+import { pilot } from './shared/pilot';
+import { financeConsole } from './shared/finance-console';
+import { checkoutLabel, financeStatement } from './shared/project-finance';
 import { createSharedServiceApp } from '@apicenter/runtime';
 import { CheckoutService } from './features/checkout/checkout.service';
 import { PaymentIntentsService } from './features/payment-intents/payment-intents.service';
@@ -147,6 +152,17 @@ app.use((req: Request, res: Response, next) => {
   } catch (error) { return handleCustomError(res, error); }
 });
 
+app.post(['/customers', '/plans', '/subscriptions'], async (req: Request, res: Response, next) => {
+  try {
+    const { environment, projectId } = paymentContext(req);
+    const required = await owners.databasePool?.query(
+      'SELECT 1 FROM shared_payment.finance_controls WHERE environment=$1 AND project_id=$2 AND linked_required',
+      [environment, projectId]);
+    if (required?.rows.length) return fail(res, 409, 'LINKED_RECURRING_UNAVAILABLE', 'Recurring billing requires compatible merchant routing');
+    return next();
+  } catch (error) { return handleCustomError(res, error); }
+});
+
 async function remember(type: string, id: string, req: Request, snapshot: Record<string, unknown>,
   references: { providerReference?: string; merchantAccountId?: string; providerResourceId?: string } = {}) {
   const context = paymentContext(req);
@@ -159,7 +175,14 @@ async function plannedAllocations(req: Request): Promise<{ body: Record<string, 
   const { allocations: _allocations, ...body } = (req.body || {}) as Record<string, unknown>;
   const allocations = parseAllocations(req.body);
   if (allocations) await validateAllocations(payouts.store, payoutContext(paymentContext(req)), allocations, Number(req.body?.amount));
-  return { body, ...(allocations ? { allocations } : {}) };
+  const policy = await currentPolicy(owners.databasePool,paymentContext(req));
+  if(!allocations && !policy.id) return {body};
+  const link=req.path==='/payment-links';
+  const qr=req.path==='/payment-intents/qrph';
+  const channels=qr?['qrph']:link?methods:body.paymentMethod?[body.paymentMethod]:body.paymentMethodsAllowed??['card','gcash','paymaya'];
+  const plan=planCollection(Number(body.amount),policy,allocations,channels as typeof methods,link);
+  if(!qr && !link && !body.paymentMethod) body.paymentMethodsAllowed=plan.channels;
+  return {body,allocations:plan.allocations};
 }
 
 async function withAllocations<T extends Record<string, unknown>>(req: Request, snapshot: T, allocations: AllocationInput | undefined,
@@ -274,9 +297,52 @@ async function publishWebhookEvent(environment: string | undefined, providerEven
   }
 }
 
+app.post('/payments/quote',async(req:Request,res:Response)=>{
+  try {
+    const ctx=paymentContext(req);
+    const policy=await currentPolicy(owners.databasePool,ctx);
+    const items=parseAllocations(req.body);
+    const quotes=methods.filter(m=>req.body?.methods?.includes(m)).map(m=>estimate(req.body.amount,m,policy,items));
+    return ok(res,{currency:'PHP',isEstimate:true,amount:req.body.amount,policy,quotes});
+  } catch(err){return handleCustomError(res,err);}
+});
+app.post('/payments/finance/report',async(req:Request,res:Response)=>{
+  try {return ok(res,await projectReport(owners.databasePool,paymentContext(req),req.body));}
+  catch(err){return handleCustomError(res,err);}
+});
+
 app.get('/payments/records', async (req: Request, res: Response) => {
   try {
     return ok(res, await owners.listRecords(paymentContext(req), recordFilters(req.query)));
+  } catch (err) { return handleCustomError(res, err); }
+});
+
+app.get('/admin/payments/pilot/:payeeId', async (req: Request,res: Response) => {
+  try { return ok(res,await pilot(owners.databasePool,paymentContext(req),req.params.payeeId)); }
+  catch(err) { return handleCustomError(res,err); }
+});
+app.post('/admin/payments/pilot', async (req: Request,res: Response) => {
+  try { return ok(res,await pilot(owners.databasePool,paymentContext(req),undefined,req.body)); }
+  catch(err) { return handleCustomError(res,err); }
+});
+
+app.get('/admin/payments/finance', async (req: Request, res: Response) => {
+  try {
+    return ok(res, await financeConsole(owners.databasePool, paymentContext(req), req.query.operator === '1'));
+  } catch (err) { return handleCustomError(res, err); }
+});
+
+app.post('/admin/payments/finance', async (req: Request, res: Response) => {
+  try {
+    return ok(res, await financeConsole(owners.databasePool, paymentContext(req), true, req.body ?? {}));
+  } catch (err) { return handleCustomError(res, err); }
+});
+
+app.get('/admin/payments/statement', async (req: Request, res: Response) => {
+  try {
+    const context = paymentContext(req);
+    if (context.consumerServiceId !== 'console') return fail(res, 403, 'FORBIDDEN', 'Console context required');
+    return ok(res, await financeStatement(owners.databasePool, context, req.query.month, req.query.operator === '1'));
   } catch (err) { return handleCustomError(res, err); }
 });
 
@@ -320,12 +386,13 @@ app.post('/payment-intents', async (req: Request, res: Response) => {
 
 app.post('/payment-intents/qrph', async (req: Request, res: Response) => {
   try {
+    const { body, allocations } = await plannedAllocations(req);
     const account = await collection.forCreate(paymentContext(req), 'qrph', idempotencyKey(req));
-    const data = await qrPhService.create(req.body || {}, idempotencyKey(req), account);
+    const data = await qrPhService.create(body, idempotencyKey(req), account);
     const paymentIntentId = await publicIdFor(req, 'intent', data.paymentIntentId);
     const snapshot = { ...data, paymentIntentId, referenceId: req.body?.referenceId };
     await remember('intent', paymentIntentId, req, snapshot, { merchantAccountId: account.id, providerResourceId: data.paymentIntentId });
-    return ok(res, snapshot, 201);
+    return ok(res, await withAllocations(req,snapshot,allocations,{type:'intent',id:paymentIntentId,merchantAccountId:account.id}),201);
   } catch (err) { return handleCustomError(res, err); }
 });
 
@@ -373,7 +440,8 @@ app.post('/checkout/sessions', async (req: Request, res: Response) => {
     }
     const { body, allocations } = await plannedAllocations(req);
     const account = await collection.forCreate(paymentContext(req), 'checkout', key);
-    const created = await checkoutService.charge(body, { idempotencyKey: key, tribeId: tribeId(req), account });
+    const created = await checkoutService.charge(body, {
+      label: await checkoutLabel(owners.databasePool, paymentContext(req), key), idempotencyKey: key, tribeId: tribeId(req), account });
     const checkoutId = await publicIdFor(req, 'checkout', created.checkoutId);
     const data = { ...created, checkoutId };
     await remember('checkout', checkoutId, req, data, { merchantAccountId: account.id, providerResourceId: created.checkoutId });

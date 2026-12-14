@@ -23,9 +23,11 @@ Payouts are being rolled out in stages: new features open in test first, then in
 | Payees, destinations and verification records | Available | Available |
 | Allocations: hold, release, cancel, refund recovery | Available | Available |
 | Earnings (`GET /payees/{payeeId}`) and the payout list | Available | Available |
-| Sending payouts: the weekly payout and cash-out | Available, simulated: transfers succeed at once and never reach the payment provider, whose test mode has no payout wallet | Not available yet. Cash-out returns `409 PAYOUTS_LIVE_DISABLED`. |
+| Sending payouts: the weekly payout and cash-out | Available, simulated: transfers succeed at once and never reach the payment provider, whose test mode has no payout wallet | One operator-confirmed cash-out per approved request. Scheduled and API-triggered sending remain off. |
 | [Payee wallet onboarding](#test-payee-wallet-onboarding) | Pilot, simulated identity check: turn it on for your project in the console | Not available yet |
 | A merchant account of the project's own | Available: turn it on for your project in the console | Not available yet. Payments are collected through APICenter's account, and nothing changes in your integration when it opens. |
+
+In live, ask the platform operator to configure cash-out limits and the fee bearer first. A project administrator opens **Payouts**, selects a verified payee, sets an exact gross amount and duration, and submits the request. A different operator reviews the request in **Approvals**. After approval, an operator checks the payee receipt and explicitly confirms the transfer in **Payouts**. The project and wallet both need enough cleared funds. Changing settings or the destination requires fresh approval.
 
 The console's **Payouts** page shows availability in each environment. When APICenter pauses sending, cash-out returns `409 PAYOUTS_PAUSED`. Earnings are kept for the next eligible payout after sending resumes.
 

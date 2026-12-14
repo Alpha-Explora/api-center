@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Header, Optional, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
+import { enabledPaymentMethods } from "@shared/proxy/payment-methods";
 import { AuditEventsService } from "@audit/audit-events.service";
 import { ForbiddenError, ValidationError } from "@shared/errors";
 import { ConsoleAccessService } from "./console-access.service";
@@ -58,9 +59,73 @@ export class PayoutsConsoleController {
     this.runtime.useFetch(fetchImpl);
   }
 
+  @Get("finance")
+  @Header("Cache-Control", "private, no-store")
+  async finance(@Param() params: Record<string,string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
+    const { operator } = parse(z.strictObject({ operator: z.literal("1").optional() }), query, "finance");
+    const scope = await this.authorize(params, req, { ...READ, action: "project.finance" });
+    if (operator) requireOperatorPerson(actorOf(req));
+    return this.runtime.call(scope, READ.scope, "GET", "/admin/payments/finance" + (operator ? "?operator=1" : ""));
+  }
+
+  @Post("finance")
+  async financeChange(@Param() params: Record<string,string>, @Body() item: unknown, @Req() req: ConsoleRequest) {
+    const scope = await this.authorize(params, req, { ...OPERATE, action: "project.manage" });
+    const actor = requireOperatorPerson(actorOf(req));
+    await this.audit.record({
+      type: "payments.finance_requested", message: "Finance change requested", actor,
+      actionFamily: "lifecycle", severity: "info", organizationId: scope.organizationId, projectId: scope.projectId,
+      environment: scope.environmentKind, resourceType: "finance", resourceId: scope.projectId,
+    });
+    return this.runtime.call(scope, OPERATE.scope, "POST", "/admin/payments/finance", { actor, item });
+  }
+
+  @Post("quote")
+  async quote(@Param() params: Record<string,string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
+    const scope=await this.authorize(params,req,{...READ,action:"project.finance"});
+    const input=parse(z.strictObject({amount:z.number().int().min(1).max(2000000000),
+      share:z.number().int().min(0).max(5000000)}),body,"quote");
+    return this.runtime.call(scope,READ.scope,"POST","/payments/quote",{amount:input.amount,
+      methods:enabledPaymentMethods(scope.environmentKind),
+      ...(input.share?{allocations:[{payeeId:"pye_preview",amount:input.share}]}:{})});
+  }
+
+  @Post("pilot/send")
+  async sendPilot(@Param() params: Record<string,string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
+    const scope = await this.authorize(params, req, { ...OPERATE, action: "project.manage" });
+    const actor = requireOperatorPerson(actorOf(req));
+    if (scope.environmentKind !== "live") throw new ValidationError("Live project required");
+    const input = parse(z.strictObject({payeeId,gross:z.number().int().min(10000).max(5000000),pilotId:z.string().regex(/^frq_[a-z0-9]{24}$/)}),body,"pilot");
+    await this.audit.record({type:"payments.pilot_send_requested",message:"Live pilot cash-out requested",actor,
+      actionFamily:"lifecycle",severity:"info",organizationId:scope.organizationId,projectId:scope.projectId,
+      environment:"live",resourceType:"payout_pilot",resourceId:input.pilotId});
+    const result = await this.runtime.call(scope,OPERATE.scope,"POST",`/payouts/payees/${input.payeeId}/cash-out`,{pilotId:input.pilotId,gross:input.gross});
+    return parse(z.object({success:z.literal(true),data:z.object({id:payoutId,status:z.string()})}),result,"payout");
+  }
+
+  @Get("statement")
+  @Header("Cache-Control", "private, no-store")
+  async statement(@Param() params: Record<string, string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
+    const { month, operator } = parse(z.strictObject({
+      month: z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/),
+      operator: z.literal("1").optional(),
+    }), query, "statement");
+    const scope = await this.authorize(params, req, { ...READ, action: "project.finance" });
+    const actor = operator ? requireOperatorPerson(actorOf(req)) : actorLabel(req);
+    await this.audit.record({
+      type: "payments.statement_requested", message: "Monthly payment statement requested",
+      actionFamily: "lifecycle", severity: "info", actor, organizationId: scope.organizationId, projectId: scope.projectId,
+      environment: scope.environmentKind, resourceType: "payment_statement", resourceId: month,
+      payload: { operator: Boolean(operator) },
+    });
+    return this.runtime.call(scope, READ.scope, "GET",
+      `/admin/payments/statement?month=${month}${operator ? "&operator=1" : ""}`);
+  }
+
   @Get("overview")
   overview(@Param() params: Record<string, string>, @Req() req: ConsoleRequest) {
-    return this.forward(params, req, READ, "GET", "/admin/payouts/overview");
+    const operator = req.consoleActor?.kind==="member" && hasPlatformAccess(req.consoleActor);
+    return this.forward(params, req, READ, "GET", "/admin/payouts/overview"+(operator && params.environment==="live" ? "?operator=1" : ""));
   }
 
   @Get("settings")

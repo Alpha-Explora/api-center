@@ -1,5 +1,5 @@
 import type {
-  Allocation,
+  Allocation, QuoteInput, PaymentQuote, FinanceReport,
   CashOutPayout,
   Checkout,
   CreatePayeeInput,
@@ -294,6 +294,27 @@ class PaymentRecordsClient extends PaymentsResource {
   }
 }
 
+class PricingClient extends PaymentsResource {
+  /** @sdk-operation quotePayment POST /api/v1/payments/quote */
+  quote(input:QuoteInput,options?:WriteOptions):Promise<PaymentQuote>{
+    return this.transport.request({path:'/api/v1/payments/quote',method:'POST',body:input,write:true,idempotencyKey:options?.idempotencyKey,options});
+  }
+  compareMethods(input:Omit<QuoteInput,'paymentMethod'>,options?:WriteOptions){return this.quote(input,options);}
+  async getAvailableMethods(input:QuoteInput,options?:WriteOptions){
+    return (await this.quote(input,options)).quotes.filter(q=>q.viable).map(q=>q.method);
+  }
+  async getPolicy(options?:WriteOptions){return (await this.quote({amount:{amountMinor:10000,currency:'PHP'}},options)).policy;}
+}
+class FinanceClient extends PaymentsResource {
+  /** @sdk-operation getFinanceReport POST /api/v1/payments/finance/report */
+  getStatement(month:string,paymentId?:string,options?:WriteOptions):Promise<FinanceReport>{
+    return this.transport.request({path:'/api/v1/payments/finance/report',method:'POST',body:{month,paymentId},write:true,idempotencyKey:options?.idempotencyKey,options});
+  }
+  async getBalance(){return (await this.getStatement(new Date().toISOString().slice(0,7))).balance;}
+  async getTransactionBreakdown(month:string,paymentId:string){return (await this.getStatement(month,paymentId)).entries;}
+  async listSettlements(month:string){return (await this.getStatement(month)).entries.filter(e=>e.kind==='settlement');}
+}
+
 class PaymentCapabilitiesClient extends PaymentsResource {
   /** @sdk-operation getPaymentCapabilities GET /api/v1/payments/capabilities */
   get(options?: RequestOptions): Promise<PaymentCapabilities> {
@@ -417,6 +438,8 @@ export class PaymentsNamespace {
   readonly refunds: RefundClient;
   readonly subscriptions: SubscriptionClient;
   readonly invoices: InvoiceClient;
+  readonly pricing: PricingClient;
+  readonly finance: FinanceClient;
   readonly records: PaymentRecordsClient;
   readonly capabilities: PaymentCapabilitiesClient;
   readonly payees: PayeeClient;
@@ -432,6 +455,8 @@ export class PaymentsNamespace {
     this.refunds = new RefundClient(transport);
     this.subscriptions = new SubscriptionClient(transport);
     this.invoices = new InvoiceClient(transport);
+    this.pricing=new PricingClient(transport);
+    this.finance=new FinanceClient(transport);
     this.records = new PaymentRecordsClient(transport);
     this.capabilities = new PaymentCapabilitiesClient(transport);
     this.payees = new PayeeClient(transport);

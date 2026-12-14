@@ -40,10 +40,11 @@ function FeatureRequestDialog({ scope, change, title, close }: {
   </ConfirmDialog>;
 }
 
-export function FeatureAccess({ feature, fallback, requestAccess = true }: {
-  feature: FeatureKey; fallback?: boolean; requestAccess?: boolean;
+export function FeatureAccess({ feature, fallback, requestAccess = true, change = {} }: {
+  feature: FeatureKey; fallback?: boolean; requestAccess?: boolean; change?: Record<string, unknown>;
 }) {
-  const { organizationId, project, kind, canWrite } = useProjectEnvironment();
+  const { organizationId, project, kind, canWrite, access } = useProjectEnvironment();
+  const canRequest = canWrite || (kind === "live" && feature === "payouts.sending" && access?.canOperateProject?.(project.id));
   const { session } = useOrganization();
   const scope = { organizationId, projectId: project.id, kind };
   const [open, setOpen] = useState(false);
@@ -57,15 +58,15 @@ export function FeatureAccess({ feature, fallback, requestAccess = true }: {
     {view.paused ? <Notice title="Paused by APICenter" /> : null}
     {view.pending ? <>
       <span>Pending approval from APICenter</span>
-      {canWrite && session?.email === view.pending.requestedBy
+      {canRequest && session?.email === view.pending.requestedBy
         ? <Button type="button" variant="ghost" size="sm" onClick={() => view.pending && cancel.mutate(view.pending.id)} disabled={cancel.isPending}>
             Cancel request
           </Button> : null}
       {cancel.error ? <ErrorPanel error={cancel.error} /> : null}
     </> : null}
     {view.last?.status === "rejected" && !view.pending && view.last.decisionNote ? <span>Rejected · {view.last.decisionNote}</span> : null}
-    {requestAccess && canWrite && !view.pending && view.requestable && view.release !== "coming_soon"
+    {requestAccess && canRequest && !view.pending && view.requestable && view.release !== "coming_soon"
       ? <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>Request access</Button> : null}
-    {open ? <FeatureRequestDialog scope={scope} change={{ feature, change: {} }} title={view.title} close={() => setOpen(false)} /> : null}
+    {open ? <FeatureRequestDialog scope={scope} change={{ feature, change }} title={view.title} close={() => setOpen(false)} /> : null}
   </div>;
 }

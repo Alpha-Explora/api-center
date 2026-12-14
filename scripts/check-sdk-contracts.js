@@ -78,7 +78,7 @@ const requiredPaymentOperationIds = [
   'createCustomer', 'getCustomer', 'createPlan', 'getPlan', 'listPlans',
   'createPaymentLink', 'listPaymentLinks', 'getPaymentLink', 'setPaymentLinkArchived',
   'createRefund', 'getRefund', 'createSubscription', 'getSubscription', 'cancelSubscription',
-  'listSubscriptionInvoices', 'getInvoice', 'getPaymentCapabilities', 'listPaymentRecords',
+  'listSubscriptionInvoices', 'getInvoice', 'getPaymentCapabilities', 'listPaymentRecords', 'quotePayment', 'getFinanceReport',
   'createPayee', 'listPayees', 'getPayee', 'setPayeeDestination', 'recordPayeeVerification', 'cashOutPayee',
   'startPayeeOnboarding', 'getPayeeOnboarding', 'reissuePayeeOnboardingLink', 'activatePayeeOnboarding',
   'releaseAllocation', 'cancelAllocation', 'listPayouts', 'getPayout',

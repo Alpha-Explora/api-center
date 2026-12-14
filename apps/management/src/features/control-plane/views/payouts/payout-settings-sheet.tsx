@@ -51,6 +51,8 @@ function SettingsForm({ initial, onDone }: { initial: PayoutPolicy; onDone: () =
     const min = parsePesos(minimum);
     const cap = parsePesos(dailyCap);
     if (cashOut && (min === undefined || cap === undefined)) return "Enter the cash-out amounts in pesos, for example 100.00.";
+    if (kind==="live" && cashOut && min!<10000) return "Live cash-out requires at least ₱100 gross.";
+    if (kind==="live" && !requireVerification) return "Live payouts require verified payees.";
     if (cashOut && cap! < min!) return "The daily cap must be at least the minimum.";
     if (!/^\d+$/.test(settlementHoldDays) || Number(settlementHoldDays) > 30) return "Use a settlement hold between 0 and 30 days.";
     return {

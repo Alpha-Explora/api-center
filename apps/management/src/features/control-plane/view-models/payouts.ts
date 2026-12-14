@@ -14,6 +14,35 @@ function useScope() {
   return { organizationId, projectId: project.id, kind };
 }
 
+export function useProjectFinance(operator: boolean) {
+  const scope = useScope();
+  const queryKey = [...payoutsKey(scope.organizationId, scope.projectId, scope.kind), "finance", operator];
+  const client = useQueryClient();
+  const query = useQuery({ queryKey, queryFn: () => payouts.finance(scope, operator) });
+  const change = useMutation({
+    mutationFn: (item: unknown) => payouts.changeFinance(scope, item),
+    onSuccess: () => client.invalidateQueries({ queryKey }),
+  });
+  return { query, change };
+}
+
+export function usePricePreview() {
+  const scope=useScope();
+  return useMutation({mutationFn:({amount,share}:{amount:number;share:number})=>payouts.quote(scope,amount,share)});
+}
+
+export function usePilotSend() {
+  const scope = useScope();
+  const invalidate = useInvalidate();
+  return useMutation({mutationFn: ({id,payeeId,gross}:{id:string;payeeId:string;gross:number})=>payouts.sendPilot(scope,id,payeeId,gross),
+    onSettled:()=>void invalidate(), retry:false});
+}
+
+export function useStatementDownload() {
+  const scope = useScope();
+  return (month: string, operator: boolean) => payouts.statement(scope, month, operator);
+}
+
 export function useLinkedAccount() {
   const scope = useScope();
   return useQuery({

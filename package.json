@@ -54,7 +54,7 @@
     "db:test:payment-webhook": "npm run build --workspace @alpha-explora/apicenter-contracts && npm run build --workspace @apicenter/payments && node --test tests/db/payment-webhook-outbox.test.cjs",
     "db:test:payment-schema": "node --test tests/db/payment-schema.test.cjs",
     "db:test:payout-schema": "node --test tests/db/payout-schema.test.cjs",
-    "db:test:ci": "npm run db:verify:replay && npm run db:test:shared-stores && npm run db:test:retention && npm run db:test:runtime-roles && npm run db:test:shared-state && npm run db:test:payment-schema && npm run db:test:payout-schema && npm run db:test:payment-outbox && npm run db:test:payment-webhook",
+    "db:test:ci": "npm run db:verify:replay && npm run db:test:shared-stores && npm run db:test:retention && npm run db:test:runtime-roles && npm run db:test:shared-state && npm run db:test:payment-schema && node --test tests/db/project-finance.test.cjs && npm run db:test:payout-schema && npm run db:test:payment-outbox && npm run db:test:payment-webhook",
     "check:boundaries:test": "node tests/integration/scripts/check-boundaries.test.js",
     "check:environment-naming": "node scripts/check-environment-naming.js",
     "build:gateway": "npm run build --workspace @apicenter/gateway",

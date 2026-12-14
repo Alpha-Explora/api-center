@@ -26,7 +26,7 @@ const schemas = {
     .object({
       role: z.enum(["owner", "admin", "developer", "viewer"]),
       projects: z
-        .array(z.object({ projectId: projectIdSchema, role: z.enum(["admin", "developer", "viewer"]) }).strict())
+        .array(z.object({ projectId: projectIdSchema, role: z.enum(["admin", "operator", "developer", "viewer"]) }).strict())
         .max(50)
         .optional(),
       actor: onBehalfOfSchema.optional(),
@@ -38,7 +38,7 @@ const schemas = {
     .object({
       memberEmail: emailSchema.optional(),
       teamId: z.string().regex(/^tm_[a-z0-9]{24}$/).optional(),
-      role: z.enum(["admin", "developer", "viewer"]),
+      role: z.enum(["admin", "operator", "developer", "viewer"]),
       actor: onBehalfOfSchema.optional(),
     })
     .strict()
@@ -72,6 +72,7 @@ export class ConsolePeopleController {
         platformAccess: hasPlatformAccess(actor),
         organizationRole: hasPlatformAccess(actor) ? "owner" : access.organizationRole,
         projectRoles: Object.fromEntries(access.projectRoles),
+        operatorProjects: access.operatorProjects,
       },
     };
   }

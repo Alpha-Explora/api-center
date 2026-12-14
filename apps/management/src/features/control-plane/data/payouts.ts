@@ -24,7 +24,39 @@ function query(values: Record<string, string | undefined>): string {
   return entries.length ? `?${new URLSearchParams(entries).toString()}` : "";
 }
 
+export const statementSchema = z.object({
+  code: z.string(), projectId: z.string(), environment: z.string(), month: z.string(), asOf: z.string(),
+  records: z.array(z.record(z.string(), z.string().nullable())),
+  journal: z.array(z.object({ kind: z.string(), amount: z.string() })),
+});
+
+const financeSchema = z.object({
+  statements:z.array(z.object({month:z.string(),totals:z.record(z.string(),z.string())})).optional(),
+  portfolio:z.array(z.object({code:z.string(),method:z.string(),gross:z.string(),processing:z.string(),commission:z.string(),
+    payments:z.number(),pending:z.number(),refunds:z.number(),disputes:z.number()})).optional(),
+  pilot: z.object({id:z.string(),payeeId:z.string(),gross:z.number(),expiresAt:z.string(),last4:z.string().nullable(),valid:z.boolean()}).nullish(),
+  code: z.string(), gross: z.string(), settled: z.string(), unreconciled: z.string(), reserved: z.string(),
+  processing:z.string().optional(),commission:z.string().optional(),fees: z.string(), losses: z.string(), committed: z.string(), transit: z.string(), disbursed: z.string(), balance: z.string(),
+  policy: z.object({ rules:z.record(z.string(),z.unknown()).optional(),bps: z.number(), fixed: z.string() }).nullable(),
+  disputes: z.array(z.object({ dispute_id: z.string(), status: z.string(), amount: z.string(), currency: z.string(), resource_id: z.string().nullable() })),
+  requests: z.array(z.object({
+    id: z.string(), kind: z.string(), amount: z.string(), fee: z.string(), bps: z.number(), fixed: z.string(),
+    rules:z.record(z.string(),z.unknown()).optional(),evidence: z.string(), requested_by: z.string(), resource_id: z.string().nullable(), approved: z.boolean().nullable(),
+    reviewed_by: z.string().nullable(),
+  })),
+});
+
 export const payouts = {
+  quote: (scope:Scope,amount:number,share:number)=> call(z.object({quotes:z.array(z.object({method:z.string(),
+    processing:z.number(),platform:z.number(),projectNet:z.number(),reason:z.string().nullable(),allocations:z.array(z.object({amount:z.number()}))}))}),
+    base(scope)+"/quote",send("POST",{amount,share})),
+  sendPilot: (scope: Scope, pilotId:string, payeeId:string,gross:number) => call(z.object({id:z.string(),status:z.string()}),
+    base(scope)+"/pilot/send",send("POST",{pilotId,payeeId,gross})),
+  finance: (scope: Scope, operator: boolean) =>
+    call(financeSchema, base(scope) + "/finance" + (operator ? "?operator=1" : "")),
+  changeFinance: (scope: Scope, item: unknown) => call(financeSchema, base(scope) + "/finance", send("POST", item)),
+  statement: (scope: Scope, month: string, operator: boolean) =>
+    call(statementSchema, `${base(scope)}/statement?month=${encodeURIComponent(month)}${operator ? "&operator=1" : ""}`),
   linkedAccount: (scope: Scope) => call(linkedAccountSchema, `${base(scope)}/linked-account`),
   updateLinkedAccount: async (scope: Scope, action: LinkedAccountAction) => {
     const path = `${base(scope)}/linked-account`;

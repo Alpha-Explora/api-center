@@ -126,7 +126,9 @@ export function registerPayoutRoutes(app: Express, deps: PayoutDeps, helpers: Ro
 
   app.post('/payouts/payees/:payeeId/cash-out', route(async (req, res) => {
     const { payee, environment, projectId } = await ownedPayee(req);
-    const report = await runPayouts(deps, environment, { kind: 'cash_out', cashedOutToday: 0 }, { payeeId: payee.id, projectId });
+    const pilotId = environment === 'live' && helpers.signedContext(req).consumerServiceId === 'console'
+      ? parse(z.string().regex(/^frq_[a-z0-9]{24}$/),req.body?.pilotId,'INVALID_PILOT','Approval required') : undefined;
+    const report = await runPayouts(deps, environment, { kind: 'cash_out', cashedOutToday: 0 }, { payeeId: payee.id, projectId, pilotId, ...(pilotId?{pilotGross:parse(z.number().int().min(10000).max(5000000),req.body?.gross,"INVALID_PILOT","Invalid gross")}: {}) });
     const [payoutId] = report.paid;
     if (!payoutId) {
       const reason = report.skipped[0]?.reason ??
@@ -172,7 +174,7 @@ export function registerPayoutRoutes(app: Express, deps: PayoutDeps, helpers: Ro
       ?? [{ account, collectedCentavos: 0 }];
     const wallets = await Promise.all(projectWallets.map(async ({ account: source, collectedCentavos }) => {
       let available: number | null = null;
-      if (source.wallet) {
+      if (source.wallet && (context.environment!=='live' || source.id!=='parent' || req.query.operator==='1')) {
         try {
           available = await deps.mover.availableBalance(source);
         } catch {

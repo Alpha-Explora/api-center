@@ -16,7 +16,7 @@ describe("feature access by environment", () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it("lists payout features as usable in test and not yet requestable in live", async () => {
+  it("lists payout features as usable in test and only sending requestable in live", async () => {
     const controller = new FeatureRequestsController(
       { require: jest.fn().mockResolvedValue({}) } as never,
       { listForEnvironment: jest.fn().mockResolvedValue([]) } as never,
@@ -31,10 +31,22 @@ describe("feature access by environment", () => {
     const live = await views("live");
     for (const key of ["payouts.sending", "payouts.merchant_account"]) {
       expect(test[key]).toMatchObject({ release: "available", offered: true, requestable: false });
-      expect(live[key]).toMatchObject({ release: "coming_soon", offered: true, requestable: false });
+      expect(live[key]).toMatchObject(key === "payouts.sending" ? { release:"pilot", offered:true, requestable:true } : { release: "coming_soon", offered: true, requestable: false });
     }
     expect(test["payouts.payee_wallets"]).toMatchObject({ release: "pilot", requestable: false });
     expect(live["payments.live"]).toMatchObject({ release: "available", requestable: true });
     expect(test["plan.upgrade"]).toMatchObject({ requestable: true });
   });
+});
+
+it("restricts project operator cancellation to their own payout request", async () => {
+  const access = { require: jest.fn().mockResolvedValue({ organizationRole: "viewer", projectRoles: new Map([[projectId, "operator"]]) }) };
+  const requests = { cancel: jest.fn() };
+  const controller = new FeatureRequestsController(access as never, requests as never, {} as never, {} as never);
+  const email = "operator@example.test";
+  const requestId = "frq_aaaaaaaaaaaaaaaaaaaaaaaa";
+  await controller.cancel({ organizationId, projectId, environment: "live", requestId },
+    { consoleActor: { kind: "member", email, subject: "s", platformAdmin: false } } as never);
+  expect(access.require).toHaveBeenCalledWith(expect.anything(), organizationId, "project.finance", expect.anything());
+  expect(requests.cancel).toHaveBeenCalledWith(expect.anything(), requestId, email, false, "payouts.sending");
 });

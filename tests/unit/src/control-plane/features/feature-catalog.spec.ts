@@ -44,7 +44,7 @@ describe("feature escalation decisions", () => {
       .toThrow(expect.objectContaining({ code: "FEATURE_APPROVAL_REQUIRED", response: expect.objectContaining({ details: { feature: "payments.live" } }) }));
     expect(() => parseChange("sms.international", { prefixes: ["65"] })).toThrow("Invalid change");
     for (const key of ["payouts.sending", "payouts.merchant_account", "payouts.payee_wallets"] as const) {
-      expect(FEATURE_CATALOG[key].release.live).toBe("coming_soon");
+      expect(FEATURE_CATALOG[key].release.live).toBe(key === "payouts.sending" ? "pilot" : "coming_soon");
       expect(FEATURE_CATALOG[key].release.test).not.toBe("coming_soon");
       expect(FEATURE_CATALOG[key].needsApproval({}, { environment: "test", current: { enabled: false } })).toBe(false);
       expect(() => assertFeatureAllowed(member, key, {}, { environment: "test", current: { enabled: false } })).not.toThrow();

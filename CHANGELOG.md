@@ -4,6 +4,21 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ## Unreleased
 
+### Finance operations
+
+- Assign a project operator to view project finance, export statements and request live payouts.
+
+- Live projects can request a single cash-out for an exact gross amount and a verified destination. A separate operator approves it before an explicit send.
+- Added payment quotes, net allocation checks, QR Ph shares, scheduled fee profiles, volume pricing, proportional commission reversals, and project statements. SDK 4.1 exposes pricing and finance clients.
+
+- Project administrators can inspect shared-wallet balances and the active platform fee under Payouts. Operators can propose and review fees, reserves, disputes, recoveries and manual adjustments.
+- The PayMongo settlement scan stages matched payments for review. No import initiates a transfer.
+
+### Project finance
+
+- Project administrators can download monthly payment and refund records from Payouts. Operator exports include merchant and provider references. New checkout references include a stable project code.
+- Live transfers require reviewed project funding and wallet liquidity. New live payout policies require verification, disable cash-out and start at a PHP 100 minimum.
+
 ### Breaking
 
 - Releases as contracts 2.0.0 and SDK 4.0.0 (`apicenter-sdk-js/4.0.0`): Google sign-in accepts only `S256` PKCE, the OTP verify response type is the success shape only, and the SDK no longer retries `exchangeCode` and reads every page in `plans.list()` and `paymentLinks.list()`.

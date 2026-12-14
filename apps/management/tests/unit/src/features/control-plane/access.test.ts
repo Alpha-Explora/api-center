@@ -50,3 +50,18 @@ describe("console access", () => {
     expect(access.canWriteEnvironment("prj_x", "test")).toBe(false);
   });
 });
+
+it("keeps operator finance access scoped when a team also grants developer", () => {
+  const access = accessFrom({
+    ...member("viewer", { a: "operator", b: "developer", c: "developer" }),
+    operatorProjects: ["a", "b"],
+  });
+  expect(access.canOperateProject?.("a")).toBe(true);
+  expect(access.canWriteEnvironment("a", "test")).toBe(false);
+  expect(access.canManageProject("a")).toBe(false);
+  expect(access.canOperateProject?.("b")).toBe(true);
+  expect(access.canWriteEnvironment("b", "test")).toBe(true);
+  expect(access.canWriteEnvironment("b", "live")).toBe(false);
+  expect(access.canOperateProject?.("c")).toBe(false);
+  expect(access.platform).toBe(false);
+});

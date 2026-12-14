@@ -5,7 +5,7 @@ import { CapabilityConfigurationService } from "../capability-configuration.serv
 import { ControlPlaneAdminService, type EnvironmentScope } from "../control-plane-admin.service";
 import { PaymentsRuntimeClient } from "../payments-runtime.client";
 import { QuotaService } from "../quota.service";
-import { FEATURE_CATALOG, type FeatureKey } from "./feature-catalog";
+import { pilotApproval, FEATURE_CATALOG, type FeatureKey } from "./feature-catalog";
 
 export const PAYMENT_FEATURE_PATHS = {
   "payouts.sending": "/admin/payouts/project-features/payouts_sending",
@@ -27,6 +27,12 @@ export async function currentConfiguration(configuration: CapabilityConfiguratio
 export class FeatureAppliers {
   constructor(private readonly quotas: QuotaService, private readonly admin: ControlPlaneAdminService,
     private readonly configuration: CapabilityConfigurationService, private readonly payments: PaymentsRuntimeClient) {}
+
+  async approvePilot(scope: EnvironmentScope, change: unknown, actor: string, requester: string, request: string) {
+    const pilot = pilotApproval.parse(change);
+    await this.payments.call(scope, "payments:payouts:write", "POST", "/admin/payments/pilot", { ...pilot, actor, requester, request });
+    return { before: { enabled: false }, after: { enabled: true, payeeId: pilot.payeeId, gross: pilot.gross, hours: pilot.hours } };
+  }
 
   async apply(scope: EnvironmentScope, feature: FeatureKey, change: unknown, actor: string) {
     if (feature === "plan.upgrade") {

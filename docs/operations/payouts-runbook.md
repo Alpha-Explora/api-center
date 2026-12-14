@@ -65,14 +65,10 @@ In **Payouts → Payout settings**, select **Require a verification record befor
    Test mode has no PayMongo wallet (checked 2026-11-25: `/v2/wallets` returns none for the test key). The test runtime (`PAYMENT_PROVIDER_MODE=test`) therefore simulates payouts: transfers succeed at once and never reach PayMongo, test merchant accounts without a wallet use `APICenter simulated test wallet`, and payee wallet onboarding runs on a simulated identity check. Local runtimes use mock mode, or `PAYOUT_WALLET_NUMBER` and `PAYOUT_WALLET_NAME` for the in-memory fallback.
 3. **Set the callback base URL.** Set `APICENTER_PUBLIC_BASE_URL` (the gateway's public origin) on the payments runtimes and the runner jobs. PayMongo then calls `/api/v1/shared/payment/payout-callbacks/{environment}/{token}` when a transfer settles. Without it, the reconcile job still settles every transfer within five minutes.
 4. **Create the runner jobs** from `infra/gcp/cloud-run/payout-runner.{test,live}.yaml`.
-5. **Schedule two executions per environment** with Cloud Scheduler, time zone `Asia/Manila`:
-   - `schedule`, hourly (`0 * * * *`). It pays every pool whose weekly slot has passed. Each project's policy decides the slot, and the default is Friday 20:00.
-   - `reconcile`, every 5 minutes (`*/5 * * * *`). Override the container arguments to `dist/features/payouts/payout-runner.js reconcile`.
-6. **Make one live ₱1 transfer, with approval.**
-   1. Create a payee with a destination you control.
-   2. Attach a ₱1 allocation to a ₱1 live payment, release it, and cash out.
-   3. Confirm the money arrived and `payment.payout.paid` was delivered.
-7. **Enable live sending for each approved project** in its **Payouts** page after legal sign-off. Cash-outs for a project without access return `PAYOUTS_LIVE_DISABLED`. Allow the configured settlement period before attempting the transfer.
+5. **Schedule reconciliation only in live.** Use `node dist/features/payouts/payout-runner.js reconcile` every five minutes. Leave automatic sending off.
+6. **Request a single live cash-out** after project approval. First enable on-demand cash-out in the project payout settings, set the limits and fee bearer, and require verification. The payee must receive the configured net minimum after fees. In Live → Payouts the project administrator selects an active verified payee with a destination, a gross amount from ₱100 through ₱50,000 and a validity period from one through 24 hours. Confirm identity independently. Wait for the destination and settlement holds. Release only whole eligible allocations that compose the exact gross. Resolve adjustments separately. Check project funding, the transfer fee, daily cap and actual wallet balance after the low float reserve.
+7. A different platform operator reviews the project, payee, masked destination, gross and duration in Approvals. Approval never submits a transfer. Changes to the payee verification, destination or payout settings invalidate the approval. Revoke stale access under Payouts and request again.
+8. A platform operator verifies the net receipt and confirms **Send approved cash-out** in Live → Payouts. The database consumes approval when it reserves the draft. A failed send requires new approval. Check payout history, provider confirmation, receipt and the paid event. Never resubmit an unknown outcome. Direct API cash-outs and scheduled runs cannot consume live pilot approvals.
 
 ## Pause payouts in an emergency
 
@@ -120,3 +116,7 @@ Never send the money by hand and then resolve the payout as failed. That pays th
 ## Fees
 
 PayMongo charges ₱10 per InstaPay or PESONet transfer, with one free transfer per week per account. A payout records PayMongo's actual fee on its transfer attempt. The fee in a project's policy is the amount APICenter deducts when the payee bears the fee.
+
+## Project operators
+
+In Project Settings, assign Project operator to a member or team for one project. This grants viewer access plus project finance, quotes, statements and the ability to request and cancel their own pending live cash-out. Other grants remain additive. A separate platform operator reviews the request. Sending, parent-wallet visibility, policy changes and finance adjustments remain platform operations.

@@ -7,6 +7,22 @@ A payment intent tracks one payment. The quickest way to use one is to have APIC
 
 For a Node.js backend, use `api.payments.intents.create(...)` or `api.payments.intents.createQrPh(...)` from the [APICenter SDK](/guides/sdk-usage). The REST examples below are for other runtimes.
 
+## Preview costs before collecting
+
+Send `POST /api/v1/payments/quote` with the `payments:read` scope and a fresh `Idempotency-Key`. The SDK exposes this as `api.payments.pricing.quote`. Supply the same money and optional payee shares used for checkout. A quote never creates a payment.
+
+```ts
+const estimate = await api.payments.pricing.quote({
+  amount: { amountMinor: 100000, currency: "PHP" },
+  allocations: [{ payeeId, amount: { amountMinor: 90000, currency: "PHP" } }],
+});
+const options = estimate.quotes.filter(option => option.viable);
+```
+
+Each result gives estimated processing fees, platform fees, payee amounts and project proceeds in centavos. When a fee is charged to payees, send the original gross shares to create the payment. Select one method when net payee shares differ. QR Ph intents also accept allocations. The project bears any difference between estimated and settled fees. Card estimates use international rates.
+
+For approved journal entries, use `POST /api/v1/payments/finance/report` with `payments:payouts:read`, an idempotency key and a Manila month such as `{"month":"2026-12"}`. An optional `paymentId` filters entries. The balance always reflects the current project position in the shared wallet. Values are signed centavo strings. Use `api.payments.finance.getStatement("2026-12")` in the SDK. A statement does not authorize a cash-out.
+
 ## Open GCash or Maya directly
 
 - **Endpoint**: `POST /api/v1/payments/intents`

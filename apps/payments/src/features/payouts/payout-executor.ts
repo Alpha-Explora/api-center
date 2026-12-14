@@ -34,7 +34,7 @@ class WalletUnavailableError extends Error {
 }
 
 export async function runPayouts(deps: PayoutDeps, environment: Environment, trigger: PayoutTrigger,
-  scope?: { payeeId: string; projectId: string }): Promise<RunReport> {
+  scope?: { payeeId: string; projectId: string; pilotId?: string; pilotGross?:number }): Promise<RunReport> {
   const paused = await deps.pauses?.isPaused(environment, 'payouts_sending') ?? false;
   if (scope && trigger.kind === 'cash_out') {
     if (paused) throw new FeaturePausedError('payouts_sending');
@@ -67,7 +67,7 @@ type AccountRun = {
   access: Map<string, boolean>;
   report: RunReport;
   paused: boolean;
-  scope?: { payeeId: string; projectId: string };
+  scope?: { payeeId: string; projectId: string; pilotId?: string; pilotGross?:number };
 };
 
 type PoolSummaryRow = Awaited<ReturnType<PayoutStore['poolSummaries']>>[number];
@@ -149,9 +149,11 @@ async function payPool(run: AccountRun, account: MerchantAccount, pool: PoolSumm
     payeeId: pool.payeeId,
     merchantAccountId: account.id,
     trigger: effectiveTrigger.kind,
+    walletBudget: available,
+    ...(run.scope?.pilotId ? { pilotId: run.scope.pilotId } : {}),
     ...(trigger.kind === 'cash_out' && policy.onDemand ? { dailyCap: policy.onDemand.dailyCap } : {}),
     compose: (entries, limits) => {
-      const cap = Math.min(due.cap, limits.remainingDailyCap ?? Number.POSITIVE_INFINITY);
+      const cap = Math.min(due.cap, limits.remainingDailyCap ?? Number.POSITIVE_INFINITY, run.scope?.pilotGross ?? Number.POSITIVE_INFINITY);
       const composed = composePayout({ ...entries, fee, feeBearer: due.feeBearer, minimumPayout, cap });
       if ('skip' in composed) return composed;
       spend = composed.net + composed.fee;

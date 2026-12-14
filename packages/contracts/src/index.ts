@@ -391,6 +391,18 @@ export type PaymentMethod = 'card' | 'gcash' | 'paymaya' | 'qrph';
 /** A wallet a payment intent can open directly. */
 export type WalletPaymentMethod = 'gcash' | 'paymaya';
 
+export interface QuoteInput {amount:Money;paymentMethod?:PaymentMethod;allocations?:AllocationInput[]}
+/** All numeric monetary values in quotes are PHP centavos. */
+export interface PaymentQuote {
+  currency:'PHP';isEstimate:true;amount:number;
+  policy:{bps:number;fixed:string;rules:Record<string,unknown>};
+  quotes:Array<{method:PaymentMethod;processing:number;platform:number;projectNet:number;viable:boolean;
+    reason:string|null;allocations:Array<{payeeId:string;amount:number}>}>;
+}
+export interface FinanceReport {
+  month:string;currency:'PHP';balance:string;
+  entries:Array<{paymentId:string;kind:string;delta:string;effectiveAt:string}>;
+}
 export interface CreateCheckoutInput {
   referenceId: string;
   amount: Money;
@@ -441,7 +453,7 @@ export interface CreateWalletPaymentIntentInput extends CreatePaymentIntentInput
   billing?: PaymentBilling;
 }
 
-export interface CreateQrPhPaymentIntentInput extends Omit<CreatePaymentIntentInput, 'allocations'> {
+export interface CreateQrPhPaymentIntentInput extends CreatePaymentIntentInput {
   description?: string;
   expirySeconds?: number;
 }

@@ -2,7 +2,7 @@ import { AppError, ForbiddenError } from "@shared/errors";
 import type { EnvironmentKind } from "./control-plane.types";
 
 export type OrganizationRole = "owner" | "admin" | "developer" | "viewer";
-export type ProjectRole = "admin" | "developer" | "viewer";
+export type ProjectRole = "operator" | "admin" | "developer" | "viewer";
 
 export type ConsoleActor =
   | { kind: "platform"; id: string }
@@ -16,6 +16,7 @@ export type ConsoleActor =
 
 export interface MemberAccess {
   organizationRole: OrganizationRole | undefined;
+  operatorProjects?: string[];
   projectRoles: Map<string, ProjectRole>;
 }
 
@@ -28,11 +29,12 @@ export type ConsoleAction =
   | "organization.audit.read"
   | "project.create"
   | "project.read"
+  | "project.finance"
   | "project.manage"
   | "environment.read"
   | "environment.write";
 
-const PROJECT_RANK: Record<ProjectRole, number> = { viewer: 1, developer: 2, admin: 3 };
+const PROJECT_RANK: Record<ProjectRole, number> = { viewer: 1, operator: 2, developer: 3, admin: 4 };
 
 export function normalizeOrganizationRole(stored: string): OrganizationRole | undefined {
   switch (stored) {
@@ -100,6 +102,8 @@ export function canPerform(
     case "project.read":
     case "environment.read":
       return true;
+    case "project.finance":
+      return projectRole === "admin" || projectRole === "operator" || !!access.operatorProjects?.includes(target.projectId);
     case "project.manage":
       return projectRole === "admin";
     case "environment.write":

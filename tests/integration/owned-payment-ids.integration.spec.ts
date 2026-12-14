@@ -118,7 +118,7 @@ testDatabase('APICenter-owned payment IDs', () => {
     const calls: Array<{ path: string; body?: any }> = [];
     function request(path: string, method = 'GET', body?: object, key?: string, extra: Record<string, string> = {}) {
       return originalFetch(baseUrl + path, {
-        method, headers: { authorization: 'Bearer fixture-token', 'content-type': 'application/json',
+        method, headers: { connection: 'close', authorization: 'Bearer fixture-token', 'content-type': 'application/json',
           'x-apicenter-owner-tribe-id': 'org-ids', 'x-apicenter-project-id': 'prj-ids',
           'x-apicenter-consumer-service-id': 'app-ids', 'x-apicenter-environment': 'test',
           ...(key ? { 'idempotency-key': key } : {}), ...extra },

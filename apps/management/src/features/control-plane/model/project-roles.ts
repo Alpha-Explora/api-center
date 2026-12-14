@@ -6,7 +6,7 @@ export const projectRoleAssignmentSchema = z.object({
   projectId: z.string(),
   memberEmail: z.string().nullable(),
   teamId: z.string().nullable(),
-  role: z.enum(["admin", "developer", "viewer"]),
+  role: z.enum(["admin", "operator", "developer", "viewer"]),
   createdBy: z.string(),
   createdAt: z.string(),
 });
@@ -14,6 +14,7 @@ export type ProjectRoleAssignment = z.infer<typeof projectRoleAssignmentSchema>;
 
 export const PROJECT_ROLES: { value: ProjectRole; label: string; description: string }[] = [
   { value: "admin", label: "Admin", description: "Manages roles, quotas, environment status and live." },
+  { value: "operator", label: "Project operator", description: "Views finance, exports statements and requests live cash-outs. Cannot approve or send." },
   { value: "developer", label: "Developer", description: "Changes test: applications, grants, keys, capabilities." },
   { value: "viewer", label: "Viewer", description: "Reads both environments." },
 ];

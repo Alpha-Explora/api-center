@@ -91,12 +91,12 @@ describe("PayoutsPage", () => {
     expect(screen.getByText("₱1,000,000.00")).toBeTruthy();
   });
 
-  it("says live payouts are not available in live yet", async () => {
+  it("explains live pilot approval", async () => {
     environment.kind = "live";
     payouts.overview.mockResolvedValue({ wallet: { configured: true, available: 1_250_000, lowFloatAlert: 100_000 }, counts: {}, needsReview: [],
       nextScheduledAt: null, availability: { ...ready, transfers: { available: false, reason: "not_enabled" } } });
     renderPage();
-    expect(await screen.findByText(/Sending payouts is not available in live yet/)).toBeTruthy();
+    expect(await screen.findByText(/Live cash-outs require an approved request/)).toBeTruthy();
     expect((await screen.findAllByText("Not available in live yet")).length).toBeGreaterThan(0);
     expect(screen.queryByText("₱12,500.00")).toBeNull();
   });

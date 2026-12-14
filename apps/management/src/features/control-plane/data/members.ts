@@ -1,9 +1,10 @@
+import type { ProjectRole } from "../model/access";
 import { z } from "zod";
 import { memberChangeSchema } from "../model/organizations";
 import { call, org, send } from "./http";
 
 export const members = {
-  set: (organizationId: string, email: string, role: string, projects?: { projectId: string; role: "admin" | "developer" | "viewer" }[]) =>
+  set: (organizationId: string, email: string, role: string, projects?: { projectId: string; role: ProjectRole }[]) =>
     call(memberChangeSchema, `${org(organizationId)}/members/${encodeURIComponent(email)}`, send("PUT", { role, ...(projects?.length ? { projects } : {}) })),
   resendInvite: (organizationId: string, email: string) =>
     call(memberChangeSchema, `${org(organizationId)}/members/${encodeURIComponent(email)}/invite`, send("POST")),
