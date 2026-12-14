@@ -2,6 +2,8 @@
 
 ## 2026-12-14
 
+- Documented scoped payout pilots, pricing rules, estimates and monthly reports.
+
 - Added finance review, parent-wallet reconciliation, dispute evidence and settlement scan procedures.
 
 - Updated payment reconciliation for project codes, monthly exports, independent settlement review and live funding gates.

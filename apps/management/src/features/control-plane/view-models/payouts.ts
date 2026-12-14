@@ -26,6 +26,18 @@ export function useProjectFinance(operator: boolean) {
   return { query, change };
 }
 
+export function usePricePreview() {
+  const scope=useScope();
+  return useMutation({mutationFn:({amount,share}:{amount:number;share:number})=>payouts.quote(scope,amount,share)});
+}
+
+export function usePilotSend() {
+  const scope = useScope();
+  const invalidate = useInvalidate();
+  return useMutation({mutationFn: ({id,payeeId,gross}:{id:string;payeeId:string;gross:number})=>payouts.sendPilot(scope,id,payeeId,gross),
+    onSettled:()=>void invalidate(), retry:false});
+}
+
 export function useStatementDownload() {
   const scope = useScope();
   return (month: string, operator: boolean) => payouts.statement(scope, month, operator);

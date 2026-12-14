@@ -339,6 +339,16 @@ export class PostgresPayoutStore implements PayoutStore {
       if (environment === 'live' && !await funded(client, owner.project_id, input.merchantAccountId, composed.net + composed.fee, input.walletBudget ?? 0)) {
         return { skipped: 'project_funding_unavailable' };
       }
+      if (environment === 'live') {
+        const approved = await client.query(`SELECT 1 FROM shared_payment.payout_pilots a JOIN shared_payment.payees p
+          ON p.id=a.payee_id AND p.environment='live' AND p.project_id=a.project_id
+          WHERE a.request_id=$1 AND a.payee_id=$2 AND a.project_id=$3 AND a.gross=$4 AND a.payout_id IS NULL
+          AND a.revoked_at IS NULL AND a.expires_at>clock_timestamp() AND shared_payment.pilot_fingerprint(p)=a.fingerprint`,
+          [input.pilotId,input.payeeId,owner.project_id,composed.gross]);
+        if (!approved.rowCount || composed.adjustmentIds.length>0 || input.trigger!=='cash_out' || input.merchantAccountId!=='parent') {
+          return { skipped: 'pilot_approval_mismatch' };
+        }
+      }
       const created = await client.query(
         `INSERT INTO shared_payment.payouts (id, environment, organization_id, project_id, consumer_service_id, merchant_account_id,
            payee_id, gross, fee, net, trigger, status, destination, created_at, updated_at)

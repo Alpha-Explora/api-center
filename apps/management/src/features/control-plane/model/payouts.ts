@@ -102,7 +102,7 @@ export function availabilityMessage(feature: keyof PayoutAvailability, availabil
     case "transfers":
       return availability.reason === "wallet_not_configured"
         ? "Sending payouts in this environment waits for an operator to set the payout wallet (“Before the first payout” in the payouts runbook). Payees, shares and earnings are recorded now."
-        : "Sending payouts is not available in live yet. Try it in test. Payees, shares and earnings are recorded now and are paid once live payouts open.";
+        : "Live cash-outs require an approved request. A project administrator can request one for a verified payee.";
     case "linkedAccounts":
       return availability.reason === "provider_unavailable"
         ? "The payment provider's merchant onboarding is not set up for this environment yet."

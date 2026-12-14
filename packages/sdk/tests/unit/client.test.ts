@@ -72,13 +72,22 @@ describe('configuration', () => {
 });
 
 describe('requests', () => {
+  it('compares methods and reads approved project entries', async()=>{
+    const {api,calls}=client([ok({quotes:[{method:'qrph',viable:true},{method:'card',viable:false}]}),
+      ok({balance:'2020',entries:[{kind:'settlement',delta:'2000'},{kind:'commission',delta:'-20'}]})]);
+    expect(await api.payments.pricing.getAvailableMethods({amount:{amountMinor:3000,currency:'PHP'}})).toEqual(['qrph']);
+    expect(await api.payments.finance.listSettlements('2026-11')).toEqual([{kind:'settlement',delta:'2000'}]);
+    expect(calls[0].url).toMatch(/payments\/quote$/);
+    expect(calls[1].url).toMatch(/payments\/finance\/report$/);
+    expect(calls[0].headers.get('idempotency-key')).toBeTruthy();
+  });
   it('calls the hosted gateway with the key and version headers', async () => {
     const { api, calls } = client([ok({ results: [] })]);
     await api.geo.reverseGeocode({ latitude: 14.55, longitude: 121.02 });
     expect(calls[0].url).toBe('https://api.apicenter.itsandbox.site/api/v1/shared/geo/reverse-geocode');
     expect(calls[0].headers.get('authorization')).toBe(`Bearer ${KEY}`);
     expect(calls[0].headers.get('apicenter-version')).toBe('2026-11-19');
-    expect(calls[0].headers.get('apicenter-sdk')).toBe('apicenter-sdk-js/4.0.0');
+    expect(calls[0].headers.get('apicenter-sdk')).toBe('apicenter-sdk-js/4.1.0');
     expect(calls[0].headers.get('idempotency-key')).toBeNull();
   });
 

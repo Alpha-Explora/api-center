@@ -14,12 +14,15 @@ export function createProjectFeatureSwitches(pool?: Pick<Pool, 'query'>): Projec
   return {
     async enabled(environment, projectId, feature) {
       const result = await pool?.query<{ enabled: boolean }>(
-        'SELECT enabled FROM shared_payment.project_feature_settings WHERE environment = $1 AND project_id = $2 AND feature = $3',
+        "SELECT enabled AND ($1<>'live' OR $3<>'payouts_sending' OR EXISTS(SELECT FROM shared_payment.payout_pilots WHERE project_id=$2 AND expires_at>now() AND revoked_at IS NULL AND payout_id IS NULL)) AS enabled FROM shared_payment.project_feature_settings WHERE environment = $1 AND project_id = $2 AND feature = $3",
         [environment, projectId, feature],
       );
       return result?.rows[0]?.enabled ?? false;
     },
     async set(environment, projectId, feature, enabled, actor) {
+      if (environment === 'live' && feature === 'payouts_sending' && enabled) {
+        throw new PayMongoError('Request a reviewed cash-out from Payouts',409,'PILOT_REQUIRED');
+      }
       if (feature === 'payee_wallets' && environment !== 'test') {
         throw new PayMongoError('Payee wallet onboarding is only available in test', 409, 'PAYEE_ONBOARDING_DISABLED');
       }

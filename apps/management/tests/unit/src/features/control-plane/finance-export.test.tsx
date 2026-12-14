@@ -7,7 +7,7 @@ import { statementSchema } from "@/features/control-plane/data/payouts";
 const fetchReport = vi.hoisted(() => vi.fn());
 const finance = vi.hoisted(() => vi.fn());
 vi.mock("@/features/control-plane/view-models/payouts", () => ({
-  useStatementDownload: () => fetchReport, useProjectFinance: finance,
+  useStatementDownload: () => fetchReport, useProjectFinance: finance, usePricePreview: () => ({reset:vi.fn(),mutate:vi.fn()}),
 }));
 vi.mock("@/features/control-plane/view-models/project-environment", () => ({
   useProjectEnvironment: () => ({ kind: "live" }),

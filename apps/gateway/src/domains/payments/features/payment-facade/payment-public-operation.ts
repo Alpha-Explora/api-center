@@ -1,16 +1,9 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 
-export const PAYMENT_METHODS = ['card', 'gcash', 'paymaya', 'qrph'] as const;
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+import { PAYMENT_METHODS, type PaymentMethod } from '@shared/proxy/payment-methods';
+export { PAYMENT_METHODS, type PaymentMethod, enabledPaymentMethods } from '@shared/proxy/payment-methods';
 const WALLET_METHODS = ['gcash', 'paymaya'] as const;
-
-export function enabledPaymentMethods(environment: 'test' | 'live', env: NodeJS.ProcessEnv = process.env): PaymentMethod[] {
-  const configured = env[`APICENTER_PAYMENT_METHODS_${environment.toUpperCase()}`];
-  if (configured === undefined) return [...PAYMENT_METHODS];
-  const listed = new Set(configured.split(',').map((method) => method.trim()));
-  return PAYMENT_METHODS.filter((method) => listed.has(method));
-}
 
 const money = z.object({ amountMinor: z.number().int().positive(), currency: z.literal('PHP') });
 const reference = z.string().min(1).max(255);
@@ -21,6 +14,8 @@ const allocations = z.array(z.object({ payeeId: z.string().regex(/^pye_[A-Za-z0-
 const accountNumber = z.string().regex(/^[0-9]{6,20}$/);
 const accountName = z.string().trim().min(1).max(200);
 const schemas = {
+  quote:z.strictObject({amount:money,paymentMethod:z.enum(PAYMENT_METHODS).optional(),allocations}),
+  report:z.strictObject({month:z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/),paymentId:z.string().min(1).max(200).optional()}),
   checkout: z.object({ referenceId: reference, amount: money, successUrl: link, cancelUrl: link,
     paymentMethods: z.array(z.enum(PAYMENT_METHODS)).min(1).max(PAYMENT_METHODS.length).optional(),
     metadata: z.record(z.string(), z.string()).optional(), allocations }),
@@ -30,7 +25,7 @@ const schemas = {
       phone: z.string().trim().min(1).max(32).optional() }).optional(), allocations })
     .refine((intent) => !intent.paymentMethod === !intent.returnUrl),
   qrph: z.object({ referenceId: reference, amount: money, description: z.string().max(255).optional(),
-    expirySeconds: z.number().int().min(60).max(9000).optional() }),
+    expirySeconds: z.number().int().min(60).max(9000).optional(), allocations }),
   paymentLink: z.object({ referenceId: reference, amount: money, description: z.string().trim().min(1).max(255),
     remarks: z.string().max(255).optional(), metadata: z.record(z.string(), z.string()).optional(), allocations }),
   payee: z.object({ externalRef: z.string().trim().min(1).max(120), legalName: z.string().trim().min(1).max(200) }).strict(),
@@ -65,11 +60,13 @@ const schemas = {
 
 type Shape = keyof typeof schemas;
 type Resource = 'checkout' | 'intent' | 'qrph' | 'payment_link' | 'customer' | 'plan' | 'refund' | 'subscription' | 'invoice'
-  | 'payee' | 'payeeOnboarding' | 'allocation' | 'payout' | 'capabilities' | 'records';
+  | 'payee' | 'payeeOnboarding' | 'allocation' | 'payout' | 'capabilities' | 'records' | 'quote' | 'report';
 type Operation = { method: string; pattern: RegExp; scope: string; target: (match: RegExpMatchArray) => string;
   resource: Resource; shape?: Shape; paged?: true };
 
 const operations: Operation[] = [
+  { method:'POST',pattern:/^\/quote$/,scope:'payments:read',target:()=>'/payments/quote',resource:'quote',shape:'quote' },
+  { method:'POST',pattern:/^\/finance\/report$/,scope:'payments:payouts:read',target:()=>'/payments/finance/report',resource:'report',shape:'report' },
   { method: 'GET', pattern: /^\/records$/, scope: 'payments:read', target: () => '/payments/records', resource: 'records' },
   { method: 'POST', pattern: /^\/checkouts$/, scope: 'payments:checkout:write', target: () => '/checkout/sessions', resource: 'checkout', shape: 'checkout' },
   { method: 'GET', pattern: /^\/checkouts\/by-reference\/([^/]+)$/, scope: 'payments:checkout:read', target: (m) => `/checkout/sessions/by-reference/${m[1]}`, resource: 'checkout' },
@@ -159,6 +156,14 @@ export function paymentRequestBody(shape: Shape | undefined, input: unknown, con
     const moneyValue = data.amount as { amountMinor: number; currency: 'PHP' };
     data.currency = moneyValue.currency;
     data.amount = moneyValue.amountMinor;
+  }
+  if (shape==='quote') {
+    if(data.paymentMethod) assertEnabled([String(data.paymentMethod)],context.enabledMethods);
+    data.methods=data.paymentMethod?[data.paymentMethod]:context.enabledMethods;
+  }
+  if ((shape==='checkout' || shape==='intent') && !data.paymentMethods && !data.paymentMethod && context.enabledMethods.length<4) {
+    if(!context.enabledMethods.length) throw new BadRequestException('No payment methods enabled');
+    data.paymentMethodsAllowed=context.enabledMethods;
   }
   if (shape === 'checkout') {
     const metadata = data.metadata && typeof data.metadata === 'object'
@@ -260,8 +265,8 @@ export function paymentResponseBody(resource: Resource, upstream: unknown, inclu
       };
       case 'allocation': return publicAllocation(raw);
       case 'payout': return publicPayout(raw);
-      case 'qrph': return { paymentIntentId: raw.paymentIntentId, referenceId: raw.referenceId, status: raw.status,
-        amount: amount(raw.amount, responseCurrency(raw)), qrCodeImageUrl: raw.qrCodeImageUrl, expirySeconds: raw.expirySeconds };
+      case 'qrph': return withAllocations({ paymentIntentId: raw.paymentIntentId, referenceId: raw.referenceId, status: raw.status,
+        amount: amount(raw.amount, responseCurrency(raw)), qrCodeImageUrl: raw.qrCodeImageUrl, expirySeconds: raw.expirySeconds },raw);
       case 'payment_link': return withAllocations({ paymentLinkId: raw.paymentLinkId, referenceId: raw.referenceId,
         amount: amount(raw.amount, responseCurrency(raw)), description: raw.description, url: raw.url,
         status: raw.status, active: raw.active, archived: raw.archived, referenceNumber: raw.referenceNumber,

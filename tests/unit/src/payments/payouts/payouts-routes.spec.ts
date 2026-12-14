@@ -65,7 +65,7 @@ describe('runtime payout routes', () => {
     const payee = (await call(projectId, 'POST', '/payouts/payees', { externalRef: `ext-${projectId}`, legalName: 'Juan Dela Cruz' })).body.data;
     await call(projectId, 'PUT', `/payouts/payees/${payee.id}/destination`, destination);
     const intent = await call(projectId, 'POST', '/payment-intents', {
-      amount, currency: 'PHP', referenceId: `order-${projectId}`, allocations: [{ payeeId: payee.id, amount }] });
+      amount:amount+Math.ceil(amount/10)+2000, currency: 'PHP', referenceId: `order-${projectId}`, allocations: [{ payeeId: payee.id, amount }] });
     expect(intent.status).toBe(201);
     const allocationId = intent.body.data.allocations[0].id as string;
     const { PaymentOwnerStore } = require('../../../../../apps/payments/src/shared/payment-owner-store');
@@ -75,6 +75,17 @@ describe('runtime payout routes', () => {
     expect((await call(projectId, 'POST', `/payouts/allocations/${allocationId}/release`)).status).toBe(200);
     return { payee, allocationId, intentId: intent.body.data.paymentIntentId as string };
   }
+
+  it('rejects gross-only allocations and attaches QR shares after checking proceeds', async()=>{
+    const project='qrpilot';
+    const payee=(await call(project,'POST','/payouts/payees',{externalRef:'qrtest',legalName:'QR test'})).body.data;
+    const input={amount:10000,currency:'PHP',referenceId:'qrpilot',allocations:[{payeeId:payee.id,amount:10000}]};
+    expect((await call(project,'POST','/payment-intents/qrph',input)).status).toBe(409);
+    input.allocations[0].amount=9500;
+    const result=await call(project,'POST','/payment-intents/qrph',input);
+    expect(result.status).toBe(201);
+    expect(result.body.data.allocations[0]).toMatchObject({amount:9500,payeeId:payee.id});
+  });
 
   it('creates payees idempotently by external reference', async () => {
     const first = await call('p-create', 'POST', '/payouts/payees', { externalRef: 'ext-1', legalName: 'Juan' });
@@ -154,7 +165,7 @@ describe('runtime payout routes', () => {
     jest.setSystemTime(new Date(Date.now() + 24 * 60 * 60 * 1000 + 1000));
     expect((await call('p-cap', 'POST', `/payouts/payees/${big.payee.id}/cash-out`)).status).toBe(202);
     const second = await call('p-cap', 'POST', '/payment-intents', {
-      amount: 20_000, currency: 'PHP', referenceId: 'order-cap-2', allocations: [{ payeeId: big.payee.id, amount: 20_000 }] });
+      amount: 24_000, currency: 'PHP', referenceId: 'order-cap-2', allocations: [{ payeeId: big.payee.id, amount: 20_000 }] });
     const { PaymentOwnerStore } = require('../../../../../apps/payments/src/shared/payment-owner-store');
     await PaymentOwnerStore.getInstance().applyVerifiedWebhook({ providerEventId: 'evt_cap_2', environment: 'test', eventType: 'payment.paid',
       payloadHash: 'cap2', receiptStatus: 'processed', updates: [],

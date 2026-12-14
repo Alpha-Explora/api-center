@@ -40,8 +40,8 @@ function FeatureRequestDialog({ scope, change, title, close }: {
   </ConfirmDialog>;
 }
 
-export function FeatureAccess({ feature, fallback, requestAccess = true }: {
-  feature: FeatureKey; fallback?: boolean; requestAccess?: boolean;
+export function FeatureAccess({ feature, fallback, requestAccess = true, change = {} }: {
+  feature: FeatureKey; fallback?: boolean; requestAccess?: boolean; change?: Record<string, unknown>;
 }) {
   const { organizationId, project, kind, canWrite } = useProjectEnvironment();
   const { session } = useOrganization();
@@ -66,6 +66,6 @@ export function FeatureAccess({ feature, fallback, requestAccess = true }: {
     {view.last?.status === "rejected" && !view.pending && view.last.decisionNote ? <span>Rejected · {view.last.decisionNote}</span> : null}
     {requestAccess && canWrite && !view.pending && view.requestable && view.release !== "coming_soon"
       ? <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>Request access</Button> : null}
-    {open ? <FeatureRequestDialog scope={scope} change={{ feature, change: {} }} title={view.title} close={() => setOpen(false)} /> : null}
+    {open ? <FeatureRequestDialog scope={scope} change={{ feature, change }} title={view.title} close={() => setOpen(false)} /> : null}
   </div>;
 }

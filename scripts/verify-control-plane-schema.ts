@@ -377,6 +377,9 @@ async function verifyRuntimeRoles(client: any, failures: string[]): Promise<void
     const financeAccess = new Map<string, readonly string[]>([
       ["shared_payment.project_codes", ["SELECT"]],
       ["shared_payment.finance_entries", ["SELECT"]],
+      ["shared_payment.monthly_statements", ["SELECT"]],
+      ["shared_payment.payout_pilots", ["SELECT"]],
+      ["shared_payment.payment_prices", ["SELECT"]],
       ["shared_payment.finance_requests", ["SELECT"]],
       ["shared_payment.dispute_inbox", ["SELECT", "INSERT"]],
       ["shared_payment.finance_controls", ["SELECT"]],

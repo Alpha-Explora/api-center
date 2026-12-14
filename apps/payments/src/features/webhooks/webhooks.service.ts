@@ -359,7 +359,9 @@ export class WebhooksService {
   private paymentRecord(source: OwnerRecord, payment: Unchecked, paymentId: string): OwnerRecord {
     return { ...source, resourceType: 'payment', resourceId: paymentId, providerResourceId: payment.id, status: 'paid',
       snapshot: { paymentId, status: 'paid', amount: payment.attributes.amount,
-        currency: payment.attributes.currency, sourceId: source.resourceId } };
+        currency: payment.attributes.currency, sourceId: source.resourceId,
+        ...(['gcash','paymaya','qrph','card'].includes(payment.attributes.source?.type)
+          ? {paymentMethod:payment.attributes.source.type} : {}) } };
   }
 
   private intentEvent(eventType: 'payment.intent.paid' | 'payment.intent.failed', source: OwnerRecord, payment: Unchecked,

@@ -35,8 +35,30 @@ test('project reporting, reconciliation and transfer reservations', async () => 
     assert.equal(await funded(client,'financeA','parent',1500000,500000),false);
     await client.query(`INSERT INTO shared_payment.payees(id,environment,organization_id,project_id,consumer_service_id,external_ref,legal_name)
       VALUES ('pye_finance','live','org','financeA','app','fixture','Test');
-      INSERT INTO shared_payment.payouts(id,environment,organization_id,project_id,consumer_service_id,merchant_account_id,payee_id,gross,fee,net,trigger,status,destination)
-      VALUES ('po_finance','live','org','financeA','app','parent','pye_finance',1500000,0,1500000,'schedule','unknown','{}')`);
+      UPDATE shared_payment.payees SET verified_at=now(),verified_by='verifier',verification_method='other',
+        destination='{"accountNumber":"12345678"}' WHERE id='pye_finance';
+      UPDATE shared_payment.merchant_accounts SET wallet_account_name='Test Wallet',wallet_account_number='12345678'
+        WHERE environment='live' AND id='parent'`);
+    const grant = (id,reviewer='operator')=>client.query(`SELECT shared_payment.approve_pilot('financeA',$1,id,1500000,
+      shared_payment.pilot_fingerprint(p),'requester',$2,1) FROM shared_payment.payees p WHERE id='pye_finance'`,[id,reviewer]);
+    const refuse = async (fn) => {
+      await client.query('SAVEPOINT rejected');
+      await assert.rejects(fn);
+      await client.query('ROLLBACK TO rejected');
+    };
+    await refuse(()=>grant('self','requester'));
+    await grant('first');
+    await refuse(()=>grant('duplicate'));
+    const cashOut = (id,amount=1500000)=>client.query(`INSERT INTO shared_payment.payouts(id,environment,organization_id,project_id,consumer_service_id,merchant_account_id,payee_id,gross,fee,net,trigger,status,destination)
+      VALUES ($1,'live','org','financeA','app','parent','pye_finance',$2,0,$2,'cash_out','draft','{"accountNumber":"12345678"}')`,[id,amount]);
+    await refuse(()=>cashOut('po_wrong',1499999));
+    await client.query("UPDATE shared_payment.payees SET verified_by='changed' WHERE id='pye_finance'");
+    await refuse(()=>cashOut('po_changed'));
+    await client.query("UPDATE shared_payment.payees SET verified_by='verifier' WHERE id='pye_finance'");
+    await cashOut('po_finance');
+    await refuse(()=>cashOut('po_repeat'));
+    await client.query("UPDATE shared_payment.payouts SET status='unknown' WHERE id='po_finance'");
+    await grant('second');
     assert.equal(await funded(client,'financeA','parent',1500000,10000000),false);
     await client.query("UPDATE shared_payment.payouts SET status='failed' WHERE id='po_finance'");
     assert.equal(await funded(client,'financeA','parent',1500000,10000000),true);
@@ -67,7 +89,7 @@ test('finance review separates operators, preserves historical fees and rejects 
   };
   try {
     await db.query("BEGIN; SELECT shared_payment.register_project('reviewproject','pilot'); SET LOCAL ROLE payments_runtime");
-    const policy = await issue(a,{kind:'policy',source:randomUUID(),bps:100,fixed:200,evidence:'agreement'});
+    const policy = await issue(a,{kind:'policy',source:randomUUID(),bps:100,fixed:200,rules:{refund:'proportional',minimum:100,maximum:1400},evidence:'agreement'});
     await reject(() => approve(policy.requests[0].id,a));
     await approve(policy.requests[0].id);
     await db.query(`INSERT INTO shared_payment.resource_owners
@@ -82,6 +104,19 @@ test('finance review separates operators, preserves historical fees and rejects 
     assert.equal(pending.balance,'0');
     const posted = await approve(pending.requests[0].id);
     assert.equal(posted.balance,'95800');
+    await db.query('SAVEPOINT fee_refund');
+    const { projectReport } = require('../../apps/payments/src/shared/project-report.ts');
+    const refund = await issue(a,action('refund',25000));
+    const refunded = await approve(refund.requests.find(row=>row.kind==='refund').id);
+    assert.equal(refunded.commission,'900');
+    assert.equal(refunded.processing,'3000');
+    assert.equal(refunded.balance,'71100');
+    const month = (await db.query("SELECT to_char(now() AT TIME ZONE 'Asia/Manila','YYYY-MM') AS month")).rows[0].month;
+    const report = await projectReport(db,scope,{month,paymentId:'paymentReview'});
+    assert.equal(report.balance,'71100');
+    assert.ok(report.entries.some(e=>e.kind==='commission' && e.delta==='300'));
+    assert.equal((await projectReport(db,{...scope,projectId:'different'},{month})).entries.length,0);
+    await db.query('ROLLBACK TO fee_refund');
     const hold = await issue(a,action('reserve',5000));
     assert.equal((await approve(hold.requests.find(row => row.kind === 'reserve').id)).reserved,'5000');
     const release = await issue(a,action('release',5001));

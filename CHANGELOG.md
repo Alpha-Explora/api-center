@@ -6,6 +6,9 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ### Finance operations
 
+- Live projects can request a single cash-out for an exact gross amount and a verified destination. A separate operator approves it before an explicit send.
+- Added payment quotes, net allocation checks, QR Ph shares, scheduled fee profiles, volume pricing, proportional commission reversals, and project statements. SDK 4.1 exposes pricing and finance clients.
+
 - Project administrators can inspect shared-wallet balances and the active platform fee under Payouts. Operators can propose and review fees, reserves, disputes, recoveries and manual adjustments.
 - The PayMongo settlement scan stages matched payments for review. No import initiates a transfer.
 

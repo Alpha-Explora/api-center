@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/patterns/panel";
 import { ErrorPanel } from "@/components/patterns/notices";
-import { useProjectFinance } from "../../view-models/payouts";
+import { PolicyFields, policyRules, PolicySummary } from "./policy-fields";
+import { useProjectFinance, usePricePreview } from "../../view-models/payouts";
 
 function php(raw: string) {
   const amount = BigInt(raw);
@@ -27,7 +28,7 @@ export function FinancePanel({ operator }: { operator: boolean }) {
   const deficit = BigInt(data.balance) < BigInt(0);
   const figures = [
     ["Gross payments", data.gross], ["Unreconciled", data.unreconciled], ["Settled", data.settled],
-    ["Fees", data.fees], ["Net losses", data.losses], ["Reserved", data.reserved],
+    ["Fees", data.fees], ["Processing fees",data.processing??"0"], ["Platform fees",data.commission??"0"], ["Net losses", data.losses], ["Reserved", data.reserved],
     ["Payee commitments", data.committed], ["In transit", data.transit], ["Disbursed", data.disbursed],
   ];
   const field = "block w-full rounded-md border bg-background px-3 py-2 text-sm";
@@ -40,11 +41,20 @@ export function FinancePanel({ operator }: { operator: boolean }) {
     </div>
     <p className="mt-2 text-sm text-muted-foreground">{deficit ? "Review losses and record verified recoveries before releasing funds." :
       "Only approved entries affect settled funds. This figure does not confirm wallet liquidity."}</p>
+    <PolicySummary rules={data.policy?.rules} />
+    <PricePreview/>
     <dl className="mt-4 grid grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-3">
       {figures.map(([label, value]) => <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt>
         <dd className="font-medium tabular-nums">{php(value)}</dd></div>)}
     </dl>
+    {!!data.statements?.length && <details className="mt-4"><summary>Monthly journal totals</summary>
+      {data.statements.map(s=><p key={s.month}>{s.month} · {Object.entries(s.totals).map(([k,v])=>k+" "+php(v)).join(" · ")}</p>)}</details>}
     {operator && <>
+      {!!data.portfolio?.length && <details className="mt-4"><summary>All projects by payment method</summary>
+        <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
+          <thead><tr>{["Project","Method","Payments","Gross","Processing","Commission","Unsettled","Refunds","Disputes"].map(k=><th key={k} className="p-2">{k}</th>)}</tr></thead>
+          <tbody>{data.portfolio.map(r=><tr key={r.code+r.method}>{[r.code,r.method,r.payments,php(r.gross),php(r.processing),php(r.commission),r.pending,r.refunds,r.disputes].map((v,i)=><td key={i} className="p-2">{v}</td>)}</tr>)}</tbody>
+        </table></div></details>}
       <details className="mt-5 border-t pt-4">
         <summary className="cursor-pointer font-medium">Propose a fee or adjustment</summary>
         <form className="mt-3 grid gap-3 text-sm sm:grid-cols-2" onChange={() => setSource(undefined)} onSubmit={event => {
@@ -54,7 +64,7 @@ export function FinancePanel({ operator }: { operator: boolean }) {
           const token = source ?? crypto.randomUUID();
           setSource(token);
           const details = kind === "policy" ? { bps: Math.round(Number(values.get("percent")) * 100),
-            fixed: Math.round(Number(values.get("fixed")) * 100) } :
+            fixed: Math.round(Number(values.get("fixed")) * 100),rules:policyRules(values) } :
             { resourceId: String(values.get("payment")).trim(), amount: Math.round(Number(values.get("amount")) * 100) };
           change.mutate({ kind, source: token, evidence: values.get("reason"), ...details }, {
             onSuccess: () => { form.reset(); setSource(undefined); setKind("policy"); },
@@ -64,7 +74,7 @@ export function FinancePanel({ operator }: { operator: boolean }) {
             {Object.entries(actions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
           {kind === "policy" ? <><label>Percentage<input required name="percent" type="number" min="0" max="100" step="0.01" className={field} /></label>
-            <label>Fixed fee (PHP)<input required name="fixed" type="number" min="0" step="0.01" className={field} /></label></> :
+            <label>Fixed fee (PHP)<input required name="fixed" type="number" min="0" step="0.01" className={field} /></label><PolicyFields field={field}/></> :
             <><label>APICenter payment ID<input name="payment" required className={field} /></label>
               <label>Amount (PHP)<input required type="number" name="amount" min="0.01" step="0.01" className={field} /></label></>}
           <label>Evidence or reason<input name="reason" required minLength={3} maxLength={400} className={field} /></label>
@@ -84,6 +94,7 @@ export function FinancePanel({ operator }: { operator: boolean }) {
         <div className="min-w-0 break-words"><strong>{row.kind.replaceAll("_", " ")} · {row.kind === "policy" ?
           (row.bps / 100) + "% + " + php(row.fixed) : php(row.amount)}</strong>
           {row.fee !== "0" && <span> · Fee {php(row.fee)}</span>}
+          <PolicySummary rules={row.rules}/>
           <p>{row.resource_id} {row.evidence}</p><p className="text-muted-foreground">{row.requested_by}</p></div>
         {row.approved === null ? <div className="flex gap-2">{[false, true].map(approve =>
           <Button key={String(approve)} disabled={change.isPending} variant={approve ? "default" : "outline"} size="sm"
@@ -92,4 +103,22 @@ export function FinancePanel({ operator }: { operator: boolean }) {
       </div>)}
     </>}
   </Panel>;
+}
+
+function PricePreview(){
+  const preview=usePricePreview();
+  return <details className="mt-4"><summary className="cursor-pointer">Preview current fees</summary>
+    <form className="my-3 flex flex-wrap items-end gap-3 text-sm" onChange={()=>preview.reset()} onSubmit={e=>{
+      e.preventDefault();
+      const data=new FormData(e.currentTarget);
+      preview.mutate({amount:Math.round(Number(data.get("amount"))*100),share:Math.round(Number(data.get("share"))*100)});
+    }}>
+      <label>Payment (PHP)<input className="block border rounded p-2" type="number" min="0.01" step="0.01" name="amount" required/></label>
+      <label>Payee share (PHP)<input className="block border rounded p-2" type="number" min="0" max="50000" step="0.01" name="share" defaultValue="0"/></label>
+      <Button disabled={preview.isPending}>Compare methods</Button>
+    </form>
+    {preview.error && <ErrorPanel error={preview.error} title="Preview unavailable"/>}
+    {preview.data?.quotes.map(q=><p key={q.method} className="py-1 text-sm"><strong>{q.method}</strong> · Processing {php(String(q.processing))} · Platform {php(String(q.platform))} · Payee {php(String(q.allocations[0]?.amount??0))} · Project {php(String(q.projectNet))} {q.reason && "· Blocked · "+q.reason.replaceAll("_"," ")}</p>)}
+    <p className="text-xs">Estimates only. Cards use the international rate. Actual fees come from settlement.</p>
+  </details>;
 }

@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Explainer } from "@/components/patterns/explainer";
 import { GuardedButton } from "@/components/patterns/guarded-button";
-import { FeatureAccess } from "@/components/patterns/feature-access";
+import { PilotPanel } from "./pilot-panel";
 import { ErrorPanel, Notice } from "@/components/patterns/notices";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Panel } from "@/components/patterns/panel";
@@ -74,7 +74,7 @@ function Payouts() {
       <Explainer id="payouts" title="How payouts work">
         <ul className="list-disc space-y-0.5 pl-4">
           <li>Your application attaches payee shares (allocations) to payments and releases them when the work is done.</li>
-          <li>Released earnings are pooled per payee and paid on the weekly schedule, or earlier when the payee cashes out.</li>
+          <li>Released earnings are pooled per payee. Live pilots require a separate approval and operator cash-out.</li>
           <li>A payout whose transfer cannot be confirmed is never sent again. After a day it waits here for a person.</li>
         </ul>
       </Explainer>
@@ -88,7 +88,7 @@ function Payouts() {
         ) : !overview.data.availability.transfers.available ? (
           <div className="space-y-2">
             <Notice title="Sending payouts">{availabilityMessage("transfers", overview.data.availability.transfers)}</Notice>
-            <FeatureAccess feature="payouts.sending" fallback />
+
           </div>
         ) : (
           <dl className="grid gap-4 text-sm sm:grid-cols-3">
@@ -122,9 +122,7 @@ function Payouts() {
         )}
       </Panel>
 
-      {kind === "live" ? (canOperate ? <Panel title="Project payout access">
-        <ProjectPayoutSwitch feature="payouts_sending" title="Sending payouts" />
-      </Panel> : null) : canWrite ? <Panel title="Project payout access" description="Try payout features in test. They are not available in live yet.">
+      {kind === "live" ? (canManage ? <PilotPanel payees={payees.data?.records ?? []} operator={canOperate} /> : null) : canWrite ? <Panel title="Project payout access" description="Try payout features in test. They are not available in live yet.">
         <ProjectPayoutSwitch feature="payee_wallets" title="Payee wallet onboarding" />
       </Panel> : null}
       <LinkedAccountPanel key={kind} live={kind === "live"} canWrite={canWrite} platformAdmin={platformAdmin}

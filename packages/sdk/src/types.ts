@@ -34,7 +34,7 @@ export type {
   GoogleTokenRefreshRequest,
   Invoice,
   ListPaymentRecordsOptions,
-  Money,
+  Money, QuoteInput, PaymentQuote, FinanceReport,
   OtpGenerateRequest,
   OtpGenerateResponse,
   OtpStatusResponse,

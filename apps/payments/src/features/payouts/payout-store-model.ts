@@ -108,6 +108,7 @@ export type CreatePayoutInput = {
   merchantAccountId: string;
   trigger: PayoutTrigger['kind'];
   compose: ComposeFn;
+  pilotId?: string;
   walletBudget?: Centavos;
   dailyCap?: Centavos;
 };

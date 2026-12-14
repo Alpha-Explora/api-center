@@ -69,7 +69,10 @@ export async function syncSettlements(pool: Pool, get = paymongoRequest) {
 if (require.main === module) {
   const pool = PaymentOwnerStore.getInstance().databasePool;
   if (!pool || process.env.PAYMENT_PROVIDER_MODE !== 'live' || isMockMode()) throw new Error('Live payment database required');
-  syncSettlements(pool).then(result => console.log(JSON.stringify(result))).catch(() => {
+  syncSettlements(pool).then(async result => {
+    await pool.query('SELECT shared_payment.refresh_statements()');
+    console.log(JSON.stringify(result));
+  }).catch(() => {
     console.error('Payment settlement scan failed');
     process.exitCode = 1;
   }).finally(() => pool.end());
