@@ -87,9 +87,9 @@ export class FeatureRequestService {
     });
   }
 
-  async cancel(scope: EnvironmentScope, id: string, actor: string, mayCancelOthers: boolean) {
+  async cancel(scope: EnvironmentScope, id: string, actor: string, mayCancelOthers: boolean, feature?: FeatureKey) {
     const request = await withTenant(this.prisma, scope, async (db) => {
-      const where = { id, ...scope, ...(mayCancelOthers ? {} : { requestedBy: actor.toLowerCase() }) };
+      const where = { id, ...scope, ...(feature ? { feature } : {}), ...(mayCancelOthers ? {} : { requestedBy: actor.toLowerCase() }) };
       const rows = await db.cpFeatureRequest.updateManyAndReturn({
         where: { ...where, status: "pending" },
         data: { status: "cancelled", decidedBy: actor, decidedAt: new Date() },

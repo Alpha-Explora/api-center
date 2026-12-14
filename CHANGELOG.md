@@ -6,6 +6,8 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ### Finance operations
 
+- Assign a project operator to view project finance, export statements and request live payouts.
+
 - Live projects can request a single cash-out for an exact gross amount and a verified destination. A separate operator approves it before an explicit send.
 - Added payment quotes, net allocation checks, QR Ph shares, scheduled fee profiles, volume pricing, proportional commission reversals, and project statements. SDK 4.1 exposes pricing and finance clients.
 

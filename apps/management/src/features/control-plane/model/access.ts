@@ -1,6 +1,6 @@
 import type { EnvironmentKind, Me } from "./control-plane";
 
-export type ProjectRole = "admin" | "developer" | "viewer";
+export type ProjectRole = "operator" | "admin" | "developer" | "viewer";
 export type OrganizationRole = "owner" | "admin" | "developer" | "viewer";
 
 export type Access = {
@@ -14,11 +14,12 @@ export type Access = {
   canManageQuotas: boolean;
   canReadAuditLog: boolean;
   canReadOrganizationAudit: boolean;
+  canOperateProject?: (projectId: string) => boolean;
   canManageProject: (projectId: string) => boolean;
   canWriteEnvironment: (projectId: string, kind: EnvironmentKind) => boolean;
 };
 
-const PROJECT_RANK: Record<ProjectRole, number> = { viewer: 1, developer: 2, admin: 3 };
+const PROJECT_RANK: Record<ProjectRole, number> = { viewer: 1, operator: 2, developer: 3, admin: 4 };
 
 export function accessFrom(me: Me | undefined): Access {
   const platform = me?.platformAccess === true;
@@ -28,7 +29,7 @@ export function accessFrom(me: Me | undefined): Access {
   const projectRole = (projectId: string): ProjectRole | null => {
     if (orgAdmin) return "admin";
     const role = me?.projectRoles[projectId];
-    return role === "admin" || role === "developer" || role === "viewer" ? role : null;
+    return role === "operator" || role === "admin" || role === "developer" || role === "viewer" ? role : null;
   };
   const atLeast = (projectId: string, role: ProjectRole) => {
     const actual = projectRole(projectId);
@@ -46,6 +47,7 @@ export function accessFrom(me: Me | undefined): Access {
     canManageQuotas: orgAdmin,
     canReadAuditLog: orgAdmin || (organizationRole !== null && Object.values(me?.projectRoles ?? {}).includes("admin")),
     canReadOrganizationAudit: orgAdmin,
+    canOperateProject: (id) => projectRole(id) === "operator" || !!me?.operatorProjects?.includes(id),
     canManageProject: (projectId) => atLeast(projectId, "admin"),
     canWriteEnvironment: (projectId, kind) => atLeast(projectId, kind === "live" ? "admin" : "developer"),
   };

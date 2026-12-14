@@ -63,7 +63,7 @@ export class PayoutsConsoleController {
   @Header("Cache-Control", "private, no-store")
   async finance(@Param() params: Record<string,string>, @Query() query: unknown, @Req() req: ConsoleRequest) {
     const { operator } = parse(z.strictObject({ operator: z.literal("1").optional() }), query, "finance");
-    const scope = await this.authorize(params, req, { ...READ, action: "project.manage" });
+    const scope = await this.authorize(params, req, { ...READ, action: "project.finance" });
     if (operator) requireOperatorPerson(actorOf(req));
     return this.runtime.call(scope, READ.scope, "GET", "/admin/payments/finance" + (operator ? "?operator=1" : ""));
   }
@@ -82,7 +82,7 @@ export class PayoutsConsoleController {
 
   @Post("quote")
   async quote(@Param() params: Record<string,string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
-    const scope=await this.authorize(params,req,{...READ,action:"project.manage"});
+    const scope=await this.authorize(params,req,{...READ,action:"project.finance"});
     const input=parse(z.strictObject({amount:z.number().int().min(1).max(2000000000),
       share:z.number().int().min(0).max(5000000)}),body,"quote");
     return this.runtime.call(scope,READ.scope,"POST","/payments/quote",{amount:input.amount,
@@ -110,7 +110,7 @@ export class PayoutsConsoleController {
       month: z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/),
       operator: z.literal("1").optional(),
     }), query, "statement");
-    const scope = await this.authorize(params, req, { ...READ, action: "project.manage" });
+    const scope = await this.authorize(params, req, { ...READ, action: "project.finance" });
     const actor = operator ? requireOperatorPerson(actorOf(req)) : actorLabel(req);
     await this.audit.record({
       type: "payments.statement_requested", message: "Monthly payment statement requested",

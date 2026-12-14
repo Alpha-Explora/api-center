@@ -60,7 +60,10 @@ export class FeatureRequestsController {
     const input = parse(createInput, body, "body");
     const actor = actorOf(req);
     if (actor.kind !== "member") throw new AppError("Sign in to request feature access", 403, "PERSON_REQUIRED");
-    await this.access.require(actor, scope.organizationId, input.feature === "plan.upgrade" || input.feature === "payouts.sending" ? "project.manage" : "environment.write", scope);
+    const action = input.feature === "payouts.sending" && scope.environmentKind === "live"
+      ? "project.finance"
+      : input.feature === "plan.upgrade" || input.feature === "payouts.sending" ? "project.manage" : "environment.write";
+    await this.access.require(actor, scope.organizationId, action, scope);
     if (input.feature === "payouts.sending" && scope.environmentKind === "live") {
       const pilot = parse(pilotInput,input.change,"pilot");
       const result = await this.payments.call(scope,"payments:payouts:read","GET","/admin/payments/pilot/"+pilot.payeeId);
@@ -74,9 +77,11 @@ export class FeatureRequestsController {
     const scope = parse(scopeSchema, params, "scope");
     const actor = actorOf(req);
     if (actor.kind !== "member") throw new AppError("Sign in to cancel a feature request", 403, "PERSON_REQUIRED");
-    const access = await this.access.require(actor, scope.organizationId, "environment.write", scope);
+    const live = scope.environmentKind === "live";
+    const access = await this.access.require(actor, scope.organizationId, live ? "project.finance" : "environment.write", scope);
+    const admin = canPerform(actor, access, "project.manage", scope);
     return { success: true, data: await this.requests.cancel(scope, parse(requestId, params.requestId, "requestId"),
-      actor.email, canPerform(actor, access, "project.manage", scope)) };
+      actor.email, admin, live && !admin ? "payouts.sending" : undefined) };
   }
 
   @Post("feature-requests/:requestId/decision")

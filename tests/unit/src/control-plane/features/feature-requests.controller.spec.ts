@@ -38,3 +38,15 @@ describe("feature access by environment", () => {
     expect(test["plan.upgrade"]).toMatchObject({ requestable: true });
   });
 });
+
+it("restricts project operator cancellation to their own payout request", async () => {
+  const access = { require: jest.fn().mockResolvedValue({ organizationRole: "viewer", projectRoles: new Map([[projectId, "operator"]]) }) };
+  const requests = { cancel: jest.fn() };
+  const controller = new FeatureRequestsController(access as never, requests as never, {} as never, {} as never);
+  const email = "operator@example.test";
+  const requestId = "frq_aaaaaaaaaaaaaaaaaaaaaaaa";
+  await controller.cancel({ organizationId, projectId, environment: "live", requestId },
+    { consoleActor: { kind: "member", email, subject: "s", platformAdmin: false } } as never);
+  expect(access.require).toHaveBeenCalledWith(expect.anything(), organizationId, "project.finance", expect.anything());
+  expect(requests.cancel).toHaveBeenCalledWith(expect.anything(), requestId, email, false, "payouts.sending");
+});

@@ -39,7 +39,8 @@ export function PayoutsPage() {
 type Resolution = { payout: Payout; outcome: "paid" | "failed" };
 
 function Payouts() {
-  const { kind, canWrite, canManage } = useProjectEnvironment();
+  const { kind, canWrite, canManage, access, project } = useProjectEnvironment();
+  const finance = canManage || access?.canOperateProject?.(project.id);
   const { platformAdmin } = useOrganization();
   const canOperate = canWrite && platformAdmin;
   const overview = usePayoutOverview();
@@ -79,7 +80,7 @@ function Payouts() {
         </ul>
       </Explainer>
 
-      {canManage && <><FinancePanel operator={platformAdmin} /><StatementExport operator={platformAdmin} /></>}
+      {finance && <><FinancePanel operator={platformAdmin} /><StatementExport operator={platformAdmin} /></>}
       <Panel title="Wallet and schedule">
         {overview.error ? (
           <ErrorPanel title="The payout wallet could not be loaded" error={overview.error} />
@@ -122,7 +123,7 @@ function Payouts() {
         )}
       </Panel>
 
-      {kind === "live" ? (canManage ? <PilotPanel payees={payees.data?.records ?? []} operator={canOperate} /> : null) : canWrite ? <Panel title="Project payout access" description="Try payout features in test. They are not available in live yet.">
+      {kind === "live" ? (finance ? <PilotPanel payees={payees.data?.records ?? []} operator={canOperate} /> : null) : canWrite ? <Panel title="Project payout access" description="Try payout features in test. They are not available in live yet.">
         <ProjectPayoutSwitch feature="payee_wallets" title="Payee wallet onboarding" />
       </Panel> : null}
       <LinkedAccountPanel key={kind} live={kind === "live"} canWrite={canWrite} platformAdmin={platformAdmin}

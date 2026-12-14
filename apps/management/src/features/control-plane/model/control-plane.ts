@@ -81,6 +81,7 @@ export const meSchema = z.object({
   actor: z.object({ kind: z.string(), email: z.string().optional() }),
   platformAccess: z.boolean(),
   organizationRole: z.string().nullable().optional(),
+  operatorProjects: z.array(z.string()).optional(),
   projectRoles: z.record(z.string(), z.string()),
 });
 

@@ -116,3 +116,7 @@ Never send the money by hand and then resolve the payout as failed. That pays th
 ## Fees
 
 PayMongo charges ₱10 per InstaPay or PESONet transfer, with one free transfer per week per account. A payout records PayMongo's actual fee on its transfer attempt. The fee in a project's policy is the amount APICenter deducts when the payee bears the fee.
+
+## Project operators
+
+In Project Settings, assign Project operator to a member or team for one project. This grants viewer access plus project finance, quotes, statements and the ability to request and cancel their own pending live cash-out. Other grants remain additive. A separate platform operator reviews the request. Sending, parent-wallet visibility, policy changes and finance adjustments remain platform operations.

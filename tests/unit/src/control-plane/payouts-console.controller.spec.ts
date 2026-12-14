@@ -37,9 +37,9 @@ describe('PayoutsConsoleController', () => {
     reply = { status: 200, body: { success: true, data: {} } };
   });
 
-  it('requires project administration and audits a monthly export', async () => {
+  it('requires project finance access and audits a monthly export', async () => {
     await controller().statement(params, { month: '2026-12' }, req);
-    expect(access.require).toHaveBeenCalledWith(req.consoleActor, organizationId, 'project.manage', expect.anything());
+    expect(access.require).toHaveBeenCalledWith(req.consoleActor, organizationId, 'project.finance', expect.anything());
     expect(audit.record).toHaveBeenCalledTimes(1);
     expect(calls[0].url).toContain('/admin/payments/statement?month=2026-12');
   });

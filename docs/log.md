@@ -2,6 +2,8 @@
 
 ## 2026-12-14
 
+- Documented project operator assignments and payout permissions.
+
 - Documented scoped payout pilots, pricing rules, estimates and monthly reports.
 
 - Added finance review, parent-wallet reconciliation, dispute evidence and settlement scan procedures.

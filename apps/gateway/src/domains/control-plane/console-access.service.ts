@@ -65,7 +65,8 @@ export class ConsoleAccessService {
     for (const assignment of assignments) {
       projectRoles.set(assignment.projectId, strongerProjectRole(projectRoles.get(assignment.projectId), assignment.role as ProjectRole));
     }
-    return { organizationRole, projectRoles };
+    const operatorProjects = assignments.filter(({ role }) => role === "operator").map(({ projectId }) => projectId);
+    return { organizationRole, projectRoles, ...(operatorProjects.length ? { operatorProjects } : {}) };
   }
 
   async require(

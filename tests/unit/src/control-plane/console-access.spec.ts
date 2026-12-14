@@ -246,3 +246,14 @@ describe("ConsoleActorGuard", () => {
   });
 });
 
+
+it("limits project operators to scoped finance and read access", () => {
+  const actor = member("ops@example.com");
+  const access: MemberAccess = { organizationRole: "viewer", projectRoles: new Map([["a", "operator"], ["b", "viewer"]]) };
+  expect(canPerform(actor, access, "project.finance", { projectId: "a" })).toBe(true);
+  expect(canPerform(actor, access, "project.finance", { projectId: "b" })).toBe(false);
+  expect(canPerform(actor, access, "project.manage", { projectId: "a" })).toBe(false);
+  for (const environmentKind of ["test", "live"] as const) {
+    expect(canPerform(actor, access, "environment.write", { projectId: "a", environmentKind })).toBe(false);
+  }
+});

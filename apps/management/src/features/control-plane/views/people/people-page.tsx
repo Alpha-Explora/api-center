@@ -221,7 +221,7 @@ export function PeoplePage() {
   );
 }
 
-const PROJECT_ROLE_LABEL: Record<string, string> = { admin: "Admin", developer: "Developer", viewer: "Viewer" };
+const PROJECT_ROLE_LABEL: Record<string, string> = { admin: "Admin", operator: "Project operator", developer: "Developer", viewer: "Viewer" };
 
 export function MemberProjects({ member }: { member: Member }) {
   if (member.role === "owner" || member.role === "admin") return <span className="text-xs text-muted-foreground">Every project · Admin</span>;
@@ -385,6 +385,7 @@ function AddMemberSheet({
                           }
                         >
                           <option value="">No access</option>
+                          <option value="operator">Project operator</option>
                           <option value="viewer">Viewer</option>
                           <option value="developer">Developer</option>
                           <option value="admin">Admin</option>
