@@ -161,6 +161,22 @@ describeWithDatabase('Postgres payout store', () => {
     expect(mover.submitted).toHaveLength(0);
   });
 
+  it('skips a current hold only for an opted-in simulated project', async () => {
+    const { store, payee, deps } = await seed(`simulate-${Date.now()}`);
+    const destination = { type: 'instapay' as const, bic: 'GXCHPHM2XXX', accountNumber: '999999999999', accountName: 'Test' };
+    const set = () => store.setPayeeDestination('test', projectId, payee.id, destination, now);
+    expect((await set())?.destinationHoldUntil).toBeTruthy();
+    try {
+      await store.saveSettings('test', projectId, { ...DEFAULT_PAYOUT_POLICY, skipTestHold: true }, 'operator');
+      expect((await set())?.destinationHoldUntil).toBeNull();
+      const report = await runPayouts(deps, 'test', { kind: 'cash_out', cashedOutToday: 0 }, { payeeId: payee.id, projectId });
+      expect(report.paid).toHaveLength(1);
+    } finally {
+      await pool.query("DELETE FROM shared_payment.project_payout_settings WHERE environment='test' AND project_id=$1", [projectId]);
+    }
+    expect((await set())?.destinationHoldUntil).toBeTruthy();
+  });
+
   it('refuses a paid share without a payout', async () => {
     const store = new PostgresPayoutStore(pool, () => now);
     const { payee } = await store.upsertPayee(context, { externalRef: `check-${Date.now()}`, legalName: 'Juan' });

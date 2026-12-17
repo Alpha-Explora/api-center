@@ -1,0 +1,20 @@
+{
+  "displayName": "APICenter live settlement warnings",
+  "combiner": "OR",
+  "conditions": [{
+    "displayName": "Finance review job reported a warning or error",
+    "conditionThreshold": {
+      "filter": "metric.type=\"logging.googleapis.com/log_entry_count\" AND resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"apicenter-finance-review-live\" AND metric.labels.log=\"run.googleapis.com/stderr\" AND metric.labels.severity=one_of(\"WARNING\",\"ERROR\",\"CRITICAL\",\"ALERT\",\"EMERGENCY\")",
+      "aggregations": [{"alignmentPeriod":"600s","perSeriesAligner":"ALIGN_SUM"}],
+      "comparison": "COMPARISON_GT",
+      "thresholdValue": 0,
+      "duration": "0s"
+    }
+  }],
+  "alertStrategy": { "autoClose": "1800s" },
+  "documentation": {
+    "content": "Inspect the finance review job stderr. For overdue_settlements the provider availability date passed over 24 hours ago. Check deposited payouts and pending finance reviews. Never credit a payment based on availability alone.",
+    "mimeType": "text/markdown"
+  },
+  "enabled": true
+}

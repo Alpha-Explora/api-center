@@ -69,6 +69,16 @@ Run the payment image with `node dist/shared/finance-sync.js` under the live pay
 
 Signed parent dispute events are deduplicated by event ID. Operators see the last 50 matching and unassigned events. Unassigned events require investigation using PayMongo evidence. An event alone changes no financial balance. Child accounts and payout activation are separate operations.
 
+## Marketplace ownership
+
+For new agreements, approve a project-scoped pricing policy with a direct, marketplace or split model. The platform rate and fixed fee are independent of the marketplace commission per gross share. Use the quote for estimates and the posted processing fee for final proceeds. The project bears processing variance. A full reversal removes project earnings on any refund, proportional reversal scales them by remaining gross, and retention leaves the entitlement in place. Journal coverage still limits every withdrawal. The payee breakdown includes unsettled shares and excludes cancelled shares.
+
+For earlier marketplace agreements, keep the original snapshots and allocation convention. An administrator registers an approved live project policy in `shared_payment.marketplace_policies` with the decision evidence before the first settlement. Retained commission agreements only. Each new policy needs its own explicit assignment. Payment snapshots keep the original pricing. The marketplace rate earmarks part of project net and adds no platform debit. Refunds, losses and reserves reduce the funds available for withdrawal. A settled payment cannot be reassigned by changing its policy mapping.
+
+Enable automatic review only for explicitly authorized policies. The importer verifies a parent PHP deposit against the individual live payment, including payout ID, fee and net. Conflicting evidence, other requests, prior postings, disputes or underfunded allocations stay with operations. Review unmatched and adjustment counts independently. Each run checks up to 100 payment availability dates, oldest checks first. Overdue warnings start one day after availability. Investigate the payout schedule before making adjustments.
+
+Use the payee ID lookup in Live Payouts to verify the recipient, reserve commission, then follow the independent cash-out procedure. A reservation requires a verified destination with no active hold or open payee allocations. It enters the existing settlement hold. Refresh before retrying and cancel an obsolete released allocation before changing a destination. A payout cannot consume a reservation with a changed fingerprint or reduce coverage of merchant commitments.
+
 ## Live rollout
 
 Allow only individually approved live cash-outs through the [operator pilot](../operations/payouts-runbook.md). Existing test payouts remain simulated. New live settings require verified payees and a PHP 100 gross minimum. A live payout also requires a current finance_controls approval, adequate journal funding on its original merchant and wallet liquidity after open transfers. Unknown transfers continue consuming funds until resolved. Store manual disbursements only after checking for prior automated payouts. Investigate deficits before resuming.

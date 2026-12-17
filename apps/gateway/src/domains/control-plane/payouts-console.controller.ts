@@ -68,16 +68,30 @@ export class PayoutsConsoleController {
     return this.runtime.call(scope, READ.scope, "GET", "/admin/payments/finance" + (operator ? "?operator=1" : ""));
   }
 
+  @Post("earnings/withdrawals")
+  async requestEarnings(@Param() params: Record<string,string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
+    const scope = await this.authorize(params, req, { ...WRITE, action: "project.finance" });
+    const actor = actorOf(req);
+    if (scope.environmentKind !== "live" || actor.kind !== "member") throw new ForbiddenError("Live member required");
+    const input = parse(z.strictObject({payeeId,amount:z.number().int().min(10000).max(5000000),requestId:z.string().uuid()}),body,"withdrawal");
+    await this.audit.record({type:"payments.earnings_requested",message:"Commission withdrawal requested",actor:actor.email,
+      actionFamily:"lifecycle",severity:"info",organizationId:scope.organizationId,projectId:scope.projectId,
+      environment:scope.environmentKind,resourceType:"finance",resourceId:input.requestId});
+    return this.runtime.call(scope, WRITE.scope, "POST", "/payments/earnings/withdrawals", input);
+  }
+
   @Post("finance")
   async financeChange(@Param() params: Record<string,string>, @Body() item: unknown, @Req() req: ConsoleRequest) {
-    const scope = await this.authorize(params, req, { ...OPERATE, action: "project.manage" });
-    const actor = requireOperatorPerson(actorOf(req));
+    const proposal = z.object({kind:z.enum(["beneficiary","projectCommission"])}).safeParse(item).success;
+    const scope = await this.authorize(params, req, { ...(proposal ? WRITE : OPERATE), action: "project.manage" });
+    const identity = actorOf(req);
+    const actor = proposal && identity.kind==="member" ? identity.email : requireOperatorPerson(identity);
     await this.audit.record({
       type: "payments.finance_requested", message: "Finance change requested", actor,
       actionFamily: "lifecycle", severity: "info", organizationId: scope.organizationId, projectId: scope.projectId,
       environment: scope.environmentKind, resourceType: "finance", resourceId: scope.projectId,
     });
-    return this.runtime.call(scope, OPERATE.scope, "POST", "/admin/payments/finance", { actor, item });
+    return this.runtime.call(scope, OPERATE.scope, "POST", "/admin/payments/finance", { actor, item, projectProposal:proposal });
   }
 
   @Post("quote")
@@ -216,6 +230,7 @@ export class PayoutsConsoleController {
   @Post("settings")
   saveSettings(@Param() params: Record<string, string>, @Body() body: unknown, @Req() req: ConsoleRequest) {
     const policy = body && typeof body === "object" ? body as Record<string, unknown> : {};
+    if (policy.testingMax != null || policy.skipTestHold) requireOperatorPerson(actorOf(req));
     return this.forward(params, req, OPERATE, "POST", "/admin/payouts/settings", { ...policy, actor: actorLabel(req) });
   }
 

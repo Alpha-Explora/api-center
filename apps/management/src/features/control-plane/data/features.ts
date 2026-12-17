@@ -15,7 +15,7 @@ export const featureAccess = {
     call(featureRequestSchema, `${path(scope)}/feature-requests`, send("POST", input)),
   cancel: (scope: FeatureScope, id: string) =>
     call(featureRequestSchema, `${path(scope)}/feature-requests/${encodeURIComponent(id)}/cancel`, send("POST")),
-  decide: (id: string, input: { approve: true } | { approve: false; note: string }) =>
+  decide: (id: string, input: { approve: true; destinationVerified?: true } | { approve: false; note: string }) =>
     call(featureRequestSchema, `feature-requests/${encodeURIComponent(id)}/decision`, send("POST", input)),
   projectSwitch: (scope: FeatureScope, feature: ProjectPayoutFeature) =>
     call(enabledSchema, `${path(scope)}/payouts/project-features/${feature}`),

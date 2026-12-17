@@ -6,6 +6,16 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ### Finance operations
 
+- SDK 4.2.0 and contracts 2.2.0 expose project earnings, settlement history and separate project and payee withdrawal requests.
+
+- Added opt-in direct, marketplace and split pricing, independent APICenter fees, payee overrides, approved project beneficiaries and separate merchant withdrawal requests. Automatic and weekly modes prepare reservations for review.
+
+- Added project commission balances, settlement status, verified payee lookup and withdrawal reservations with independent cash-out approval.
+
+- Fixed the Submit for review and Compare methods buttons on the Payouts page.
+
+- Platform operators can skip simulated destination holds per project and open a 24-hour live testing window for one independently approved hold exception up to ₱500.
+
 - Assign a project operator to view project finance, export statements and request live payouts.
 
 - Live projects can request a single cash-out for an exact gross amount and a verified destination. A separate operator approves it before an explicit send.

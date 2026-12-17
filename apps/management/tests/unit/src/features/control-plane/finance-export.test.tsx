@@ -5,9 +5,10 @@ import { FinancePanel } from "@/features/control-plane/views/payouts/finance-pan
 import { statementSchema } from "@/features/control-plane/data/payouts";
 
 const fetchReport = vi.hoisted(() => vi.fn());
+const preview = vi.hoisted(() => vi.fn());
 const finance = vi.hoisted(() => vi.fn());
 vi.mock("@/features/control-plane/view-models/payouts", () => ({
-  useStatementDownload: () => fetchReport, useProjectFinance: finance, usePricePreview: () => ({reset:vi.fn(),mutate:vi.fn()}),
+  useStatementDownload: () => fetchReport, useProjectFinance: finance, usePricePreview: () => ({reset:vi.fn(),mutate:preview}),
 }));
 vi.mock("@/features/control-plane/view-models/project-environment", () => ({
   useProjectEnvironment: () => ({ kind: "live" }),
@@ -51,4 +52,69 @@ it("shows a deficit and prevents project users from seeing operator actions", ()
   expect(screen.getByText("Funding deficit")).toBeTruthy();
   expect(screen.getByText("−₱123.00")).toBeTruthy();
   expect(screen.queryByText("Submit for review")).toBeNull();
+});
+
+function renderOperator() {
+  const mutate = vi.fn();
+  finance.mockReturnValue({ query: { data: {
+    code: "DEMO", balance: "0", gross: "0", unreconciled: "0", settled: "0", reserved: "0",
+    fees: "0", losses: "0", committed: "0", transit: "0", disbursed: "0", requests: [], disputes: [],
+  } }, change: { mutate } });
+  render(<FinancePanel operator />);
+  return mutate;
+}
+
+it("submits a project fee proposal once with the selected terms", () => {
+  const mutate = renderOperator();
+  fireEvent.click(screen.getByText("Propose a fee or adjustment"));
+  for (const [label, value] of [["Percentage", "6"], ["Fixed fee (PHP)", "0"], ["Fee profile name", "Shop standard 6%"],
+    ["Evidence or reason", "Project pricing"]]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+  expect(mutate).toHaveBeenCalledOnce();
+  expect(mutate.mock.calls[0][0]).toMatchObject({ kind: "policy", bps: 600, fixed: 0, evidence: "Project pricing",
+    rules: { name: "Shop standard 6%", scope: "project", processing: "project", platform: "project", refund: "retain" } });
+});
+
+it("keeps APICenter pricing separate from project commission and payee overrides", () => {
+  const mutate = renderOperator();
+  fireEvent.click(screen.getByText("Propose a fee or adjustment"));
+  for (const [label, value] of [["Percentage", "1"], ["Fixed fee (PHP)", "0"], ["Fee profile name", "Marketplace"],
+    ["Evidence or reason", "Signed agreement"], [/^Business model/, "marketplace"], ["Project commission (%)", "6"]] as const) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Add payee override" }));
+  fireEvent.change(screen.getByLabelText("Override payee ID"), { target: { value: "pye_example" } });
+  fireEvent.change(screen.getAllByLabelText("Project commission (%)")[1], { target: { value: "4.25" } });
+  fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+  expect(mutate).toHaveBeenCalledOnce();
+  expect(mutate.mock.calls[0][0]).toMatchObject({
+    kind: "policy", bps: 100, fixed: 0,
+    rules: { scope: "project", revenue: {
+      model: "marketplace", commission: { bps: 600, fixed: 0 }, overrides: { pye_example: { bps: 425, fixed: 0 } },
+      autoReconcile: false, withdrawal: { mode: "manual" },
+    } },
+  });
+});
+
+it("submits an adjustment through the same review button", () => {
+  const mutate = renderOperator();
+  fireEvent.click(screen.getByText("Propose a fee or adjustment"));
+  fireEvent.change(screen.getByLabelText(/^Action/), { target: { value: "reserve" } });
+  fireEvent.change(screen.getByLabelText("APICenter payment ID"), { target: { value: "pay_example" } });
+  fireEvent.change(screen.getByLabelText("Amount (PHP)"), { target: { value: "100" } });
+  fireEvent.change(screen.getByLabelText("Evidence or reason"), { target: { value: "Reserve request" } });
+  fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+  expect(mutate).toHaveBeenCalledOnce();
+  expect(mutate.mock.calls[0][0]).toMatchObject({ kind: "reserve", resourceId: "pay_example", amount: 10000 });
+});
+
+it("compares fees without submitting a proposal", () => {
+  const mutate = renderOperator();
+  fireEvent.click(screen.getByText("Preview current fees"));
+  fireEvent.change(screen.getByLabelText("Payment (PHP)"), { target: { value: "150" } });
+  fireEvent.click(screen.getByRole("button", { name: "Compare methods" }));
+  expect(preview).toHaveBeenCalledWith({ amount: 15000, share: 0 });
+  expect(mutate).not.toHaveBeenCalled();
 });

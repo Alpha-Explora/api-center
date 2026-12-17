@@ -583,6 +583,17 @@
           "payoutId": {
             "type": "string"
           },
+          "beneficiaryKind": {
+            "type": "string",
+            "enum": [
+              "project",
+              "payee"
+            ]
+          },
+          "withdrawalRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "payeeId": {
             "type": "string"
           },
@@ -629,6 +640,17 @@
           },
           "payoutId": {
             "type": "string"
+          },
+          "beneficiaryKind": {
+            "type": "string",
+            "enum": [
+              "project",
+              "payee"
+            ]
+          },
+          "withdrawalRequestId": {
+            "type": "string",
+            "format": "uuid"
           },
           "payeeId": {
             "type": "string"

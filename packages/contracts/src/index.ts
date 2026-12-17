@@ -396,7 +396,7 @@ export interface QuoteInput {amount:Money;paymentMethod?:PaymentMethod;allocatio
 export interface PaymentQuote {
   currency:'PHP';isEstimate:true;amount:number;
   policy:{bps:number;fixed:string;rules:Record<string,unknown>};
-  quotes:Array<{method:PaymentMethod;processing:number;platform:number;projectNet:number;viable:boolean;
+  quotes:Array<{method:PaymentMethod;processing:number;platform:number;marketplaceCommission?:number;projectNet:number;viable:boolean;
     reason:string|null;allocations:Array<{payeeId:string;amount:number}>}>;
 }
 export interface FinanceReport {

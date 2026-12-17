@@ -42,6 +42,19 @@ function client(responses: Array<Response | Error>, options: ConstructorParamete
 beforeEach(() => jest.spyOn(Math, 'random').mockReturnValue(0));
 afterEach(() => jest.restoreAllMocks());
 
+it('separates project and merchant withdrawals and uses the request ID for retries', async () => {
+  const requestId = 'b11317cb-6602-4531-8979-d6bd5a0750d6';
+  const { api, calls } = client([ok({ available: '11000' }), ok({ requestId, allocationId: 'pal_1' }), ok({ requestId })]);
+  const finance = api.payments.finance;
+  expect((await finance.getEarnings()).available).toBe('11000');
+  await finance.requestWithdrawal({ requestId, payeeId: 'pye_project', amount: 11000 });
+  await finance.requestPayeeWithdrawal({ requestId, payeeId: 'pye_merchant', amount: 11000 });
+  expect(calls.map(call => new URL(call.url).pathname)).toEqual([
+    '/api/v1/payments/earnings', '/api/v1/payments/earnings/withdrawals', '/api/v1/payments/payee-withdrawals',
+  ]);
+  for (const call of calls.slice(1)) expect(call.headers.get('idempotency-key')).toBe(requestId);
+});
+
 describe('configuration', () => {
   const saved = process.env.APICENTER_API_KEY;
   afterEach(() => {
@@ -87,7 +100,7 @@ describe('requests', () => {
     expect(calls[0].url).toBe('https://api.apicenter.itsandbox.site/api/v1/shared/geo/reverse-geocode');
     expect(calls[0].headers.get('authorization')).toBe(`Bearer ${KEY}`);
     expect(calls[0].headers.get('apicenter-version')).toBe('2026-11-19');
-    expect(calls[0].headers.get('apicenter-sdk')).toBe('apicenter-sdk-js/4.1.0');
+    expect(calls[0].headers.get('apicenter-sdk')).toBe('apicenter-sdk-js/4.2.0');
     expect(calls[0].headers.get('idempotency-key')).toBeNull();
   });
 

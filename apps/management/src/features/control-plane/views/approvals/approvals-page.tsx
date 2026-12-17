@@ -148,6 +148,7 @@ function ApprovalRow({ item, showOrganization, onOpen }: { item: ApprovalItem; s
 function FeatureDecision({ item }: { item: Extract<ApprovalItem, { kind: "feature" }> }) {
   const [choice, setChoice] = useState<"approve" | "reject" | null>(null);
   const scope = { organizationId: item.organizationId, projectId: item.projectId, kind: item.environmentKind };
+  const exception = item.feature === "payouts.sending" && item.change.holdException === true;
   const decision = useDecideFeatureRequest(item.id, scope, {
     onSuccess: (_, input) => {
       toast.success(input.approve ? "Request approved" : "Request rejected");
@@ -159,9 +160,11 @@ function FeatureDecision({ item }: { item: Extract<ApprovalItem, { kind: "featur
     <Button type="button" size="sm" onClick={() => { decision.reset(); setChoice("approve"); }}>Approve</Button>
     <ConfirmDialog open={choice !== null} onOpenChange={(open) => { if (!open) setChoice(null); }}
       title={choice === "approve" ? "Approve feature request" : "Reject feature request"}
-      description={item.summary} reasonLabel={choice === "reject" ? "Reason for rejecting" : undefined}
-      confirmLabel={choice === "approve" ? "Approve request" : "Reject request"} destructive={choice === "reject"}
-      busy={decision.isPending} onConfirm={(reason) => decision.mutate(choice === "approve" ? { approve: true } : { approve: false, note: reason ?? "" })}>
+      description={exception && choice === "approve"
+        ? item.summary + ". Confirm only after independently verifying the payee and destination. This waives the 24-hour wait for one real transfer."
+        : item.summary} reasonLabel={choice === "reject" ? "Reason for rejecting" : undefined}
+      confirmLabel={choice === "approve" ? (exception ? "I verified the destination, approve exception" : "Approve request") : "Reject request"} destructive={choice === "reject"}
+      busy={decision.isPending} onConfirm={(reason) => decision.mutate(choice === "approve" ? { approve: true, ...(exception ? { destinationVerified: true as const } : {}) } : { approve: false, note: reason ?? "" })}>
       {decision.error ? <ErrorPanel error={decision.error} /> : null}
     </ConfirmDialog>
   </div>;

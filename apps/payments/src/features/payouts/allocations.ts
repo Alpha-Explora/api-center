@@ -12,7 +12,7 @@ export const allocationsInput = z.array(z.object({
 }).strict()).min(1).max(20)
   .refine((items) => new Set(items.map((item) => item.payeeId)).size === items.length, { message: 'Each payee may appear once' });
 
-export type AllocationInput = z.infer<typeof allocationsInput>;
+export type AllocationInput = Array<z.infer<typeof allocationsInput>[number] & {price?:Record<string,unknown>}>;
 
 export type AllocationView = { id: string; payeeId: string; amount: Centavos; status: AllocationStatus; paymentId: string | null };
 
@@ -42,6 +42,7 @@ export async function attachAllocations(deps: { store: PayoutStore },
   context: PayoutContext, resource: PaidResource, items: AllocationInput): Promise<AllocationView[]> {
   const created = await deps.store.insertAllocations(context, items.map((item) => ({
     payeeId: item.payeeId,
+    price: item.price,
     merchantAccountId: resource.merchantAccountId ?? 'parent',
     resourceType: resource.type,
     resourceId: resource.id,

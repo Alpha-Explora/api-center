@@ -59,7 +59,7 @@ export type AllocationRecord = {
   createdAt: string;
 };
 
-export type NewAllocation = Omit<AllocationRecord, 'id' | 'projectId' | 'payoutId' | 'createdAt'> & { createdAt?: string };
+export type NewAllocation = Omit<AllocationRecord, 'id' | 'projectId' | 'payoutId' | 'createdAt'> & { createdAt?: string; price?:Record<string,unknown> };
 
 export type PayoutRecord = {
   id: string;
@@ -243,7 +243,7 @@ export function refundAction(allocation: Pick<AllocationRecord, 'status' | 'amou
 }
 
 export function payoutEvent(record: PayoutRecord, payee: { externalRef: string }, owner: { organizationId: string; consumerServiceId: string },
-  status: 'paid' | 'failed', failureCode: string | null, now: string): PayoutStoreEvent {
+  status: 'paid' | 'failed', failureCode: string | null, now: string, withdrawalRequestId?:string): PayoutStoreEvent {
   return {
     eventType: status === 'paid' ? 'payment.payout.paid' : 'payment.payout.failed',
     aggregateType: 'payout',
@@ -255,6 +255,7 @@ export function payoutEvent(record: PayoutRecord, payee: { externalRef: string }
     payload: {
       status,
       payoutId: record.id,
+      ...(withdrawalRequestId?{withdrawalRequestId,beneficiaryKind:'project'}:{beneficiaryKind:'payee'}),
       payeeId: record.payeeId,
       net: record.net,
       fee: record.fee,

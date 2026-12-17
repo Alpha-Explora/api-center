@@ -122,10 +122,13 @@ async function payPool(run: AccountRun, account: MerchantAccount, pool: PoolSumm
   let effectiveTrigger: PayoutTrigger = trigger.kind === 'cash_out'
     ? { kind: 'cash_out' as const, cashedOutToday: await deps.store.cashedOutToday(environment, pool.payeeId, now) }
     : trigger;
-  let due = isDue(pool, policy, effectiveTrigger, now);
+  const checkAtReservation = environment === 'test' ? policy.skipTestHold
+    : trigger.kind === 'cash_out' && run.scope?.pilotId && policy.testingUntil && Date.parse(policy.testingUntil) > now.getTime();
+  const eligiblePool = checkAtReservation ? { ...pool, destinationHoldUntil: null } : pool;
+  let due = isDue(eligiblePool, policy, effectiveTrigger, now);
   if (trigger.kind === 'schedule' && !due.due && due.reason === 'not_scheduled' && (policy.immediate || policy.thresholdCentavos !== null)) {
     effectiveTrigger = { kind: 'release' };
-    due = isDue(pool, policy, effectiveTrigger, now);
+    due = isDue(eligiblePool, policy, effectiveTrigger, now);
   }
   if (!due.due) {
     report.skipped.push({ payeeId: pool.payeeId, reason: due.reason });

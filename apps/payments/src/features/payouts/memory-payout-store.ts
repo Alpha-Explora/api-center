@@ -233,7 +233,7 @@ export class MemoryPayoutStore implements PayoutStore {
     const policy = this.policy(environment, payee.projectId);
     if (policy.requirePayeeVerification && !payee.verification) return { skipped: 'payee_unverified' };
     if (!payee.destination) return { skipped: 'no_destination' };
-    if (payee.destinationHoldUntil && Date.parse(payee.destinationHoldUntil) > clock.getTime()) return { skipped: 'destination_hold' };
+    if (!(environment === 'test' && policy.skipTestHold) && payee.destinationHoldUntil && Date.parse(payee.destinationHoldUntil) > clock.getTime()) return { skipped: 'destination_hold' };
     let remainingDailyCap: number | undefined;
     if (input.dailyCap !== undefined) {
       const { start, end } = manilaDay(clock);

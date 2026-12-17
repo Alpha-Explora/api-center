@@ -221,6 +221,8 @@ components:
       properties:
         status: { type: string, const: paid }
         payoutId: { type: string }
+        beneficiaryKind: { type: string, enum: [project, payee] }
+        withdrawalRequestId: { type: string, format: uuid }
         payeeId: { type: string }
         net: { type: integer, minimum: 1, description: 'What the payee receives, in minor units.' }
         fee: { type: integer, minimum: 0, description: 'The transfer fee, in minor units. Deducted from net only when the payee bears it.' }
@@ -232,6 +234,8 @@ components:
       properties:
         status: { type: string, const: failed }
         payoutId: { type: string }
+        beneficiaryKind: { type: string, enum: [project, payee] }
+        withdrawalRequestId: { type: string, format: uuid }
         payeeId: { type: string }
         net: { type: integer, minimum: 1 }
         fee: { type: integer, minimum: 0 }

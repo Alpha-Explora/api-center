@@ -45,7 +45,10 @@ import {
 import type { Unchecked } from '../../shared/unchecked';
 
 const PAYOUT_COLUMNS = `id, payee_id, project_id, merchant_account_id, gross, fee, net, trigger, status, failure_code, created_at, updated_at`;
-const PAYEE_COLUMNS = `id, project_id, external_ref, legal_name, status, destination, destination_hold_until, created_at,
+const PAYEE_COLUMNS = `id, project_id, external_ref, legal_name, status, destination,
+  CASE WHEN environment='test' AND EXISTS (SELECT FROM shared_payment.project_payout_settings cfg
+    WHERE cfg.environment='test' AND cfg.project_id=payees.project_id AND cfg.skip_test_hold)
+    THEN NULL ELSE destination_hold_until END AS destination_hold_until, created_at,
   verified_by, verified_at, verification_method, verification_reference`;
 const ALLOCATION_COLUMNS = `id, payee_id, project_id, merchant_account_id, resource_type, resource_id, reference_id, template,
   payment_id, amount, gross_amount, status, payout_id, created_at`;
@@ -97,7 +100,9 @@ export class PostgresPayoutStore implements PayoutStore {
   async findPayees(environment: Environment, projectId: string, payeeIds: string[]) {
     if (!payeeIds.length) return [];
     const result = await this.pool.query(
-      `SELECT ${PAYEE_COLUMNS} FROM shared_payment.payees WHERE environment = $1 AND project_id = $2 AND id = ANY($3::text[])`,
+      `SELECT ${PAYEE_COLUMNS} FROM shared_payment.payees WHERE environment = $1 AND project_id = $2 AND id = ANY($3::text[])
+        AND NOT EXISTS(SELECT FROM shared_payment.project_beneficiaries b WHERE b.environment=$1 AND b.project_id=$2
+          AND b.payee_id=payees.id AND b.approved AND b.retired_at IS NULL)`,
       [environment, projectId, payeeIds]);
     return result.rows.map(payeeRow);
   }
@@ -115,9 +120,9 @@ export class PostgresPayoutStore implements PayoutStore {
         const ids = templates.rows.map(() => newId('pal'));
         result = await target.query(
           `INSERT INTO shared_payment.payout_allocations (id, environment, organization_id, project_id, consumer_service_id,
-             merchant_account_id, payee_id, resource_type, resource_id, reference_id, template, payment_id, amount, gross_amount, status, held_at)
+             merchant_account_id, payee_id, resource_type, resource_id, reference_id, template, payment_id, amount, gross_amount, status, held_at, revenue_price)
            SELECT pick.new_id, t.environment, t.organization_id, t.project_id, t.consumer_service_id, t.merchant_account_id,
-                  t.payee_id, t.resource_type, t.resource_id, t.reference_id, false, $1, t.amount, t.gross_amount, 'held', $4
+                  t.payee_id, t.resource_type, t.resource_id, t.reference_id, false, $1, t.amount, t.gross_amount, 'held', $4, t.revenue_price
              FROM unnest($2::text[], $3::text[]) AS pick(template_id, new_id)
              JOIN shared_payment.payout_allocations t ON t.id = pick.template_id
            ON CONFLICT DO NOTHING
@@ -206,13 +211,13 @@ export class PostgresPayoutStore implements PayoutStore {
       const result = await target.query(
         `INSERT INTO shared_payment.payout_allocations (id, environment, organization_id, project_id, consumer_service_id,
            merchant_account_id, payee_id, resource_type, resource_id, reference_id, template, payment_id, amount, gross_amount,
-           status, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, COALESCE($16::timestamptz, now()))
+           status, created_at, revenue_price)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, COALESCE($16::timestamptz, now()),$17)
          ON CONFLICT DO NOTHING
          RETURNING ${ALLOCATION_COLUMNS}`,
         [newId('pal'), context.environment, context.organizationId, context.projectId, context.consumerServiceId,
           row.merchantAccountId, row.payeeId, row.resourceType, row.resourceId, row.referenceId, row.template, row.paymentId,
-          row.amount, row.grossAmount, row.status, row.createdAt ?? null],
+          row.amount, row.grossAmount, row.status, row.createdAt ?? null,row.price??null],
       );
       if (result.rows[0]) {
         created.push(allocationRow(result.rows[0]));
@@ -244,6 +249,9 @@ export class PostgresPayoutStore implements PayoutStore {
       feeBearer: { scheduled: row.scheduled_fee_bearer, cashOut: row.cash_out_fee_bearer },
       minimumPayout: Number(row.minimum_payout),
       transferFee: Number(row.transfer_fee),
+      skipTestHold: row.skip_test_hold,
+      testingMax: row.testing_max,
+      testingUntil: row.testing_until?.toISOString() ?? null,
       settlementHoldDays: row.settlement_hold_days,
       requirePayeeVerification: row.require_payee_verification,
     } satisfies PayoutPolicy;
@@ -256,7 +264,8 @@ export class PostgresPayoutStore implements PayoutStore {
               released.total - released.settling + COALESCE(adjusted.total, 0) AS available,
               released.settling, scheduled.last_at
          FROM (SELECT a.payee_id, sum(a.amount) AS total, COALESCE(sum(a.amount) FILTER (
-                 WHERE COALESCE(a.held_at, a.created_at) > $4::timestamptz - COALESCE(s.settlement_hold_days, $5) * interval '24 hours'
+                 WHERE NOT shared_payment.share_settled(a.environment,a.project_id,a.payment_id)
+                   OR COALESCE(a.held_at, a.created_at) > $4::timestamptz - COALESCE(s.settlement_hold_days, $5) * interval '24 hours'
                ), 0) AS settling
                  FROM shared_payment.payout_allocations a
                  LEFT JOIN shared_payment.project_payout_settings s ON s.environment = a.environment AND s.project_id = a.project_id
@@ -300,14 +309,15 @@ export class PostgresPayoutStore implements PayoutStore {
     return this.transaction(async (client) => {
       const payee = await client.query(
         `SELECT p.id, p.organization_id, p.project_id, p.consumer_service_id, p.destination, p.destination_hold_until, p.verified_at,
-          s.settlement_hold_days, s.require_payee_verification FROM shared_payment.payees p
+          s.skip_test_hold, s.settlement_hold_days, s.require_payee_verification FROM shared_payment.payees p
           LEFT JOIN shared_payment.project_payout_settings s ON s.environment = p.environment AND s.project_id = p.project_id
           WHERE p.environment = $1 AND p.id = $2 AND p.status = 'active' FOR UPDATE OF p`, [environment, input.payeeId]);
       if (!payee.rows[0]) return { skipped: 'payee_not_found' };
       if ((environment === 'live' || payee.rows[0].require_payee_verification) && !payee.rows[0].verified_at) return { skipped: 'payee_unverified' };
       if (!payee.rows[0].destination) return { skipped: 'no_destination' };
       const clock = this.clock();
-      if (payee.rows[0].destination_hold_until && new Date(payee.rows[0].destination_hold_until).getTime() > clock.getTime()) {
+      const held = payee.rows[0].destination_hold_until && new Date(payee.rows[0].destination_hold_until).getTime() > clock.getTime();
+      if (held && !(environment === 'test' && payee.rows[0].skip_test_hold) && !(environment === 'live' && input.pilotId)) {
         return { skipped: 'destination_hold' };
       }
       let remainingDailyCap: number | undefined;
@@ -322,7 +332,8 @@ export class PostgresPayoutStore implements PayoutStore {
       }
       const allocations = await client.query(
         `SELECT id, amount, created_at, COALESCE(held_at, created_at) AS confirmed_at FROM shared_payment.payout_allocations
-          WHERE environment = $1 AND payee_id = $2 AND merchant_account_id = $3 AND status = 'released' FOR UPDATE`,
+          WHERE environment = $1 AND payee_id = $2 AND merchant_account_id = $3 AND status = 'released'
+            AND shared_payment.share_settled(environment,project_id,payment_id) FOR UPDATE`,
         [environment, input.payeeId, input.merchantAccountId]);
       if (!allocations.rows.length) return { skipped: 'nothing_released' };
       const cutoff = settlementCutoff(clock, payee.rows[0].settlement_hold_days ?? DEFAULT_PAYOUT_POLICY.settlementHoldDays).getTime();
@@ -340,11 +351,12 @@ export class PostgresPayoutStore implements PayoutStore {
         return { skipped: 'project_funding_unavailable' };
       }
       if (environment === 'live') {
-        const approved = await client.query(`SELECT 1 FROM shared_payment.payout_pilots a JOIN shared_payment.payees p
+        const approved = await client.query(`SELECT a.testing_window FROM shared_payment.payout_pilots a JOIN shared_payment.payees p
           ON p.id=a.payee_id AND p.environment='live' AND p.project_id=a.project_id
           WHERE a.request_id=$1 AND a.payee_id=$2 AND a.project_id=$3 AND a.gross=$4 AND a.payout_id IS NULL
           AND a.revoked_at IS NULL AND a.expires_at>clock_timestamp() AND shared_payment.pilot_fingerprint(p)=a.fingerprint`,
           [input.pilotId,input.payeeId,owner.project_id,composed.gross]);
+        if (held && !approved.rows[0]?.testing_window) return { skipped: 'destination_hold' };
         if (!approved.rowCount || composed.adjustmentIds.length>0 || input.trigger!=='cash_out' || input.merchantAccountId!=='parent') {
           return { skipped: 'pilot_approval_mismatch' };
         }
@@ -400,17 +412,18 @@ export class PostgresPayoutStore implements PayoutStore {
       const payout = payoutRow(updated.rows[0]);
       if (next === 'paid' || next === 'failed') {
         const target = transitionAllocation('pooled', next === 'paid' ? 'payout_paid' : 'payout_failed');
-        await client.query(
+        const finished = await client.query(
           `UPDATE shared_payment.payout_allocations SET status = $2, payout_id = CASE WHEN $2 = 'released' THEN NULL ELSE payout_id END,
                   updated_at = now()
-            WHERE payout_id = $1 AND status = 'pooled'`, [payoutId, target]);
+            WHERE payout_id = $1 AND status = 'pooled' RETURNING resource_type,reference_id`, [payoutId, target]);
         if (next === 'failed') {
           await client.query(`UPDATE shared_payment.payee_adjustments SET payout_id = NULL, updated_at = now() WHERE payout_id = $1`, [payoutId]);
         }
         const payee = await client.query(`SELECT external_ref FROM shared_payment.payees WHERE id = $1`, [payout.payeeId]);
         await insertOutbox(client, environment, payoutEvent(payout, { externalRef: payee.rows[0].external_ref },
           { organizationId: updated.rows[0].organization_id, consumerServiceId: updated.rows[0].consumer_service_id },
-          next, payout.failureCode, this.clock().toISOString()));
+          next, payout.failureCode, this.clock().toISOString(),
+          finished.rows.find(row=>row.resource_type==='earnings')?.reference_id));
       }
       return payout;
     });
@@ -486,7 +499,8 @@ export class PostgresPayoutStore implements PayoutStore {
   async earnings(environment: Environment, payeeId: string, now: Date) {
     const result = await this.pool.query(
       `WITH allocations AS (
-         SELECT a.amount, a.status, COALESCE(a.held_at, a.created_at) >
+         SELECT a.amount, a.status, NOT shared_payment.share_settled(a.environment,a.project_id,a.payment_id)
+           OR COALESCE(a.held_at, a.created_at) >
            $5::timestamptz - COALESCE(s.settlement_hold_days, $6) * interval '24 hours' AS inside_hold
          FROM shared_payment.payout_allocations a LEFT JOIN shared_payment.project_payout_settings s
            ON s.environment = a.environment AND s.project_id = a.project_id
@@ -533,19 +547,21 @@ export class PostgresPayoutStore implements PayoutStore {
     await this.pool.query(
       `INSERT INTO shared_payment.project_payout_settings (environment, project_id, schedule_weekday, schedule_hour, immediate,
          threshold_centavos, on_demand_minimum, on_demand_daily_cap, scheduled_fee_bearer, cash_out_fee_bearer, minimum_payout,
-         transfer_fee, updated_by, settlement_hold_days, require_payee_verification)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+         transfer_fee, updated_by, settlement_hold_days, require_payee_verification, skip_test_hold, testing_max)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        ON CONFLICT (environment, project_id) DO UPDATE SET
          schedule_weekday = EXCLUDED.schedule_weekday, schedule_hour = EXCLUDED.schedule_hour, immediate = EXCLUDED.immediate,
          threshold_centavos = EXCLUDED.threshold_centavos, on_demand_minimum = EXCLUDED.on_demand_minimum,
          on_demand_daily_cap = EXCLUDED.on_demand_daily_cap, scheduled_fee_bearer = EXCLUDED.scheduled_fee_bearer,
          cash_out_fee_bearer = EXCLUDED.cash_out_fee_bearer, minimum_payout = EXCLUDED.minimum_payout,
          transfer_fee = EXCLUDED.transfer_fee, updated_by = EXCLUDED.updated_by, updated_at = now(),
+         skip_test_hold = EXCLUDED.skip_test_hold, testing_max = EXCLUDED.testing_max,
          settlement_hold_days = EXCLUDED.settlement_hold_days, require_payee_verification = EXCLUDED.require_payee_verification`,
       [environment, projectId, policy.schedule?.weekday ?? null, policy.schedule?.hour ?? null, policy.immediate,
         policy.thresholdCentavos, policy.onDemand?.minimum ?? null, policy.onDemand?.dailyCap ?? null, policy.feeBearer.scheduled,
-        policy.feeBearer.cashOut, policy.minimumPayout, policy.transferFee, actor, policy.settlementHoldDays, policy.requirePayeeVerification]);
-    return policy;
+        policy.feeBearer.cashOut, policy.minimumPayout, policy.transferFee, actor, policy.settlementHoldDays, policy.requirePayeeVerification,
+        policy.skipTestHold ?? false, policy.testingMax ?? null]);
+    return this.getSettings(environment, projectId);
   }
 
   async payoutCounts(environment: Environment, projectId: string) {
