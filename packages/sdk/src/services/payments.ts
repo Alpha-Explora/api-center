@@ -306,7 +306,7 @@ class PricingClient extends PaymentsResource {
   async getPolicy(options?:WriteOptions){return (await this.quote({amount:{amountMinor:10000,currency:'PHP'}},options)).policy;}
 }
 type EarningsSummary = { model:'legacy'|'marketplace'|'direct'|'split'; beneficiary:{payeeId:string;valid:boolean}|null; currency:'PHP'; marketplace:boolean; pending:string; earned:string; available:string; reserved:string; withdrawn:string; nextAvailability:string|null };
-type SettlementRecord = {model:string;platformFee:string;payeeTotal:string;projectCommission:string;refunded:string;disputed:string;reserved:string;paymentId:string;gross:string;earnings:string;status:'pending'|'review'|'settled';availableAt:string|null;settledAt:string|null;createdAt:string;processing:string|null};
+type SettlementRecord = {model:string;platformFee:string;payeeTotal:string;projectCommission:string;refunded:string;disputed:string;reserved:string;paymentId:string;gross:string;earnings:string;status:'pending'|'review'|'settled';availableAt:string|null;expectedDepositAt:string|null;settledAt:string|null;createdAt:string;processing:string|null};
 type WithdrawalRecord = {reviewStatus:'requested'|'approved'|'rejected';requestId:string;payeeId:string;allocationId:string;amount:string;status:string;payoutId:string|null;createdAt:string};
 type FinancePage<T> = {records:T[];nextCursor?:string};
 class FinanceClient extends PaymentsResource {

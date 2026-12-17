@@ -871,7 +871,7 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [paymentId, gross, earnings, status, availableAt, createdAt, settledAt, processing]
+                          required: [paymentId, gross, earnings, status, availableAt, expectedDepositAt, createdAt, settledAt, processing]
                           properties:
                             paymentId: { type: string }
                             gross: { type: string }
@@ -885,6 +885,7 @@ paths:
                             reserved: { type: string }
                             status: { type: string }
                             availableAt: { type: [string, "null"] }
+                            expectedDepositAt: { type: [string, "null"] }
                             createdAt: { type: string }
                             settledAt: { type: [string, "null"] }
                             processing: { type: [string, "null"] }
@@ -921,7 +922,7 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [paymentId, gross, earnings, status, availableAt, createdAt, settledAt, processing]
+                          required: [paymentId, gross, earnings, status, availableAt, expectedDepositAt, createdAt, settledAt, processing]
                           properties:
                             paymentId: { type: string }
                             gross: { type: string }
@@ -935,6 +936,7 @@ paths:
                             reserved: { type: string }
                             status: { type: string }
                             availableAt: { type: [string, "null"] }
+                            expectedDepositAt: { type: [string, "null"] }
                             createdAt: { type: string }
                             settledAt: { type: [string, "null"] }
                             processing: { type: [string, "null"] }

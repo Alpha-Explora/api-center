@@ -79,6 +79,8 @@ The live parent webhook accepts signed `payout.deposited` notifications. It retr
 
 Enable automatic review only for explicitly authorized policies. The importer verifies a parent PHP deposit against the individual live payment, including payout ID, fee and net. Conflicting evidence, other requests, prior postings, disputes or underfunded allocations stay with operations. Review unmatched and adjustment counts independently. Each run checks up to 100 payment availability dates, oldest checks first. Overdue warnings start one day after availability. Investigate the payout schedule before making adjustments.
 
+PayMongo pays the parent account into the PayMongo Wallet. The payments runtime reads `PAYMONGO_PAYOUT_WEEKDAYS`, a comma-separated list of ISO weekdays (Monday = 1). Live uses `2,5`, matching PayMongo's bi-weekly Tuesday and Friday schedule for verified businesses. Settlement records derive `expectedDepositAt` from it. Update the variable when PayMongo confirms a schedule change, such as `1,2,3,4,5` for daily payouts. Leave it empty to omit estimates.
+
 Use the payee ID lookup in Live Payouts to verify the recipient, reserve commission, then follow the independent cash-out procedure. A reservation requires a verified destination with no active hold or open payee allocations. It enters the existing settlement hold. Refresh before retrying and cancel an obsolete released allocation before changing a destination. A payout cannot consume a reservation with a changed fingerprint or reduce coverage of merchant commitments.
 
 ## Live rollout
