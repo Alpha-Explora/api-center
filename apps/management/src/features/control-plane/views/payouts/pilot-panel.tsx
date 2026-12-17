@@ -40,7 +40,9 @@ export function PilotPanel({payees,operator,canManage=false}:{payees:Payee[];ope
   const target=active?.gross??gross;
   const wallet=overview.data?.wallet;
   const fee=settings.data?.transferFee??0;
-  const net=target-(settings.data?.feeBearer.cashOut==="payee"?fee:0);
+  const request=query.data?.cashouts?.find(r=>r.payeeId===id && Number(r.amount)===gross);
+  const sponsored=active?active.sponsored:request?.sponsored;
+  const net=target-(!sponsored && settings.data?.feeBearer.cashOut==="payee"?fee:0);
   const available=wallet?.available;
   const policy=settings.data;
   const selected = typed ? matched : eligible.find(p => p.id === id);
@@ -59,7 +61,7 @@ export function PilotPanel({payees,operator,canManage=false}:{payees:Payee[];ope
     {active?.holdException && <p className="mb-3 text-sm">Approved live test · destination hold waived for this transfer only.</p>}
     {issue && <p className="mb-3 text-sm">{issue}</p>}
     {operator && !issue && blocked && <p className="mb-3 text-sm text-destructive">{available==null?"Cannot verify the live wallet.":"Insufficient wallet funds after fees and the minimum reserve."}</p>}
-    {settings.data && net>0 && <p className="mb-3 text-sm">Estimated payee receipt {formatCentavos(net)} · transfer fee {formatCentavos(fee)} · paid by {settings.data.feeBearer.cashOut}</p>}
+    {settings.data && net>0 && <p className="mb-3 text-sm">Estimated payee receipt {formatCentavos(net)} · transfer fee {formatCentavos(fee)} · paid by {sponsored?"APICenter (weekly)":settings.data.feeBearer.cashOut}</p>}
     {active ? <div className="space-y-3 text-sm">
       <p>{formatCentavos(active.gross)} gross · {active.payeeId} · ending {active.last4} · expires {new Date(active.expiresAt).toLocaleString()}</p>
       {!active.valid ? <p>Destination or verification changed. Revoke and request again.</p> : operator && <>
@@ -70,7 +72,7 @@ export function PilotPanel({payees,operator,canManage=false}:{payees:Payee[];ope
       {operator && <ProjectPayoutSwitch feature="payouts_sending" title="Revoke payout access" />}
     </div> : <div className="space-y-3 text-sm">
       {query.data?.cashouts?.map(r=><div className="flex flex-wrap items-center gap-2" key={r.payeeId}>
-        <span>Merchant request · {r.payeeId} · {formatCentavos(Number(r.amount))} · expires {new Date(r.expiresAt).toLocaleString()}</span>
+        <span>{r.projectWithdrawal?"Project reservation":r.sponsored?"Weekly · fee covered by APICenter":"Merchant request"} · {r.payeeId} · {formatCentavos(Number(r.amount))}{r.expiresAt?" · expires "+new Date(r.expiresAt).toLocaleString():""}</span>
         <Button variant="outline" size="sm" onClick={()=>{setTyped(r.payeeId);setLookup(r.payeeId);select(r.payeeId);
           setAmount(String(Number(r.amount)/100));setException(false);setProof("");withdrawal.reset();}}>Review payee</Button>
       </div>)}
@@ -110,7 +112,7 @@ export function PilotPanel({payees,operator,canManage=false}:{payees:Payee[];ope
         {withdrawal.isSuccess && <p role="status">Project earnings reserved. Request separate approval below when eligible.</p>}
         {withdrawal.error && <ErrorPanel title="Check the payee and available commission" error={withdrawal.error}/>}
       </div>}
-      <FeatureAccess feature="payouts.sending" change={{payeeId:id,gross,hours,...(holdException ? {holdException:true} : {})}} requestAccess={valid && !issue && !!query.data}/>
+      <FeatureAccess feature="payouts.sending" change={{payeeId:id,gross,hours,...(request?{withdrawalId:request.withdrawalId,projectWithdrawal:request.projectWithdrawal}:{}),...(holdException ? {holdException:true} : {})}} requestAccess={valid && !issue && !!query.data}/>
     </div>}
     {send.error && <ErrorPanel error={send.error} title="Check payout history before retrying" />}
     {send.data && <p role="status">Payout {send.data.id} · {send.data.status}</p>}

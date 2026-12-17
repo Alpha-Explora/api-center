@@ -343,11 +343,15 @@ export class PostgresPayoutStore implements PayoutStore {
         `SELECT id, amount, created_at FROM shared_payment.payee_adjustments
           WHERE environment = $1 AND payee_id = $2 AND merchant_account_id = $3 AND payout_id IS NULL AND voided_at IS NULL FOR UPDATE`,
         [environment, input.payeeId, input.merchantAccountId]);
+      const sponsored = environment === 'live' && input.pilotId && !!(await client.query(
+        `SELECT 1 FROM shared_payment.payee_cashout_requests WHERE project_id=$1 AND payee_id=$2 AND approval_id=$3
+          AND weekly_period IS NOT NULL AND rejected_by IS NULL AND payout_id IS NULL AND expires_at>now() FOR UPDATE`,
+        [payee.rows[0].project_id,input.payeeId,input.pilotId])).rowCount;
       const composed = input.compose({ allocations: settled.map(entryRow), adjustments: adjustments.rows.map(entryRow) },
-        { ...(remainingDailyCap === undefined ? {} : { remainingDailyCap }) });
+        { sponsored:!!sponsored, ...(remainingDailyCap === undefined ? {} : { remainingDailyCap }) });
       if ('skip' in composed) return { skipped: composed.skip };
       const owner = payee.rows[0];
-      if (environment === 'live' && !await funded(client, owner.project_id, input.merchantAccountId, composed.net + composed.fee, input.walletBudget ?? 0)) {
+      if (environment === 'live' && !await funded(client, owner.project_id, input.merchantAccountId, composed.net + composed.fee, input.walletBudget ?? 0, sponsored ? composed.fee : 0)) {
         return { skipped: 'project_funding_unavailable' };
       }
       if (environment === 'live') {

@@ -100,7 +100,7 @@ export type OpenAttempt = {
 export type OutcomeDetail = Partial<{ transferId: string; providerStatus: 'pending' | 'succeeded' | 'failed'; fee: Centavos;
   failureCode: string; note: string; actor: string }>;
 
-export type ComposeFn = (pool: { allocations: PoolEntry[]; adjustments: PoolEntry[] }, limits: { remainingDailyCap?: Centavos })
+export type ComposeFn = (pool: { allocations: PoolEntry[]; adjustments: PoolEntry[] }, limits: { remainingDailyCap?: Centavos; sponsored?:boolean })
   => ComposedPayout | { skip: string };
 
 export type CreatePayoutInput = {

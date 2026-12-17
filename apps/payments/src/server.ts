@@ -319,7 +319,7 @@ async function handleEarnings(req: Request, res: Response) {
       req.method === 'POST' ? req.body ?? {} : undefined));
   } catch (err) { return handleCustomError(res,err); }
 }
-app.get(['/payments/payee-withdrawals','/payments/earnings','/payments/earnings/transactions','/payments/earnings/withdrawals','/payments/settlements'],handleEarnings);
+app.get(['/payments/withdrawal-eligibility/:payeeId','/payments/payee-withdrawals','/payments/earnings','/payments/earnings/transactions','/payments/earnings/withdrawals','/payments/settlements'],handleEarnings);
 app.post(['/payments/payee-withdrawals','/payments/earnings/withdrawals'],handleEarnings);
 
 app.get('/payments/records', async (req: Request, res: Response) => {

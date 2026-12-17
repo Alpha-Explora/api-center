@@ -17,7 +17,7 @@ export async function projectReport(pool:Pool|undefined,ctx:PaymentContext,input
         AND effective_at<(start_at+interval '1 month') AT TIME ZONE 'Asia/Manila'
       ORDER BY effective_at,resource_id,kind,source_id LIMIT 10001)
     SELECT (coalesce((SELECT sum(delta) FROM shared_payment.finance_entries WHERE environment=$1 AND project_id=$2 AND merchant_account_id='parent'),0)
-      -coalesce((SELECT sum(net+fee) FROM shared_payment.payouts WHERE environment=$1 AND project_id=$2 AND merchant_account_id='parent' AND status<>'failed'),0)
+      -coalesce((SELECT sum(net+fee-sponsored_fee) FROM shared_payment.payouts WHERE environment=$1 AND project_id=$2 AND merchant_account_id='parent' AND status<>'failed'),0)
       -coalesce((SELECT sum(amount) FROM shared_payment.payout_allocations WHERE environment=$1 AND project_id=$2
         AND merchant_account_id='parent' AND NOT template AND status IN ('held','released')),0))::text AS balance,
       (SELECT coalesce(json_agg(entries),'[]') FROM entries) AS entries`,[ctx.environment,ctx.projectId,month,paymentId]);

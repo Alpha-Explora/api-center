@@ -55,6 +55,13 @@ it('separates project and merchant withdrawals and uses the request ID for retri
   for (const call of calls.slice(1)) expect(call.headers.get('idempotency-key')).toBe(requestId);
 });
 
+it('reads live withdrawal terms for the selected payee', async () => {
+  const { api, calls } = client([ok({minimumGross:11000,minimumNet:10000,recipientFee:1000})]);
+  const terms=await api.payments.finance.withdrawalEligibility('pye_merchant');
+  expect(terms.minimumGross-terms.recipientFee).toBe(terms.minimumNet);
+  expect(new URL(calls[0].url).pathname).toBe('/api/v1/payments/withdrawal-eligibility/pye_merchant');
+});
+
 describe('configuration', () => {
   const saved = process.env.APICENTER_API_KEY;
   afterEach(() => {
@@ -100,7 +107,7 @@ describe('requests', () => {
     expect(calls[0].url).toBe('https://api.apicenter.itsandbox.site/api/v1/shared/geo/reverse-geocode');
     expect(calls[0].headers.get('authorization')).toBe(`Bearer ${KEY}`);
     expect(calls[0].headers.get('apicenter-version')).toBe('2026-11-19');
-    expect(calls[0].headers.get('apicenter-sdk')).toBe('apicenter-sdk-js/4.2.0');
+    expect(calls[0].headers.get('apicenter-sdk')).toBe('apicenter-sdk-js/4.3.0');
     expect(calls[0].headers.get('idempotency-key')).toBeNull();
   });
 

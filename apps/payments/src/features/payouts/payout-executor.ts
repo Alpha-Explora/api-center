@@ -157,7 +157,7 @@ async function payPool(run: AccountRun, account: MerchantAccount, pool: PoolSumm
     ...(trigger.kind === 'cash_out' && policy.onDemand ? { dailyCap: policy.onDemand.dailyCap } : {}),
     compose: (entries, limits) => {
       const cap = Math.min(due.cap, limits.remainingDailyCap ?? Number.POSITIVE_INFINITY, run.scope?.pilotGross ?? Number.POSITIVE_INFINITY);
-      const composed = composePayout({ ...entries, fee, feeBearer: due.feeBearer, minimumPayout, cap });
+      const composed = composePayout({ ...entries, fee, feeBearer: limits.sponsored ? "platform" : due.feeBearer, minimumPayout, cap });
       if ('skip' in composed) return composed;
       spend = composed.net + composed.fee;
       if (spend > available) return { skip: 'float_low' };

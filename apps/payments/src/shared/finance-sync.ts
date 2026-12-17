@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { paymongoRequest, isMockMode } from './paymongo-client';
 import { PaymentOwnerStore } from './payment-owner-store';
@@ -54,9 +54,13 @@ export async function refreshAvailability(pool: Pool, get = paymongoRequest) {
   return overdue;
 }
 
-export async function syncSettlements(pool: Pool, get = paymongoRequest) {
+export async function syncSettlements(pool: Pool | PoolClient, get = paymongoRequest, depositId?:string) {
   const totals = { deposits: 0, reconciled: 0, staged: 0, repeated: 0, unmatched: 0, review: 0 };
-  for await (const payout of pages('/payouts', get)) {
+  const deposits = depositId ? page.parse({data:[(await get('/payouts/'+depositId)).data]}).data : pages('/payouts',get);
+  for await (const payout of deposits) {
+    if (depositId && (payout.id!==depositId || payout.type!=='payout' || payout.attributes.status!=='deposited')) {
+      throw new Error('Deposit could not be verified');
+    }
     if (payout.attributes.status !== 'deposited' || payout.attributes.currency !== 'PHP') continue;
     const timestamp = Number(payout.attributes.status_updated_at ?? payout.attributes.updated_at);
     if (!Number.isSafeInteger(timestamp) || timestamp <= 0) throw new Error('Missing settlement date');
@@ -86,21 +90,36 @@ export async function syncSettlements(pool: Pool, get = paymongoRequest) {
       }
       const item = { kind, source: row.id, resourceId: payment.resource_id, amount: Math.abs(tx.amount), fee,
         effective: new Date(timestamp * 1000).toISOString(), evidence: 'PayMongo ' + payout.id + ' / ' + row.id };
-      const result = await pool.query("SELECT shared_payment.finance_propose('live',$1,'paymongo-import',$2) AS id",
-        [payment.project_id, item]);
-      if (result.rows[0].id && payment.automatic && row.type==='payment' && tx.fee!==undefined
-        && /^pay_[a-zA-Z0-9_-]+$/.test(tx.payment_id)) {
-        const {data} = await get('/payments/'+tx.payment_id);
-        const a = data?.attributes;
-        if (data?.id===tx.payment_id && a?.livemode===true && a.status==='paid' && a.currency==='PHP'
-          && a.payout===payout.id && a.amount===tx.amount && a.fee===fee && a.net_amount===tx.net_amount) {
-          const decision = await pool.query('SELECT shared_payment.reconcile_marketplace($1,$2) AS posted',
-            [payment.project_id,result.rows[0].id]);
-          if (decision.rows[0].posted) { totals.reconciled++; continue; }
+      const automatic = payment.automatic && row.type==='payment' && tx.fee!==undefined
+        && /^pay_[a-zA-Z0-9_-]+$/.test(tx.payment_id);
+      const client = automatic && !('release' in pool) ? await pool.connect() : undefined;
+      const db=client??pool;
+      try {
+        if (client) await client.query('BEGIN');
+        const result = await db.query("SELECT shared_payment.finance_propose('live',$1,'paymongo-import',$2) AS id",
+          [payment.project_id, item]);
+        const id=result.rows[0].id;
+        let posted=false;
+        if (id && automatic) {
+          const {data} = await get('/payments/'+tx.payment_id);
+          const a = data?.attributes;
+          if (data?.id===tx.payment_id && a?.livemode===true && a.status==='paid' && a.currency==='PHP'
+            && a.payout===payout.id && a.amount===tx.amount && a.fee===fee && a.net_amount===tx.net_amount) {
+            const decision=await db.query('SELECT shared_payment.reconcile_marketplace($1,$2) AS posted',
+              [payment.project_id,id]);
+            posted=decision.rows[0].posted;
+          }
         }
+        if (client) await client.query('COMMIT');
+        if (posted) totals.reconciled++;
+        else if (id) totals.staged++;
+        else totals.repeated++;
+      } catch (error) {
+        if (client) await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client?.release();
       }
-      if (result.rows[0].id) totals.staged++;
-      else totals.repeated++;
     }
   }
   return totals;
@@ -112,8 +131,9 @@ if (require.main === module) {
   syncSettlements(pool).then(async result => {
     await pool.query('SELECT shared_payment.refresh_statements()');
     const overdue = await refreshAvailability(pool);
+    const weekly=await pool.query('SELECT shared_payment.prepare_weekly_cashouts() AS count');
     const prepared=await pool.query('SELECT shared_payment.prepare_project_withdrawals() AS count');
-    console.log(JSON.stringify({...result,overdue,prepared:prepared.rows[0].count}));
+    console.log(JSON.stringify({...result,overdue,weekly:weekly.rows[0].count,prepared:prepared.rows[0].count}));
   }).catch(() => {
     console.error('Payment settlement scan failed');
     process.exitCode = 1;

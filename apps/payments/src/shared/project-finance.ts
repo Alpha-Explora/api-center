@@ -52,22 +52,26 @@ export async function financeStatement(pool: Pool | undefined, context: PaymentC
   return { ...row, month, projectId: context.projectId, environment: context.environment };
 }
 
-export async function funded(client: PoolClient, project: string, merchant: string, spend: number, walletBudget: number) {
+export async function funded(client: PoolClient, project: string, merchant: string, spend: number, walletBudget: number, subsidy = 0) {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('finance:'||$1,0))", [merchant]);
   const result = await client.query(`
     WITH balances AS (
       SELECT project_id,delta FROM shared_payment.finance_entries
         WHERE environment='live' AND merchant_account_id=$1 AND effective_at<=now()
       UNION ALL
-      SELECT project_id,-(net+fee) FROM shared_payment.payouts
+      SELECT project_id,-(net+fee-sponsored_fee) FROM shared_payment.payouts
         WHERE environment='live' AND merchant_account_id=$1 AND status<>'failed'
     )
     SELECT EXISTS(SELECT FROM shared_payment.finance_controls
       WHERE environment='live' AND merchant_account_id=$1 AND project_id=$2 AND approved_until>now())
-      AND COALESCE(sum(delta) FILTER(WHERE project_id=$2),0)>=$3
-      AND COALESCE(sum(delta),0)>=$3
+      AND COALESCE(sum(delta) FILTER(WHERE project_id=$2),0)>=($3::bigint-$5::bigint)
+      AND COALESCE(sum(delta),0)>=($3::bigint-$5::bigint)
       AND (SELECT COALESCE(sum(net+fee),0) FROM shared_payment.payouts
         WHERE environment='live' AND merchant_account_id=$1 AND status NOT IN ('failed','paid')) + $3 <= $4
-      AS allowed FROM balances`,[merchant,project,spend,walletBudget]);
+      AND ($5::bigint=0 OR $4::bigint >=
+        (SELECT coalesce(sum(greatest(0,total)),0) FROM (SELECT sum(delta) total FROM balances GROUP BY project_id) projects)
+        + (SELECT coalesce(sum(net+fee),0) FROM shared_payment.payouts WHERE environment='live'
+          AND merchant_account_id=$1 AND status NOT IN ('failed','paid')) + $5::bigint)
+      AS allowed FROM balances`,[merchant,project,spend,walletBudget,subsidy]);
   return result.rows[0].allowed === true;
 }

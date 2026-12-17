@@ -66,15 +66,16 @@ export class FeatureRequestsController {
     await this.access.require(actor, scope.organizationId, action, scope);
     if (input.feature === "payouts.sending" && scope.environmentKind === "live") {
       const pilot = parse(pilotInput,input.change,"pilot");
+      if (pilot.withdrawalId && pilot.holdException) throw new AppError("Withdrawal holds cannot be waived",409,"INVALID_PILOT");
       const result = await this.payments.call(scope,"payments:payouts:read","GET","/admin/payments/pilot/"+pilot.payeeId);
-      const { testingMax, verifiedBy, ...destination } = (result as { data: {
-        testingMax?: number | null; verifiedBy?: string; fingerprint: string; last4: string;
+      const { testingMax, verifiedBy, weeklyRequest, ...destination } = (result as { data: {
+        weeklyRequest?:string|null; testingMax?: number | null; verifiedBy?: string; fingerprint: string; last4: string;
       } }).data;
       if (pilot.holdException && (!testingMax || pilot.gross > testingMax || !verifiedBy ||
           verifiedBy.trim().toLowerCase() === actor.email.trim().toLowerCase())) {
         throw new AppError("Check the testing window, amount and independent destination verification", 409, "TESTING_UNAVAILABLE");
       }
-      input.change = parse(pilotApproval, { ...pilot, ...destination }, "verified payee");
+      input.change = parse(pilotApproval, { ...pilot, ...destination, ...(weeklyRequest && weeklyRequest===pilot.withdrawalId && !pilot.projectWithdrawal ? {sponsored:true} : {}) }, "verified payee");
     }
     return { success: true, data: await this.requests.create(scope, input, actor.email) };
   }
@@ -99,6 +100,11 @@ export class FeatureRequestsController {
     const { token, request } = await this.requests.claim(id, decider, decision.approve);
     let change: Record<string, unknown> = {};
     try {
+      if (!decision.approve && request.feature==="payouts.sending" && request.environmentKind==="live" && request.change.withdrawalId) {
+        const scope={organizationId:request.organizationId,projectId:request.projectId,environmentKind:request.environmentKind};
+        await this.payments.call(scope,"payments:payouts:write","POST","/admin/payments/pilot",
+          {...pilotApproval.parse(request.change),request:id,requester:request.requestedBy,actor:decider,reject:true});
+      }
       if (decision.approve) {
         if (request.feature === "payouts.sending" && request.change.holdException && !decision.destinationVerified) {
           throw new AppError("Independently verify the destination before approving", 400, "VERIFICATION_REQUIRED");

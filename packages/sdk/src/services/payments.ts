@@ -307,11 +307,18 @@ class PricingClient extends PaymentsResource {
 }
 type EarningsSummary = { model:'legacy'|'marketplace'|'direct'|'split'; beneficiary:{payeeId:string;valid:boolean}|null; currency:'PHP'; marketplace:boolean; pending:string; earned:string; available:string; reserved:string; withdrawn:string; nextAvailability:string|null };
 type SettlementRecord = {model:string;platformFee:string;payeeTotal:string;projectCommission:string;refunded:string;disputed:string;reserved:string;paymentId:string;gross:string;earnings:string;status:'pending'|'review'|'settled';availableAt:string|null;settledAt:string|null;createdAt:string;processing:string|null};
-type WithdrawalRecord = {requestId:string;payeeId:string;allocationId:string;amount:string;status:string;payoutId:string|null;createdAt:string};
+type WithdrawalRecord = {reviewStatus:'requested'|'approved'|'rejected';requestId:string;payeeId:string;allocationId:string;amount:string;status:string;payoutId:string|null;createdAt:string};
 type FinancePage<T> = {records:T[];nextCursor?:string};
 class FinanceClient extends PaymentsResource {
+  withdrawalEligibility(payeeId:string,options?:RequestOptions) {
+    return this.read<{
+      payeeId:string;kind:'merchant'|'project';currency:'PHP';minimumGross:number;minimumNet:number;
+      transferFee:number;recipientFee:number;remainingDailyCap:number;available:string;reason:string|null;
+      weekly:{weekday:number;hour:number;minimumGross:number}|null;
+    }>('/withdrawal-eligibility/'+encodeURIComponent(payeeId),options);
+  }
   payeeWithdrawals(cursor?:string,options?:RequestOptions) {
-    return this.read<FinancePage<Omit<WithdrawalRecord,'allocationId'|'createdAt'> & {expiresAt:string}>>('/payee-withdrawals',options,{cursor});
+    return this.read<FinancePage<Omit<WithdrawalRecord,'allocationId'|'createdAt'|'reviewStatus'|'status'> & {expiresAt:string;sponsored:boolean;status:'requested'|'approved'|'rejected'|'expired'|'draft'|'submitting'|'pending'|'unknown'|'needs_review'|'paid'|'failed'}>>('/payee-withdrawals',options,{cursor});
   }
   requestPayeeWithdrawal(input:{requestId:string;payeeId:string;amount:number},options?:WriteOptions):Promise<{requestId:string}> {
     return this.transport.request({path:'/api/v1/payments/payee-withdrawals',method:'POST',body:input,write:true,

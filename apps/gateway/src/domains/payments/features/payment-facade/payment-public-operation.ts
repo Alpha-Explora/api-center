@@ -67,6 +67,7 @@ type Operation = { method: string; pattern: RegExp; scope: string; target: (matc
 
 const operations: Operation[] = [
   { method:'POST',pattern:/^\/quote$/,scope:'payments:read',target:()=>'/payments/quote',resource:'quote',shape:'quote' },
+  { method:'GET',pattern:/^\/withdrawal-eligibility\/(pye_[a-zA-Z0-9]+)$/,scope:'payments:payouts:read',target:m=>'/payments/withdrawal-eligibility/'+m[1],resource:'report' },
   { method:'GET',pattern:/^\/payee-withdrawals$/,scope:'payments:payouts:read',target:()=>'/payments/payee-withdrawals',resource:'report' },
   { method:'POST',pattern:/^\/payee-withdrawals$/,scope:'payments:payouts:write',target:()=>'/payments/payee-withdrawals',resource:'report',shape:'earningsWithdrawal' },
   { method:'GET',pattern:/^\/(earnings(?:\/(?:transactions|withdrawals))?|settlements)$/,scope:'payments:payouts:read',target:m=>'/payments/'+m[1],resource:'report' },

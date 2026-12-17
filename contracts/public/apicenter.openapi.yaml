@@ -758,6 +758,54 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/IdempotencyConflict"
+  /api/v1/payments/withdrawal-eligibility/{payeeId}:
+    get:
+      operationId: getWithdrawalEligibility
+      tags: [Payments]
+      description: Live withdrawal settings and preliminary checks in PHP centavos. Requires payments:payouts:read. Submission checks the exact amount and whole allocations again.
+      parameters:
+        - name: payeeId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^pye_[a-zA-Z0-9]+$' }
+      responses:
+        "200":
+          description: Project-scoped withdrawal eligibility.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    required: [payeeId, kind, currency, minimumGross, minimumNet, transferFee, recipientFee, remainingDailyCap, available, reason, weekly]
+                    properties:
+                      payeeId: { type: string }
+                      kind: { enum: [merchant, project] }
+                      currency: { const: PHP }
+                      minimumGross: { type: integer }
+                      minimumNet: { type: integer }
+                      transferFee: { type: integer }
+                      recipientFee: { type: integer }
+                      remainingDailyCap: { type: integer }
+                      available: { type: string }
+                      reason: { type: [string, "null"] }
+                      weekly:
+                        type: [object, "null"]
+                        properties:
+                          weekday: { type: integer }
+                          hour: { type: integer }
+                          minimumGross: { type: integer }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/payments/earnings:
     get:
       operationId: getProjectEarnings
@@ -930,6 +978,7 @@ paths:
                             payeeId: { type: string }
                             amount: { type: string }
                             status: { type: string }
+                            reviewStatus: { enum: [requested, approved, rejected] }
                             payoutId: { type: [string, "null"] }
                             createdAt: { type: string }
         "400":
@@ -1011,9 +1060,10 @@ paths:
                             requestId: { type: string }
                             payeeId: { type: string }
                             amount: { type: string }
-                            status: { type: string }
+                            status: { enum: [requested, approved, rejected, expired, draft, submitting, pending, unknown, needs_review, paid, failed] }
                             payoutId: { type: [string, "null"] }
                             expiresAt: { type: string }
+                            sponsored: { type: boolean }
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":

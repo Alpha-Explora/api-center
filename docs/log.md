@@ -2,6 +2,7 @@
 
 ## 2026-12-17
 
+- Documented live withdrawal eligibility, review and transfer statuses, weekly sponsorship and signed deposit reconciliation.
 - Documented project revenue models, the gross-share cutover, beneficiary approval and merchant withdrawal requests.
 - Added marketplace policy ownership, verified settlement matching, commission balances and withdrawal procedures to the reconciliation and payment guides.
 
