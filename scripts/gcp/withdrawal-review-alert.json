@@ -3,16 +3,20 @@
   "combiner": "OR",
   "conditions": [{
     "displayName": "Withdrawal or beneficiary requests wait for an independent reviewer",
-    "conditionMatchedLog": {
-      "filter": "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"apicenter-finance-review-live\" AND jsonPayload.event=\"withdrawal_reviews_pending\""
+    "conditionThreshold": {
+      "filter": "metric.type=\"logging.googleapis.com/log_entry_count\" AND resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"apicenter-finance-review-live\" AND metric.labels.log=\"run.googleapis.com/stdout\" AND metric.labels.severity=\"NOTICE\"",
+      "aggregations": [{"alignmentPeriod":"1800s","perSeriesAligner":"ALIGN_SUM"}],
+      "comparison": "COMPARISON_GT",
+      "thresholdValue": 0,
+      "duration": "0s"
     }
   }],
   "alertStrategy": {
-    "notificationRateLimit": { "period": "3600s" },
-    "autoClose": "1800s"
+    "autoClose": "3600s",
+    "notificationChannelStrategy": [{ "renotifyInterval": "3600s" }]
   },
   "documentation": {
-    "content": "Live withdrawal or beneficiary requests are waiting in the management console (Payouts, Finance review). The log entry lists each project with its payee, project and beneficiary counts and `nextExpiryAt`. A merchant request expires 24 hours after it is created, and a missed weekly request is not prepared again that week. Review it with an operator who did not request it. The alert repeats hourly while requests wait.",
+    "content": "Live withdrawal or beneficiary requests are waiting in the management console (Payouts, Finance review). The finance review job logs `withdrawal_reviews_pending` at NOTICE severity with each project's payee, project and beneficiary counts and `nextExpiryAt`. A merchant request expires 24 hours after it is created, and a missed weekly request is not prepared again that week. Review it with an operator who did not request it. The alert repeats hourly while requests wait.",
     "mimeType": "text/markdown"
   },
   "enabled": true
