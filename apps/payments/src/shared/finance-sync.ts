@@ -54,6 +54,31 @@ export async function refreshAvailability(pool: Pool, get = paymongoRequest) {
   return overdue;
 }
 
+export type PendingReviews = { projectId: string; payee: number; project: number; beneficiary: number; oldestAt: string; nextExpiryAt: string | null };
+
+export async function pendingReviews(pool: Pool | PoolClient): Promise<PendingReviews[]> {
+  const unapproved = (column: string) => `NOT EXISTS(SELECT FROM shared_payment.payout_pilots a WHERE a.request_id=${column}
+    AND a.revoked_at IS NULL AND a.payout_id IS NULL AND a.expires_at>now())`;
+  const result = await pool.query(`SELECT project_id AS "projectId",
+      count(*) FILTER (WHERE kind='payee')::int AS payee,count(*) FILTER (WHERE kind='project')::int AS project,
+      count(*) FILTER (WHERE kind='beneficiary')::int AS beneficiary,min(waiting_since) AS "oldestAt",min(expires_at) AS "nextExpiryAt"
+    FROM (
+      SELECT r.project_id,'payee' AS kind,r.created_at AS waiting_since,r.expires_at
+      FROM shared_payment.payee_cashout_requests r JOIN shared_payment.payees p ON p.id=r.payee_id AND p.project_id=r.project_id
+      WHERE p.environment='live' AND r.payout_id IS NULL AND r.rejected_by IS NULL AND r.expires_at>now()
+        AND r.fingerprint=shared_payment.pilot_fingerprint(p) AND ${unapproved('r.approval_id')}
+      UNION ALL
+      SELECT w.project_id,'project',a.created_at,NULL
+      FROM shared_payment.earnings_withdrawals w JOIN shared_payment.payout_allocations a ON a.id=w.allocation_id AND a.project_id=w.project_id
+      WHERE a.environment='live' AND a.status='released' AND w.rejected_by IS NULL AND ${unapproved('w.approval_id')}
+      UNION ALL
+      SELECT b.project_id,'beneficiary',b.requested_at,NULL
+      FROM shared_payment.project_beneficiaries b
+      WHERE b.environment='live' AND b.approved IS NULL AND b.retired_at IS NULL
+    ) waiting GROUP BY project_id ORDER BY project_id`);
+  return result.rows;
+}
+
 export async function syncSettlements(pool: Pool | PoolClient, get = paymongoRequest, depositId?:string) {
   const totals = { deposits: 0, reconciled: 0, staged: 0, repeated: 0, unmatched: 0, review: 0 };
   const deposits = depositId ? page.parse({data:[(await get('/payouts/'+depositId)).data]}).data : pages('/payouts',get);
@@ -133,7 +158,10 @@ if (require.main === module) {
     const overdue = await refreshAvailability(pool);
     const weekly=await pool.query('SELECT shared_payment.prepare_weekly_cashouts() AS count');
     const prepared=await pool.query('SELECT shared_payment.prepare_project_withdrawals() AS count');
-    console.log(JSON.stringify({...result,overdue,weekly:weekly.rows[0].count,prepared:prepared.rows[0].count}));
+    const reviews=await pendingReviews(pool);
+    if (reviews.length) console.log(JSON.stringify({severity:'NOTICE',event:'withdrawal_reviews_pending',projects:reviews}));
+    console.log(JSON.stringify({...result,overdue,weekly:weekly.rows[0].count,prepared:prepared.rows[0].count,
+      reviews:reviews.length}));
   }).catch(() => {
     console.error('Payment settlement scan failed');
     process.exitCode = 1;

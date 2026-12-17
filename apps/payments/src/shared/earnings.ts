@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { PayMongoError } from './payment-errors';
 import type { PaymentContext } from './payment-owner-store';
+import { expectedDepositAt, payoutWeekdays } from './payout-schedule';
 
 const withdrawal = z.strictObject({
   payeeId: z.string().regex(/^pye_[a-zA-Z0-9]+$/),
@@ -110,6 +111,7 @@ export async function earnings(pool: Pool | undefined, ctx: PaymentContext, path
     FROM shared_payment.project_settlements WHERE environment=$1 AND project_id=$2 AND resource_id>$3
       AND ($4 OR model<>'legacy') ORDER BY resource_id LIMIT 101`,
     [...scope, parsed.data.cursor ?? '', ...(withdrawals ? [] : [path === '/payments/settlements'])]);
-  const records = result.rows.slice(0,100);
+  const records = result.rows.slice(0,100).map(row => withdrawals ? row
+    : { ...row, expectedDepositAt: row.settledAt ? null : expectedDepositAt(row.availableAt, payoutWeekdays) });
   return { records, ...(result.rows.length > 100 ? { nextCursor: records[99][withdrawals ? 'allocationId' : 'paymentId'] } : {}) };
 }

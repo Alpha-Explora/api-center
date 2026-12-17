@@ -2,6 +2,10 @@
 
 The server-side TypeScript client for APICenter shared services and payments. Version 4 needs one setting, retries safely on its own, and runs on Node 20+, Deno, Bun and edge runtimes (Cloudflare Workers, Vercel Edge, Supabase Edge Functions). Upgrading from 2.x: see [UPGRADING.md](./UPGRADING.md).
 
+## Expected deposits in 4.4
+
+`settlementStatus()` and `listEarnings()` records include `expectedDepositAt` for payments that have not settled. It estimates the next scheduled provider deposit after `availableAt` and is null when unknown. Show it as an estimate. Funds become available only after settlement.
+
 ## Withdrawal eligibility in 4.3
 
 Call `api.payments.finance.withdrawalEligibility(payeeId)` with a live server key. Check `minimumGross`, `minimumNet`, `recipientFee`, `remainingDailyCap`, `available` and `reason` before requesting a withdrawal. Merchant requests expose approval and payout states in `status`. Project reservations keep allocation status separate from `reviewStatus`. Only `paid` means complete.

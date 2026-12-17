@@ -6,6 +6,8 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ### Finance operations
 
+- SDK 4.4.0 and contracts 2.4.0 add `expectedDepositAt` to settlement records. The operations channel is alerted hourly while live withdrawal or beneficiary requests wait for review.
+
 - SDK 4.3.0 and contracts 2.3.0 add live withdrawal eligibility, merchant decisions, project review status and weekly sponsorship. Signed deposit notifications supplement half-hourly reconciliation.
 
 - SDK 4.2.0 and contracts 2.2.0 expose project earnings, settlement history and separate project and payee withdrawal requests.

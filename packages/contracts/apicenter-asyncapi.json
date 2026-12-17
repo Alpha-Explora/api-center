@@ -2,7 +2,7 @@
   "asyncapi": "3.1.0",
   "info": {
     "title": "APICenter Payment Events",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "description": "Payment lifecycle events. APICenter publishes each event to its event bus, filters it to the application that created the resource, and delivers it to that application's webhook as a signed HTTPS POST (Standard Webhooks: webhook-id, webhook-timestamp, webhook-signature). Signed webhooks are the standard delivery; the servers below describe the optional Google Cloud Pub/Sub push delivery for consumers that run on Google Cloud."
   },
   "defaultContentType": "application/json",

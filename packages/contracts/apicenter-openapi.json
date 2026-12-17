@@ -1557,6 +1557,7 @@
                               "earnings",
                               "status",
                               "availableAt",
+                              "expectedDepositAt",
                               "createdAt",
                               "settledAt",
                               "processing"
@@ -1596,6 +1597,12 @@
                                 "type": "string"
                               },
                               "availableAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "expectedDepositAt": {
                                 "type": [
                                   "string",
                                   "null"
@@ -1689,6 +1696,7 @@
                               "earnings",
                               "status",
                               "availableAt",
+                              "expectedDepositAt",
                               "createdAt",
                               "settledAt",
                               "processing"
@@ -1728,6 +1736,12 @@
                                 "type": "string"
                               },
                               "availableAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "expectedDepositAt": {
                                 "type": [
                                   "string",
                                   "null"

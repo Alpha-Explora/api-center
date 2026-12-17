@@ -294,7 +294,7 @@ test('independent fees, project changes, settlement holds and merchant requests 
   const {financeConsole}=require('../../apps/payments/src/shared/finance-console.ts');
   const {earnings}=require('../../apps/payments/src/shared/earnings.ts');
   const {currentPolicy,planCollection}=require('../../apps/payments/src/shared/pricing.ts');
-  const {syncSettlements}=require('../../apps/payments/src/shared/finance-sync.ts');
+  const {syncSettlements,pendingReviews}=require('../../apps/payments/src/shared/finance-sync.ts');
   const {PostgresPayoutStore}=require('../../apps/payments/src/features/payouts/postgres-payout-store.ts');
   const pool=new Pool({connectionString:process.env.DATABASE_URL});
   const db=await pool.connect();
@@ -303,6 +303,10 @@ test('independent fees, project changes, settlement holds and merchant requests 
   const issue=(item,actor='operator@example.test')=>financeConsole(db,scope,true,{actor,item});
   const approve=id=>issue({kind:'decision',id,approve:true},'reviewer@example.test');
   const request=()=>({source:randomUUID(),evidence:'separate agreement'});
+  const waiting=async()=>{
+    const row=(await pendingReviews(db)).find(r=>r.projectId==='independent');
+    return row&&{payee:row.payee,project:row.project,beneficiary:row.beneficiary,expires:row.nextExpiryAt!==null};
+  };
   const reject=async fn=>{
     await db.query('SAVEPOINT rejected');
     await assert.rejects(fn);
@@ -375,8 +379,10 @@ test('independent fees, project changes, settlement holds and merchant requests 
     const weekly=async()=> (await db.query('SELECT shared_payment.prepare_weekly_cashouts() AS n')).rows[0].n;
     assert.equal(await weekly(),0);
     await db.query(`RESET ROLE; UPDATE shared_payment.project_payout_settings SET sponsor_limit=1000 WHERE project_id='independent'; SET LOCAL ROLE payments_runtime`);
+    assert.equal(await waiting(),undefined);
     assert.equal(await weekly(),1);
     assert.equal(await weekly(),0);
+    assert.deepEqual(await waiting(),{payee:1,project:0,beneficiary:0,expires:true});
     assert.equal((await eligibility()).weekly.minimumGross,10000);
     assert.equal((await history()).sponsored,true);
     const review=async(id,accept,actor='reviewer')=>db.query(`SELECT shared_payment.review_withdrawal('independent',$1,p.id,$2,
@@ -385,6 +391,7 @@ test('independent fees, project changes, settlement holds and merchant requests 
     const weeklyId=(await history()).requestId;
     await reject(()=>review(weeklyId,true,'requester'));
     await review(weeklyId,true);
+    assert.equal(await waiting(),undefined);
     assert.equal((await history()).status,'approved');
     await db.query(`INSERT INTO shared_payment.payouts(id,environment,organization_id,project_id,consumer_service_id,merchant_account_id,
       payee_id,gross,fee,net,trigger,status,destination)
@@ -398,12 +405,15 @@ test('independent fees, project changes, settlement holds and merchant requests 
     await db.query('ROLLBACK TO weekly');
     assert.deepEqual(await merchant(),await merchant());
     assert.equal((await eligibility()).reason,'open_request');
+    assert.deepEqual(await waiting(),{payee:1,project:0,beneficiary:0,expires:true});
     await review(cashout.requestId,false);
+    assert.equal(await waiting(),undefined);
     assert.equal((await history()).status,'rejected');
     assert.equal((await eligibility()).reason,null);
     await reject(()=>issue({kind:'beneficiary',payeeId:'pye_merchant',...request()}));
     const proof=request();
     await issue({kind:'beneficiary',payeeId:'pye_treasury',...proof});
+    assert.deepEqual(await waiting(),{payee:0,project:0,beneficiary:1,expires:false});
     await reject(()=>issue({kind:'beneficiaryDecision',id:proof.source,approve:true},'OPERATOR@example.test'));
     await reject(()=>financeConsole(db,scope,true,{actor:'project@example.test',projectProposal:true,
       item:{kind:'beneficiaryDecision',id:proof.source,approve:true}}));
@@ -433,6 +443,7 @@ test('independent fees, project changes, settlement holds and merchant requests 
     const prepare=async()=> (await db.query('select shared_payment.prepare_project_withdrawals() as n')).rows[0].n;
     assert.equal(await prepare(),1);
     assert.equal(await prepare(),0);
+    assert.deepEqual(await waiting(),{payee:0,project:1,beneficiary:0,expires:false});
     assert.equal((await balances()).reserved,'14993');
     assert.equal((await balances()).available,'0');
     const refund=await issue({kind:'refund',amount:150000,resourceId:'orderA',...request()});
