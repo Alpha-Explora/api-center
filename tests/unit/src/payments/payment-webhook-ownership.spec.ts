@@ -27,6 +27,25 @@ describe('verified payment ownership', () => {
     return { rawBody, signatureHeader: `t=${timestamp},te=${signature}`, environment: 'test' };
   }
 
+  it('requires a signed live parent event and storage for deposit processing', async () => {
+    const old=process.env.PAYMONGO_LIVE_WEBHOOK_SECRET;
+    process.env.PAYMONGO_LIVE_WEBHOOK_SECRET='test-webhook-secret';
+    const payload={data:{id:'evt_live',attributes:{livemode:true,type:'payout.deposited',data:{type:'payout',id:'po_deposit'}}}};
+    const options=signed(payload);
+    const live={...options,signatureHeader:options.signatureHeader.replace('te=','li='),environment:'live'};
+    const owners=new PaymentOwnerStore('');
+    const service=new WebhooksService(owners);
+    try {
+      await expect(service.processWebhook(payload,{...live,signatureHeader:'invalid'})).rejects.toMatchObject({statusCode:401});
+      await expect(service.processWebhook(payload,live)).rejects.toMatchObject({code:'STORAGE_REQUIRED'});
+      const test={data:{...payload.data,attributes:{...payload.data.attributes,livemode:false}}};
+      await expect(service.processWebhook(test,signed(test))).resolves.toMatchObject({event:'ignored'});
+    } finally {
+      if(old===undefined) delete process.env.PAYMONGO_LIVE_WEBHOOK_SECRET;
+      else process.env.PAYMONGO_LIVE_WEBHOOK_SECRET=old;
+    }
+  });
+
   it('accepts a child payment only with its account and signing secret', async () => {
     const owners = new PaymentOwnerStore('');
     await owners.save({ ...owner, resourceType: 'intent', resourceId: 'pi_child', providerResourceId: 'pi_child', merchantAccountId: 'org_child', snapshot: {} });

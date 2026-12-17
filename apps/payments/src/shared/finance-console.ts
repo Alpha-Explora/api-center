@@ -53,8 +53,8 @@ export async function financeConsole(pool: Pool | undefined, ctx: PaymentContext
         coalesce(-sum(delta) FILTER(WHERE kind='manual_payout'),0) AS manual
       FROM shared_payment.finance_entries WHERE environment=$1 AND project_id=$2 AND merchant_account_id='parent'
     ), payouts AS (
-      SELECT coalesce(sum(net+fee) FILTER(WHERE status='paid'),0) AS sent,
-        coalesce(sum(net+fee) FILTER(WHERE status NOT IN ('failed','paid')),0) AS transit
+      SELECT coalesce(sum(net+fee-sponsored_fee) FILTER(WHERE status='paid'),0) AS sent,
+        coalesce(sum(net+fee-sponsored_fee) FILTER(WHERE status NOT IN ('failed','paid')),0) AS transit
       FROM shared_payment.payouts WHERE environment=$1 AND project_id=$2 AND merchant_account_id='parent'
     ), obligations AS (
       SELECT coalesce(sum(amount),0) AS committed FROM shared_payment.payout_allocations
@@ -78,10 +78,16 @@ export async function financeConsole(pool: Pool | undefined, ctx: PaymentContext
         AND a.revenue_price IS NOT NULL AND NOT a.template AND a.status<>'cancelled'
       GROUP BY a.payee_id ORDER BY sum(a.amount) DESC,a.payee_id LIMIT 100) summary) AS "revenueByPayee",
       (SELECT coalesce(json_agg(r),'[]') FROM (
-      SELECT t.payee_id AS "payeeId",t.gross::text AS amount,t.expires_at AS "expiresAt"
+      SELECT t.request_id AS "withdrawalId",false AS "projectWithdrawal",t.weekly_period IS NOT NULL AS sponsored,
+        t.payee_id AS "payeeId",t.gross::text AS amount,t.expires_at AS "expiresAt"
       FROM shared_payment.payee_cashout_requests t JOIN shared_payment.payees p ON p.id=t.payee_id
       WHERE $1='live' AND t.project_id=$2 AND t.payout_id IS NULL AND t.expires_at>now()
-        AND t.fingerprint=shared_payment.pilot_fingerprint(p) ORDER BY t.created_at LIMIT 100) r) AS cashouts,
+        AND t.rejected_by IS NULL AND t.fingerprint=shared_payment.pilot_fingerprint(p)
+      UNION ALL
+      SELECT w.request_id,true,false,a.payee_id,a.amount::text,NULL::timestamptz
+      FROM shared_payment.earnings_withdrawals w JOIN shared_payment.payout_allocations a ON a.id=w.allocation_id
+      WHERE $1='live' AND w.project_id=$2 AND a.project_id=$2 AND a.status='released' AND w.rejected_by IS NULL
+      ORDER BY "expiresAt" NULLS FIRST LIMIT 100) r) AS cashouts,
       (SELECT coalesce(json_agg(b),'[]') FROM (
       SELECT d.id,d.payee_id AS "payeeId",p.legal_name AS name,right(p.destination->>'accountNumber',4) AS last4,
         d.evidence,d.requested_by AS requester,d.approved,shared_payment.pilot_fingerprint(p)=d.fingerprint AS valid
@@ -94,6 +100,7 @@ export async function financeConsole(pool: Pool | undefined, ctx: PaymentContext
       (SELECT coalesce(-sum(delta),0)::text FROM shared_payment.finance_entries WHERE environment=$1
       AND project_id=$2 AND merchant_account_id='parent' AND kind='processing_fee') AS processing,
       (SELECT json_build_object('id',a.request_id,'payeeId',a.payee_id,'gross',a.gross,
+      'sponsored',EXISTS(SELECT FROM shared_payment.payee_cashout_requests r WHERE r.approval_id=a.request_id AND r.weekly_period IS NOT NULL),
       'holdException',a.testing_window IS NOT NULL,'expiresAt',a.expires_at,'last4',right(p.destination->>'accountNumber',4),
       'valid',shared_payment.pilot_fingerprint(p)=a.fingerprint)
       FROM shared_payment.payout_pilots a JOIN shared_payment.payees p ON p.id=a.payee_id AND p.project_id=a.project_id

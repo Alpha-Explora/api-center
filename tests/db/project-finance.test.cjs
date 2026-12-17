@@ -224,7 +224,9 @@ test('marketplace ownership, deposit verification and withdrawal reservations ar
     assert.equal((await summary()).pending,'12192');
     await refreshAvailability(db,get);
     assert.ok((await summary()).nextAvailability);
-    const scan = await syncSettlements(db,get);
+    const deposit=async path=>path==='/payouts/po_market'?{data:(await get('/payouts')).data[0]}:get(path);
+    await assert.rejects(syncSettlements(db,deposit,'po_wrong'));
+    const scan = await syncSettlements(db,deposit,'po_market');
     assert.equal(scan.reconciled,2);
     assert.equal(scan.staged,1);
     assert.equal((await syncSettlements(db,get)).repeated,3);
@@ -357,7 +359,48 @@ test('independent fees, project changes, settlement holds and merchant requests 
     assert.equal(row.earnings,'14993');
     assert.equal(Number(row.payeeTotal)+Number(row.earnings)+Number(row.processing)+Number(row.platformFee),300000);
     assert.equal((await repo.earnings('live','pye_merchant',new Date())).available,share.amount);
+    const eligibility=()=>earnings(db,scope,'/payments/withdrawal-eligibility/pye_merchant',{});
+    const history=async()=> (await earnings(db,scope,'/payments/payee-withdrawals',{})).records[0];
+    assert.equal((await eligibility()).minimumGross,11000);
+    assert.equal((await eligibility()).available,String(share.amount));
+    assert.equal((await eligibility()).weekly,null);
+    await reject(()=>earnings(db,{...scope,projectId:'another'},'/payments/withdrawal-eligibility/pye_merchant',{}));
+    await db.query(`SAVEPOINT weekly;
+      RESET ROLE;
+      UPDATE shared_payment.merchant_accounts SET wallet_account_name='Test Wallet',wallet_account_number='12345678'
+        WHERE environment='live' AND id='parent';
+      UPDATE shared_payment.project_payout_settings SET sponsored_weekday=extract(isodow FROM now() AT TIME ZONE 'Asia/Manila'),
+        sponsored_hour=0,sponsor_limit=999,scheduled_fee_bearer='platform' WHERE project_id='independent';
+      SET LOCAL ROLE payments_runtime`);
+    const weekly=async()=> (await db.query('SELECT shared_payment.prepare_weekly_cashouts() AS n')).rows[0].n;
+    assert.equal(await weekly(),0);
+    await db.query(`RESET ROLE; UPDATE shared_payment.project_payout_settings SET sponsor_limit=1000 WHERE project_id='independent'; SET LOCAL ROLE payments_runtime`);
+    assert.equal(await weekly(),1);
+    assert.equal(await weekly(),0);
+    assert.equal((await eligibility()).weekly.minimumGross,10000);
+    assert.equal((await history()).sponsored,true);
+    const review=async(id,accept,actor='reviewer')=>db.query(`SELECT shared_payment.review_withdrawal('independent',$1,p.id,$2,
+      shared_payment.pilot_fingerprint(p),'requester',$3,4,$4,false,$5) FROM shared_payment.payees p WHERE id='pye_merchant'`,
+      ['approval'+id,share.amount,actor,id,accept]);
+    const weeklyId=(await history()).requestId;
+    await reject(()=>review(weeklyId,true,'requester'));
+    await review(weeklyId,true);
+    assert.equal((await history()).status,'approved');
+    await db.query(`INSERT INTO shared_payment.payouts(id,environment,organization_id,project_id,consumer_service_id,merchant_account_id,
+      payee_id,gross,fee,net,trigger,status,destination)
+      SELECT 'po_weekly','live','org','independent','app','parent',id,$1,1000,$1,'cash_out','draft',destination
+      FROM shared_payment.payees WHERE id='pye_merchant'`,[share.amount]);
+    assert.equal((await history()).status,'draft');
+    assert.equal((await db.query("SELECT sponsored_fee FROM shared_payment.payouts WHERE id='po_weekly'")).rows[0].sponsored_fee,'1000');
+    await db.query("UPDATE shared_payment.payout_allocations SET status='pooled',payout_id='po_weekly' WHERE payment_id='orderA'");
+    assert.equal((await balances()).available,'14993');
+    assert.equal(await weekly(),0);
+    await db.query('ROLLBACK TO weekly');
     assert.deepEqual(await merchant(),await merchant());
+    assert.equal((await eligibility()).reason,'open_request');
+    await review(cashout.requestId,false);
+    assert.equal((await history()).status,'rejected');
+    assert.equal((await eligibility()).reason,null);
     await reject(()=>issue({kind:'beneficiary',payeeId:'pye_merchant',...request()}));
     const proof=request();
     await issue({kind:'beneficiary',payeeId:'pye_treasury',...proof});
@@ -378,6 +421,12 @@ test('independent fees, project changes, settlement holds and merchant requests 
     await reject(()=>reserveProject(14993));
     await reserveProject(13993);
     assert.equal((await balances()).reserved,'13993');
+    const reserved=(await earnings(db,scope,'/payments/earnings/withdrawals',{})).records[0];
+    await db.query(`SELECT shared_payment.review_withdrawal('independent','projectdecision',p.id,13993,
+      shared_payment.pilot_fingerprint(p),'requester','reviewer',4,$1,true,false)
+      FROM shared_payment.payees p WHERE id='pye_treasury'`,[reserved.requestId]);
+    assert.equal((await balances()).reserved,'0');
+    assert.equal((await earnings(db,scope,'/payments/earnings/withdrawals',{})).records[0].reviewStatus,'rejected');
     await db.query('ROLLBACK TO project_fee');
     await reject(()=>earnings(db,scope,'/payments/earnings/withdrawals',{},
       {payeeId:'pye_treasury',amount:10000,requestId:randomUUID()}));

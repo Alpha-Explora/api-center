@@ -6,6 +6,8 @@ User-visible changes are recorded under Unreleased until a release is cut. This 
 
 ### Finance operations
 
+- SDK 4.3.0 and contracts 2.3.0 add live withdrawal eligibility, merchant decisions, project review status and weekly sponsorship. Signed deposit notifications supplement half-hourly reconciliation.
+
 - SDK 4.2.0 and contracts 2.2.0 expose project earnings, settlement history and separate project and payee withdrawal requests.
 
 - Added opt-in direct, marketplace and split pricing, independent APICenter fees, payee overrides, approved project beneficiaries and separate merchant withdrawal requests. Automatic and weekly modes prepare reservations for review.

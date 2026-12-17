@@ -45,10 +45,10 @@ Use a server-side key with `payments:payouts:read`. All balances are strings in 
 - `GET /api/v1/payments/settlements` lists payments with pending, review or settled status. The optional provider availability date is an estimate. Only a posted settlement credits earnings.
 - `GET /api/v1/payments/earnings/withdrawals` lists reservations and their payout IDs. A released allocation awaits cash-out. Pooled means in progress. Paid means completed.
 
-Pass `nextCursor` as `cursor` to continue each list. For a live reservation, use `payments:payouts:write` and send `POST /api/v1/payments/earnings/withdrawals` with an `Idempotency-Key`, a request UUID, the independently approved project beneficiary’s verified payee ID and a gross amount between 10000 and 5000000 centavos.
+Pass `nextCursor` as `cursor` to continue each list. For a live reservation, use `payments:payouts:write` and send `POST /api/v1/payments/earnings/withdrawals` with an `Idempotency-Key`, a request UUID, the independently approved project beneficiary’s verified payee ID and a gross amount between 10000 and 5000000 centavos. These are input bounds. The recipient must also receive the configured minimum **after** fees. A 10000 centavo minimum receipt with a 1000 centavo recipient fee requires at least 11000 centavos gross.
 
 ```json
-{"requestId":"fd669745-1185-43f6-b4de-87df8502c246","payeeId":"pye_example","amount":10000}
+{"requestId":"fd669745-1185-43f6-b4de-87df8502c246","payeeId":"pye_example","amount":11000}
 ```
 
 Reuse both identifiers on retries. This reserves funds for the payee. A project operator must request cash-out in the console and a separate platform operator must approve the exact destination and gross. No transfer is sent by the reservation endpoint.
@@ -56,6 +56,40 @@ Reuse both identifiers on retries. This reserves funds for the payee. A project 
 For merchant withdrawals, send the same body and headers to `POST /api/v1/payments/payee-withdrawals` with the merchant’s own verified payee ID. Authenticate the merchant on your server and resolve their payee ID from your records. A project key can act across payees. Request an exact sum of released, settled whole allocations after holds. Track the request with `GET /api/v1/payments/payee-withdrawals`. A request can expire before approval.
 
 In SDK 4.2.0 or later, use `api.payments.finance.requestPayeeWithdrawal` and `payeeWithdrawals` for merchants, or `requestWithdrawal` and `withdrawals` for project proceeds. Payout events can include `beneficiaryKind` and a project `withdrawalRequestId`. Match the payout ID against withdrawal history before marking a transfer complete.
+
+## Check withdrawal eligibility
+
+In SDK 4.3.0 use `api.payments.finance.withdrawalEligibility(payeeId)`, or call `GET /api/v1/payments/withdrawal-eligibility/{payeeId}` with `payments:payouts:read` on your server. Live only. Use the authenticated shop’s payee ID or the approved project beneficiary.
+
+```ts
+const terms = await api.payments.finance.withdrawalEligibility(payeeId);
+const receipt = requestedCentavos - terms.recipientFee;
+const withinLimits = terms.reason === null &&
+  requestedCentavos >= terms.minimumGross &&
+  requestedCentavos <= Math.min(5000000, terms.remainingDailyCap) &&
+  BigInt(requestedCentavos) <= BigInt(terms.available);
+```
+
+`minimumNet` is the required receipt. `transferFee` is the full charge, and `recipientFee` is the portion deducted from the requested amount. Limits and fees are integer centavos. `available` is a centavo string. A null reason means preliminary checks passed. The server still checks the exact whole shares, approval, liquidity and holds. A non-null reason can be `disabled`, `destination_unavailable`, `approval_required`, `open_request`, `adjustments`, `daily_cap` or `below_minimum`.
+
+When `weekly` is present, eligible merchants can wait for sponsored review instead of requesting on-demand cash-out. Its weekday uses Monday = 1, the hour uses Manila time, and its gross minimum excludes the sponsored fee. Weekly preparation requires the whole eligible balance to fit the cap. The transfer still needs independent approval and confirmation.
+
+### Withdrawal status labels
+
+| Merchant request status | Display |
+| --- | --- |
+| `requested` | Awaiting review |
+| `approved` | Approved, awaiting send |
+| `rejected` | Declined |
+| `expired` | Request expired |
+| `draft`, `submitting`, `pending` | Processing |
+| `unknown`, `needs_review` | Checking transfer. Do not retry |
+| `paid` | Paid |
+| `failed` | Failed |
+
+The merchant request expires after 24 hours without an associated payout. Approval can lapse earlier, returning the request to `requested`. `sponsored` identifies the weekly fee arrangement.
+
+Project withdrawals have a separate `reviewStatus` of `requested`, `approved` or `rejected`. Their allocation `status` is `released` (reserved), `pooled` (transfer in progress), `paid` (complete) or `cancelled` (reservation released). Rejection cancels the reservation. A failed send can return it to `released`. Only `paid` confirms completion.
 
 ## Open GCash or Maya directly
 

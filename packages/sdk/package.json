@@ -1,6 +1,6 @@
 {
   "name": "@alpha-explora/apicenter-sdk",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "description": "Server-side TypeScript SDK for APICenter: one application key, typed errors, retries and signed webhooks.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -35,7 +35,7 @@
     "lint": "eslint --max-warnings 0 src"
   },
   "dependencies": {
-    "@alpha-explora/apicenter-contracts": "2.2.0",
+    "@alpha-explora/apicenter-contracts": "2.3.0",
     "zod": "^4.4.3"
   },
   "publishConfig": {

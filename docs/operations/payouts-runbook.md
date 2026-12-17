@@ -12,6 +12,12 @@ sources: ["apps/payments/src/features/payouts", "infra/gcp/cloud-run/payout-runn
 
 Payouts send payees' pooled earnings from the wallet that holds each allocation. Initial rollout uses the parent account. The design is in [the payouts design](../superpowers/specs/2026-11-21-payouts-design.md), [ADR-0008](../adr/0008-project-payouts-through-resolved-merchant-accounts.md) and [ADR-0009](../adr/0009-project-child-accounts-through-hosted-id-check.md).
 
+## Weekly sponsored merchant requests
+
+Configure only an authorized live project in `shared_payment.project_payout_settings`. Set `sponsored_weekday` (Monday = 1), `sponsored_hour` (Manila), and `sponsor_limit` (centavos) together. Clear all three to disable. Record the commercial authorization and verify the platform bears scheduled fees. The finance job runs on the hour and half hour. It prepares at most one request per project, verified payee and Manila week, starting at the chosen hour through day end. It skips outstanding requests, adjustments, holds, fees above the limit, and totals outside the configured bounds. No transfer starts automatically.
+
+Review the exact request in Payouts. Check the gross, verified destination and sponsor before approval. The independent reviewer can reject it in Approvals. Rejection releases a project reservation. A weekly transfer requires unallocated wallet funds for its fee in addition to the project principal and reserves. Verify `sponsored_fee` on the payout. Never charge it back to a project or shop. Requests expire after 24 hours. A failed weekly transfer consumes that week's slot.
+
 ## Project revenue rollout
 
 Apply the earnings migration before the project revenue migration. Review open project reservations before switching runtimes. Confirm a dedicated verified recipient with the project owner and record the evidence. A second operator must approve the destination. Request fresh approval after changing the destination, verification or payout settings. Resolve outstanding reservations before replacing a beneficiary.

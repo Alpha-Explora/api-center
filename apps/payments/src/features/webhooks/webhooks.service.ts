@@ -1,3 +1,4 @@
+import { syncSettlements } from '../../shared/finance-sync';
 import crypto from 'node:crypto';
 import { PayMongoError } from '../../shared/payment-errors';
 import { OwnerRecord, PaymentOwnerStore, VerifiedWebhook } from '../../shared/payment-owner-store';
@@ -85,6 +86,17 @@ export class WebhooksService {
     const testIdentityEvent = environment === 'test' && accountEvent?.sessionId && payload?.data?.attributes?.livemode === true;
     if (!testIdentityEvent && payload?.data?.attributes?.livemode !== (environment === 'live')) {
       throw new PayMongoError('Webhook environment does not match payment', 403, 'ENVIRONMENT_MISMATCH');
+    }
+    if (eventType === 'payout.deposited') {
+      if (environment !== 'live' || options.accountId) return {event:'ignored',data:{eventType,updated:0}};
+      const id=resourceData.id;
+      if (resourceData.type!=='payout' || typeof id!=='string' || !/^po_[a-zA-Z0-9_-]{1,125}$/.test(id)) {
+        throw new PayMongoError('Invalid deposit ID',400,'INVALID_WEBHOOK_EVENT');
+      }
+      const db=this.owners.databasePool;
+      if (!db) throw new PayMongoError('Deposit storage required',503,'STORAGE_REQUIRED');
+      const result=await syncSettlements(db,undefined,id);
+      return {event:'processed',data:{eventType,updated:result.reconciled+result.staged}};
     }
     if (!options.accountId && ['dispute.created', 'dispute.updated', 'dispute.resolved'].includes(eventType)) {
       const details = resourceData.attributes;

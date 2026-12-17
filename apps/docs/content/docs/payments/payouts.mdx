@@ -167,7 +167,9 @@ An allocation that is already pooled or paid can't be cancelled; you get `409 IN
 
 ## When payees are paid
 
-**Test only for now.** Sending payouts works in test and is not available in live yet; see [What is available now](#what-is-available-now).
+**Live** merchants use [withdrawal requests and eligibility checks](/guides/payments/intents/#check-withdrawal-eligibility). Weekly sponsorship prepares eligible requests for independent approval. Direct API sending and unattended transfers remain disabled in live.
+
+**Test** simulates the following defaults.
 
 | Payout | When | Who pays the transfer fee |
 | :--- | :--- | :--- |
@@ -175,7 +177,7 @@ An allocation that is already pooled or paid can't be cancelled; you get `409 IN
 | Cash-out | When you call `POST /api/v1/payments/payees/{payeeId}/cash-out` | The payee |
 
 **Cash-out limits.**
-- A cash-out needs at least ₱100 released.
+- The default gross floor is ₱100. The net receipt must also meet the project minimum. For a ₱100 minimum receipt and a ₱10 recipient fee, request at least ₱110.
 - A payee can cash out at most ₱10,000 a day.
 - Whole allocations are paid, oldest first, up to that limit.
 - A refusal is `409`, with one of these codes:
