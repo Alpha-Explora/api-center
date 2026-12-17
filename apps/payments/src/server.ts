@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { currentPolicy, estimate, methods, planCollection } from './shared/pricing';
 import { projectReport } from './shared/project-report';
 import { pilot } from './shared/pilot';
+import { earnings } from './shared/earnings';
 import { financeConsole } from './shared/finance-console';
 import { checkoutLabel, financeStatement } from './shared/project-finance';
 import { createSharedServiceApp } from '@apicenter/runtime';
@@ -171,7 +172,7 @@ async function remember(type: string, id: string, req: Request, snapshot: Record
     ...references, snapshot });
 }
 
-async function plannedAllocations(req: Request): Promise<{ body: Record<string, unknown>; allocations?: AllocationInput }> {
+async function plannedAllocations(req: Request): Promise<{ body: Record<string, unknown>; allocations?: AllocationInput; sharedRevenue?:boolean }> {
   const { allocations: _allocations, ...body } = (req.body || {}) as Record<string, unknown>;
   const allocations = parseAllocations(req.body);
   if (allocations) await validateAllocations(payouts.store, payoutContext(paymentContext(req)), allocations, Number(req.body?.amount));
@@ -182,7 +183,7 @@ async function plannedAllocations(req: Request): Promise<{ body: Record<string, 
   const channels=qr?['qrph']:link?methods:body.paymentMethod?[body.paymentMethod]:body.paymentMethodsAllowed??['card','gcash','paymaya'];
   const plan=planCollection(Number(body.amount),policy,allocations,channels as typeof methods,link);
   if(!qr && !link && !body.paymentMethod) body.paymentMethodsAllowed=plan.channels;
-  return {body,allocations:plan.allocations};
+  return {body,allocations:plan.allocations,sharedRevenue:!!policy.rules.revenue};
 }
 
 async function withAllocations<T extends Record<string, unknown>>(req: Request, snapshot: T, allocations: AllocationInput | undefined,
@@ -303,13 +304,23 @@ app.post('/payments/quote',async(req:Request,res:Response)=>{
     const policy=await currentPolicy(owners.databasePool,ctx);
     const items=parseAllocations(req.body);
     const quotes=methods.filter(m=>req.body?.methods?.includes(m)).map(m=>estimate(req.body.amount,m,policy,items));
-    return ok(res,{currency:'PHP',isEstimate:true,amount:req.body.amount,policy,quotes});
+    const visible=policy.rules.revenue ? {...policy,rules:{...policy.rules,revenue:{...policy.rules.revenue,overrides:undefined}}} : policy;
+    return ok(res,{currency:'PHP',isEstimate:true,amount:req.body.amount,policy:visible,quotes});
   } catch(err){return handleCustomError(res,err);}
 });
 app.post('/payments/finance/report',async(req:Request,res:Response)=>{
   try {return ok(res,await projectReport(owners.databasePool,paymentContext(req),req.body));}
   catch(err){return handleCustomError(res,err);}
 });
+
+async function handleEarnings(req: Request, res: Response) {
+  try {
+    return ok(res, await earnings(owners.databasePool, paymentContext(req), req.path, req.query,
+      req.method === 'POST' ? req.body ?? {} : undefined));
+  } catch (err) { return handleCustomError(res,err); }
+}
+app.get(['/payments/payee-withdrawals','/payments/earnings','/payments/earnings/transactions','/payments/earnings/withdrawals','/payments/settlements'],handleEarnings);
+app.post(['/payments/payee-withdrawals','/payments/earnings/withdrawals'],handleEarnings);
 
 app.get('/payments/records', async (req: Request, res: Response) => {
   try {
@@ -370,8 +381,9 @@ app.post('/admin/payments/events/replay', async (req: Request, res: Response) =>
 
 app.post('/payment-intents', async (req: Request, res: Response) => {
   try {
-    const { body, allocations } = await plannedAllocations(req);
+    const { body, allocations, sharedRevenue } = await plannedAllocations(req);
     const account = await collection.forCreate(paymentContext(req), 'intent', idempotencyKey(req));
+    if (sharedRevenue && account.id!=='parent') throw new PayMongoError('Shared revenue requires the parent merchant',409,'REVENUE_ROUTE_UNAVAILABLE');
     const data = await paymentIntentsService.createPaymentIntent(body, {
       account,
       idempotencyKey: idempotencyKey(req),
@@ -386,8 +398,9 @@ app.post('/payment-intents', async (req: Request, res: Response) => {
 
 app.post('/payment-intents/qrph', async (req: Request, res: Response) => {
   try {
-    const { body, allocations } = await plannedAllocations(req);
+    const { body, allocations, sharedRevenue } = await plannedAllocations(req);
     const account = await collection.forCreate(paymentContext(req), 'qrph', idempotencyKey(req));
+    if (sharedRevenue && account.id!=='parent') throw new PayMongoError('Shared revenue requires the parent merchant',409,'REVENUE_ROUTE_UNAVAILABLE');
     const data = await qrPhService.create(body, idempotencyKey(req), account);
     const paymentIntentId = await publicIdFor(req, 'intent', data.paymentIntentId);
     const snapshot = { ...data, paymentIntentId, referenceId: req.body?.referenceId };
@@ -438,8 +451,9 @@ app.post('/checkout/sessions', async (req: Request, res: Response) => {
     if (!key) {
       return fail(res, 400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key header is required.');
     }
-    const { body, allocations } = await plannedAllocations(req);
+    const { body, allocations, sharedRevenue } = await plannedAllocations(req);
     const account = await collection.forCreate(paymentContext(req), 'checkout', key);
+    if (sharedRevenue && account.id!=='parent') throw new PayMongoError('Shared revenue requires the parent merchant',409,'REVENUE_ROUTE_UNAVAILABLE');
     const created = await checkoutService.charge(body, {
       label: await checkoutLabel(owners.databasePool, paymentContext(req), key), idempotencyKey: key, tribeId: tribeId(req), account });
     const checkoutId = await publicIdFor(req, 'checkout', created.checkoutId);
@@ -549,8 +563,9 @@ app.get('/plans/:planId', async (req: Request, res: Response) => {
 
 app.post('/payment-links', async (req: Request, res: Response) => {
   try {
-    const { body, allocations } = await plannedAllocations(req);
+    const { body, allocations, sharedRevenue } = await plannedAllocations(req);
     const account = await collection.forCreate(paymentContext(req), 'payment_link', idempotencyKey(req));
+    if (sharedRevenue && account.id!=='parent') throw new PayMongoError('Shared revenue requires the parent merchant',409,'REVENUE_ROUTE_UNAVAILABLE');
     const data = await paymentLinksService.create(body, idempotencyKey(req), account);
     const paymentLinkId = await publicIdFor(req, 'payment_link', data.paymentLinkId!);
     const snapshot = { ...data, paymentLinkId, referenceId: req.body?.referenceId };

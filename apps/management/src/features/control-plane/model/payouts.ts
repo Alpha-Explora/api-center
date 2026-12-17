@@ -130,6 +130,9 @@ export type PayoutOverview = z.infer<typeof payoutOverviewSchema>;
 
 const bearer = z.enum(["platform", "payee"]);
 export const payoutPolicySchema = z.object({
+  skipTestHold: z.boolean().optional(),
+  testingMax: z.number().int().min(10000).max(50000).nullable().optional(),
+  testingUntil: z.string().nullable().optional(),
   settlementHoldDays: z.number().int().min(0).max(30).default(7),
   requirePayeeVerification: z.boolean().default(false),
   schedule: z.object({ weekday: z.number().int().min(0).max(6), hour: z.number().int().min(0).max(23) }).nullable(),

@@ -35,6 +35,10 @@ function SettingsForm({ initial, onDone }: { initial: PayoutPolicy; onDone: () =
   const { platformAdmin } = useOrganization();
   const canOperate = canWrite && platformAdmin;
   const save = useSavePayoutSettings();
+  const [skipTestHold, setSkipTestHold] = useState(initial.skipTestHold ?? false);
+  const [expired] = useState(() => !!initial.testingUntil && Date.parse(initial.testingUntil) <= Date.now());
+  const [testing, setTesting] = useState(Boolean(initial.testingMax) && !expired);
+  const [testingMax, setTestingMax] = useState(toPesos(initial.testingMax ?? 50000));
   const [weekly, setWeekly] = useState(initial.schedule !== null);
   const [weekday, setWeekday] = useState(String(initial.schedule?.weekday ?? 5));
   const [hour, setHour] = useState(String(initial.schedule?.hour ?? 20));
@@ -55,8 +59,17 @@ function SettingsForm({ initial, onDone }: { initial: PayoutPolicy; onDone: () =
     if (kind==="live" && !requireVerification) return "Live payouts require verified payees.";
     if (cashOut && cap! < min!) return "The daily cap must be at least the minimum.";
     if (!/^\d+$/.test(settlementHoldDays) || Number(settlementHoldDays) > 30) return "Use a settlement hold between 0 and 30 days.";
+    const limit = parsePesos(testingMax);
+    if (testing && (!cashOut || weekly || initial.immediate || initial.thresholdCentavos !== null))
+      return "Enable cash-out and disable automatic payouts for live testing.";
+    if (testing && (!limit || limit < Math.max(10000, min!) || limit > Math.min(50000, cap!)))
+      return "Choose a gross limit from ₱100 to ₱500 within the cash-out limits.";
+    if (testing && initial.testingUntil && Date.parse(initial.testingUntil) <= Date.now())
+      return "Turn off the expired window and save before starting another.";
     return {
       ...initial,
+      skipTestHold: kind === "test" && skipTestHold,
+      testingMax: kind === "live" && testing ? limit : null,
       settlementHoldDays: Number(settlementHoldDays),
       requirePayeeVerification: requireVerification,
       schedule: weekly ? { weekday: Number(weekday), hour: Number(hour) } : null,
@@ -88,6 +101,27 @@ function SettingsForm({ initial, onDone }: { initial: PayoutPolicy; onDone: () =
         </SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-4 overflow-y-auto px-4">
+        {kind === "test" ? (
+          <label className="text-sm">
+            <input type="checkbox" checked={skipTestHold} onChange={e => setSkipTestHold(e.target.checked)} /> Skip the destination hold for simulated transfers
+          </label>
+        ) : (
+          <fieldset className="space-y-2 rounded-md border p-3 text-sm">
+            <legend>Payout security</legend>
+            <p>Destination changes normally require a 24-hour wait.</p>
+            <label>
+              <input type="checkbox" checked={testing} onChange={e => { setTesting(e.target.checked); if (e.target.checked) setWeekly(false); }} /> Live testing mode
+            </label>
+            {expired && <p>Testing expired. Save with testing off before starting another window.</p>}
+            {testing && <>
+              <p>One independently approved exception for a verified destination. Automatic payouts stay off. Real money moves only on explicit send.</p>
+              <p>{initial.testingUntil ? "Window ends " + new Date(initial.testingUntil).toLocaleString() : "Expires 24 hours after saving."}</p>
+              <FormRow label="Maximum gross (₱)" htmlFor="testing-maximum">
+                <Input id="testing-maximum" value={testingMax} inputMode="decimal" onChange={e => setTestingMax(e.target.value)} />
+              </FormRow>
+            </>}
+          </fieldset>
+        )}
         <FormRow label="Settlement hold (days)" htmlFor="payout-settlement-hold" hint="Released shares become payable after this many days.">
           <Input id="payout-settlement-hold" inputMode="numeric" value={settlementHoldDays}
             onChange={(event) => setSettlementHoldDays(event.target.value)} />
@@ -97,7 +131,7 @@ function SettingsForm({ initial, onDone }: { initial: PayoutPolicy; onDone: () =
           Require a verification record before paying
         </label>
         <label className="flex items-center gap-2 text-[13px] font-medium">
-          <input type="checkbox" checked={weekly} onChange={(event) => setWeekly(event.target.checked)} /> Pay weekly
+          <input type="checkbox" checked={weekly} disabled={testing} onChange={(event) => setWeekly(event.target.checked)} /> Pay weekly
         </label>
         {weekly ? (
           <div className="grid grid-cols-2 gap-3">

@@ -37,7 +37,7 @@ export function useCancelFeatureRequest(scope: FeatureScope, callbacks?: Mutatio
   );
 }
 
-type FeatureDecision = { approve: true } | { approve: false; note: string };
+type FeatureDecision = { approve: true; destinationVerified?: true } | { approve: false; note: string };
 
 export function useDecideFeatureRequest(requestId: string, scope: FeatureScope, callbacks?: MutationCallbacks<unknown, FeatureDecision>) {
   return useControlPlaneMutation(

@@ -11,7 +11,7 @@ export type FeatureContext = { environment: EnvironmentKind; current: Record<str
 
 const environments: readonly EnvironmentKind[] = ["test", "live"];
 const planKeys = ["starter", "standard", "pro", "enterprise"] as const;
-export const pilotInput = z.strictObject({ payeeId: z.string().regex(/^pye_[a-zA-Z0-9]+$/), gross: z.number().int().min(10000).max(5000000), hours: z.number().int().min(1).max(24) });
+export const pilotInput = z.strictObject({ holdException: z.literal(true).optional(), payeeId: z.string().regex(/^pye_[a-zA-Z0-9]+$/), gross: z.number().int().min(10000).max(5000000), hours: z.number().int().min(1).max(24) });
 export const pilotApproval = pilotInput.extend({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), last4: z.string().regex(/^\d{4}$/) });
 const empty = z.strictObject({});
 export const smsDailyLimit = z.number().int().min(1).max(2_147_483_647);
@@ -63,7 +63,7 @@ export const FEATURE_CATALOG = {
   "payouts.sending": define({
     ...testOnlyForNow, release: { test: "available", live: "pilot" }, title: "Sending payouts", description: "Pay payees from the money your project collects.",
     change: z.union([pilotApproval,empty]), needsApproval: liveNeedsApproval,
-    summary: (input) => "gross" in input ? `One cash-out of PHP ${(Number(input.gross)/100).toFixed(2)} for ${input.payeeId} ending ${input.last4} within ${input.hours}h` : "Sending payouts",
+    summary: (input) => "gross" in input ? `One cash-out of PHP ${(Number(input.gross)/100).toFixed(2)} for ${input.payeeId} ending ${input.last4} within ${input.hours}h${input.holdException ? " · LIVE TEST · waive destination hold once, expires no later than the testing window" : ""}` : "Sending payouts",
   }),
   "payouts.merchant_account": define({
     ...testOnlyForNow, title: "Project merchant account", description: "Onboard a project-owned merchant account.",

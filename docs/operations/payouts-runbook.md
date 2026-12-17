@@ -12,6 +12,14 @@ sources: ["apps/payments/src/features/payouts", "infra/gcp/cloud-run/payout-runn
 
 Payouts send payees' pooled earnings from the wallet that holds each allocation. Initial rollout uses the parent account. The design is in [the payouts design](../superpowers/specs/2026-11-21-payouts-design.md), [ADR-0008](../adr/0008-project-payouts-through-resolved-merchant-accounts.md) and [ADR-0009](../adr/0009-project-child-accounts-through-hosted-id-check.md).
 
+## Project revenue rollout
+
+Apply the earnings migration before the project revenue migration. Review open project reservations before switching runtimes. Confirm a dedicated verified recipient with the project owner and record the evidence. A second operator must approve the destination. Request fresh approval after changing the destination, verification or payout settings. Resolve outstanding reservations before replacing a beneficiary.
+
+Keep existing allocation conventions until the consumer can send gross shares. Test the quote with the intended processing and platform fee bearers, then independently approve the project pricing policy. Project commission proposals preserve APICenter fees. Check each override against the active payee list. Compare the first settlement to the captured shares, project proceeds and provider fees before allowing withdrawal.
+
+Manual reservations use the approved project recipient. Automatic and weekly modes prepare at most one project reservation per Manila day during finance sync, subject to the threshold and limits. Review merchant requests separately against settled shares. Neither path authorizes a transfer. Continue with the live approval procedure below.
+
 ## Onboarding a project’s account
 
 Apply migrations `20261124001300` through `20261124001600` after the payout migration and before updating the payments runtime. Schedule `20261124001300` during a low-traffic window because it holds an exclusive lock on `shared_payment.resource_owners` while rebuilding its provider-reference index. The migration gives up after 10 seconds if it cannot acquire the lock.
@@ -120,3 +128,13 @@ PayMongo charges ₱10 per InstaPay or PESONet transfer, with one free transfer 
 ## Project operators
 
 In Project Settings, assign Project operator to a member or team for one project. This grants viewer access plus project finance, quotes, statements and the ability to request and cancel their own pending live cash-out. Other grants remain additive. A separate platform operator reviews the request. Sending, parent-wallet visibility, policy changes and finance adjustments remain platform operations.
+
+## Destination hold testing
+
+Under Payouts → Payout settings, a signed-in platform operator can skip the 24-hour destination hold in Test for one project. This also applies to existing simulated destinations. The original hold timestamp is retained and applies again if restored before the deadline.
+
+In Live, enable cash-out, require verification and turn off automatic payouts. Opening Live testing mode starts a 24-hour window. Choose a gross cap between ₱100 and ₱500 within the project limits. All live sends respect the cap during the window. Editing settings does not extend the deadline. Clear and save an expired window before opening another. Automatic payouts remain off after expiry.
+
+Record verification after changing the destination. A project operator or administrator chooses the verified payee, exact gross and approval duration in One live cash-out, selects the hold exception and supplies a reason. The verifier must differ from the requester. A separate platform operator independently checks the destination and confirms the exception in Approvals. Sending requires a separate action. Each window permits one consumed exception, which expires at the earlier of the approval deadline and the window deadline. Normal funding, net minimum, settlement and daily limits still apply. A destination or policy change invalidates the approval. Revoke it before requesting again.
+
+Review shared_payment.hold_policy_events for settings changes, the feature request audit for decisions and shared_payment.payout_pilots for the exact exception and payout link.

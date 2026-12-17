@@ -1,6 +1,10 @@
 # @alpha-explora/apicenter-sdk
 
-The server-side TypeScript client for APICenter shared services and payments. Version 3 needs one setting, retries safely on its own, and runs on Node 20+, Deno, Bun and edge runtimes (Cloudflare Workers, Vercel Edge, Supabase Edge Functions). Upgrading from 2.x: see [UPGRADING.md](./UPGRADING.md).
+The server-side TypeScript client for APICenter shared services and payments. Version 4 needs one setting, retries safely on its own, and runs on Node 20+, Deno, Bun and edge runtimes (Cloudflare Workers, Vercel Edge, Supabase Edge Functions). Upgrading from 2.x: see [UPGRADING.md](./UPGRADING.md).
+
+## Project earnings in 4.2
+
+Use `api.payments.finance.getEarnings()` for the project balance and `settlementStatus()` for payment-level reconciliation. Amounts are PHP centavo strings. Use `requestWithdrawal` for an approved project beneficiary and `requestPayeeWithdrawal` for a merchant’s settled shares. Both take `{ requestId, payeeId, amount }` with a UUID and integer centavos. Reuse the same UUID on retries. A request still requires independent approval before money moves.
 
 ## Install
 

@@ -129,6 +129,8 @@ export function toCanonicalPaymentEvent(event: OutboxEvent): CanonicalPaymentEve
       onboardingId: payload.onboardingId,
       attempts: payload.attempts,
       payoutId: payload.payoutId,
+      beneficiaryKind:payload.beneficiaryKind,
+      withdrawalRequestId:payload.withdrawalRequestId,
       amount: payload.amount,
       currency: payload.currency,
       failureCode: payload.failureCode,

@@ -29,8 +29,33 @@ const transaction = z.object({
   net_amount: z.number().int().safe(), payout_id: z.string(),
 });
 
+export async function refreshAvailability(pool: Pool, get = paymongoRequest) {
+  const pending = await pool.query(`SELECT p.project_id,p.resource_id,p.provider_resource_id,p.amount_minor
+    FROM shared_payment.resource_owners p JOIN shared_payment.payment_prices s USING(environment,project_id,resource_id)
+    LEFT JOIN shared_payment.marketplace_policies m ON s.policy->>'id'=m.policy_id::text
+    LEFT JOIN shared_payment.settlement_expectations x USING(project_id,resource_id)
+    WHERE (m.policy_id IS NOT NULL OR s.policy#>'{rules,revenue}' IS NOT NULL) AND p.environment='live' AND p.resource_type='payment' AND p.merchant_account_id='parent'
+      AND p.currency='PHP' AND p.status='paid' AND p.provider_resource_id ~ '^pay_[a-zA-Z0-9_-]+$'
+      AND NOT EXISTS(SELECT FROM shared_payment.finance_entries e WHERE e.environment='live'
+        AND e.project_id=p.project_id AND e.resource_id=p.resource_id AND e.kind='settlement')
+    ORDER BY x.checked_at NULLS FIRST,p.created_at LIMIT 100`);
+  let overdue = 0;
+  for (const row of pending.rows) {
+    const {data} = await get('/payments/'+row.provider_resource_id);
+    const a = data?.attributes;
+    if (data?.id!==row.provider_resource_id || !a?.livemode || a.currency!=='PHP' || a.amount!==Number(row.amount_minor)
+      || !Number.isSafeInteger(a.available_at) || a.available_at<=0) continue;
+    await pool.query(`INSERT INTO shared_payment.settlement_expectations(project_id,resource_id,available_at)
+      VALUES ($1,$2,to_timestamp($3)) ON CONFLICT(project_id,resource_id)
+      DO UPDATE SET available_at=excluded.available_at,checked_at=now()`,[row.project_id,row.resource_id,a.available_at]);
+    if (a.available_at*1000 < Date.now()-86400000) overdue++;
+  }
+  if (overdue) console.error(JSON.stringify({severity:'WARNING',event:'overdue_settlements',overdue}));
+  return overdue;
+}
+
 export async function syncSettlements(pool: Pool, get = paymongoRequest) {
-  const totals = { deposits: 0, staged: 0, repeated: 0, unmatched: 0, review: 0 };
+  const totals = { deposits: 0, reconciled: 0, staged: 0, repeated: 0, unmatched: 0, review: 0 };
   for await (const payout of pages('/payouts', get)) {
     if (payout.attributes.status !== 'deposited' || payout.attributes.currency !== 'PHP') continue;
     const timestamp = Number(payout.attributes.status_updated_at ?? payout.attributes.updated_at);
@@ -44,7 +69,11 @@ export async function syncSettlements(pool: Pool, get = paymongoRequest) {
         continue;
       }
       const tx = parsed.data;
-      const found = await pool.query(`SELECT project_id,resource_id,amount_minor FROM shared_payment.resource_owners
+      const found = await pool.query(`SELECT p.project_id,p.resource_id,p.amount_minor,
+        EXISTS(SELECT FROM shared_payment.payment_prices s LEFT JOIN shared_payment.marketplace_policies m
+          ON s.policy->>'id'=m.policy_id::text AND m.auto_reconcile
+          WHERE (m.auto_reconcile OR s.policy#>>'{rules,revenue,autoReconcile}'='true') AND s.environment='live' AND s.project_id=p.project_id AND s.resource_id=p.resource_id) AS automatic
+        FROM shared_payment.resource_owners p
         WHERE environment='live' AND merchant_account_id='parent' AND resource_type='payment'
           AND provider_resource_id=$1 AND currency='PHP'`, [tx.payment_id]);
       if (found.rows.length !== 1) { totals.unmatched++; continue; }
@@ -59,6 +88,17 @@ export async function syncSettlements(pool: Pool, get = paymongoRequest) {
         effective: new Date(timestamp * 1000).toISOString(), evidence: 'PayMongo ' + payout.id + ' / ' + row.id };
       const result = await pool.query("SELECT shared_payment.finance_propose('live',$1,'paymongo-import',$2) AS id",
         [payment.project_id, item]);
+      if (result.rows[0].id && payment.automatic && row.type==='payment' && tx.fee!==undefined
+        && /^pay_[a-zA-Z0-9_-]+$/.test(tx.payment_id)) {
+        const {data} = await get('/payments/'+tx.payment_id);
+        const a = data?.attributes;
+        if (data?.id===tx.payment_id && a?.livemode===true && a.status==='paid' && a.currency==='PHP'
+          && a.payout===payout.id && a.amount===tx.amount && a.fee===fee && a.net_amount===tx.net_amount) {
+          const decision = await pool.query('SELECT shared_payment.reconcile_marketplace($1,$2) AS posted',
+            [payment.project_id,result.rows[0].id]);
+          if (decision.rows[0].posted) { totals.reconciled++; continue; }
+        }
+      }
       if (result.rows[0].id) totals.staged++;
       else totals.repeated++;
     }
@@ -71,7 +111,9 @@ if (require.main === module) {
   if (!pool || process.env.PAYMENT_PROVIDER_MODE !== 'live' || isMockMode()) throw new Error('Live payment database required');
   syncSettlements(pool).then(async result => {
     await pool.query('SELECT shared_payment.refresh_statements()');
-    console.log(JSON.stringify(result));
+    const overdue = await refreshAvailability(pool);
+    const prepared=await pool.query('SELECT shared_payment.prepare_project_withdrawals() AS count');
+    console.log(JSON.stringify({...result,overdue,prepared:prepared.rows[0].count}));
   }).catch(() => {
     console.error('Payment settlement scan failed');
     process.exitCode = 1;

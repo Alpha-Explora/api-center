@@ -1,6 +1,13 @@
 # Documentation bundle changes
 
+## 2026-12-17
+
+- Documented project revenue models, the gross-share cutover, beneficiary approval and merchant withdrawal requests.
+- Added marketplace policy ownership, verified settlement matching, commission balances and withdrawal procedures to the reconciliation and payment guides.
+
 ## 2026-12-14
+
+- Documented simulated destination holds and temporary live testing in the payouts runbook.
 
 - Documented project operator assignments and payout permissions.
 

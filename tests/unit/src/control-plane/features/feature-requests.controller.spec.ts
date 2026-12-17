@@ -6,6 +6,22 @@ const organizationId = "9cb3f8a4-0a56-4c61-a087-6abd02a9e1f0";
 const projectId = "prj_aaaaaaaaaaaaaaaaaaaaaaaa";
 
 describe("feature access by environment", () => {
+  it("requires independent confirmation before approving a hold exception", async () => {
+    const request = { feature: "payouts.sending", change: { holdException: true }, requestedBy: "requester@example.test",
+      organizationId, projectId, environmentKind: "live" };
+    const requests = { claim: jest.fn().mockResolvedValue({ token: "claim", request }), release: jest.fn(),
+      finish: jest.fn().mockResolvedValue(request), record: jest.fn() };
+    const appliers = { approvePilot: jest.fn() };
+    const controller = new FeatureRequestsController({} as never, requests as never, appliers as never, {} as never);
+    const req = { consoleActor: { kind: "member", email: "ops@example.test", platformAdmin: true } } as never;
+    const id = "frq_aaaaaaaaaaaaaaaaaaaaaaaa";
+    await expect(controller.decide(id, { approve: true }, req)).rejects.toMatchObject({ code: "VERIFICATION_REQUIRED" });
+    expect(requests.release).toHaveBeenCalledWith(id, "claim");
+    expect(appliers.approvePilot).not.toHaveBeenCalled();
+    await controller.decide(id, { approve: true, destinationVerified: true }, req);
+    expect(appliers.approvePilot).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses requests for payout features that are self-service in test, before touching storage", async () => {
     const prisma = { $transaction: jest.fn() };
     const service = new FeatureRequestService(prisma as never, { record: jest.fn(), recordRequired: requiredAudit() } as never);

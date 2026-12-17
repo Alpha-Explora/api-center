@@ -255,6 +255,12 @@ export function registerPayoutRoutes(app: Express, deps: PayoutDeps, helpers: Ro
     const context = payoutContext(helpers.context(req));
     const { actor, ...policyInput } = (req.body ?? {}) as Record<string, unknown>;
     const policy = parse(payoutPolicySchema, policyInput, 'INVALID_PAYOUT_SETTINGS', 'The payout settings are invalid');
+    if ((policy.skipTestHold && context.environment !== 'test') || (policy.testingMax != null &&
+        (context.environment !== 'live' || policy.schedule || policy.immediate || policy.thresholdCentavos !== null ||
+         !policy.requirePayeeVerification || !policy.onDemand || policy.testingMax < policy.onDemand.minimum ||
+         policy.testingMax > policy.onDemand.dailyCap))) {
+      throw new PayMongoError('Check testing limits, verification and automatic payouts', 400, 'INVALID_PAYOUT_SETTINGS');
+    }
     const updatedBy = parse(resolutionInput.shape.actor, actor, 'INVALID_PAYOUT_SETTINGS', 'actor is required');
     helpers.ok(res, await deps.store.saveSettings(context.environment, context.projectId, policy, updatedBy));
   }));

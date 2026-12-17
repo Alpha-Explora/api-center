@@ -31,10 +31,16 @@ export const statementSchema = z.object({
 });
 
 const financeSchema = z.object({
+  revenueByPayee:z.array(z.object({payeeId:z.string(),payments:z.number(),gross:z.string(),commission:z.string(),proceeds:z.string()})).optional(),
+  cashouts:z.array(z.object({payeeId:z.string(),amount:z.string(),expiresAt:z.string()})).optional(),
+  beneficiaries:z.array(z.object({id:z.string(),payeeId:z.string(),name:z.string(),last4:z.string().nullable(),
+    evidence:z.string(),requester:z.string(),approved:z.boolean().nullable(),valid:z.boolean()})).optional(),
+  earnings:z.object({model:z.string().optional(),beneficiary:z.object({payeeId:z.string(),valid:z.boolean()}).nullish(),marketplace:z.boolean(),pending:z.string(),earned:z.string(),available:z.string(),
+    reserved:z.string(),withdrawn:z.string(),nextAvailability:z.string().nullable()}).optional(),
   statements:z.array(z.object({month:z.string(),totals:z.record(z.string(),z.string())})).optional(),
   portfolio:z.array(z.object({code:z.string(),method:z.string(),gross:z.string(),processing:z.string(),commission:z.string(),
     payments:z.number(),pending:z.number(),refunds:z.number(),disputes:z.number()})).optional(),
-  pilot: z.object({id:z.string(),payeeId:z.string(),gross:z.number(),expiresAt:z.string(),last4:z.string().nullable(),valid:z.boolean()}).nullish(),
+  pilot: z.object({holdException:z.boolean().optional(),id:z.string(),payeeId:z.string(),gross:z.number(),expiresAt:z.string(),last4:z.string().nullable(),valid:z.boolean()}).nullish(),
   code: z.string(), gross: z.string(), settled: z.string(), unreconciled: z.string(), reserved: z.string(),
   processing:z.string().optional(),commission:z.string().optional(),fees: z.string(), losses: z.string(), committed: z.string(), transit: z.string(), disbursed: z.string(), balance: z.string(),
   policy: z.object({ rules:z.record(z.string(),z.unknown()).optional(),bps: z.number(), fixed: z.string() }).nullable(),
@@ -47,8 +53,10 @@ const financeSchema = z.object({
 });
 
 export const payouts = {
+  withdraw: (scope:Scope,input:{payeeId:string;amount:number;requestId:string}) =>
+    call(z.object({requestId:z.string(),allocationId:z.string()}),base(scope)+"/earnings/withdrawals",send("POST",input)),
   quote: (scope:Scope,amount:number,share:number)=> call(z.object({quotes:z.array(z.object({method:z.string(),
-    processing:z.number(),platform:z.number(),projectNet:z.number(),reason:z.string().nullable(),allocations:z.array(z.object({amount:z.number()}))}))}),
+    processing:z.number(),platform:z.number(),marketplaceCommission:z.number().optional(),projectNet:z.number(),reason:z.string().nullable(),allocations:z.array(z.object({amount:z.number()}))}))}),
     base(scope)+"/quote",send("POST",{amount,share})),
   sendPilot: (scope: Scope, pilotId:string, payeeId:string,gross:number) => call(z.object({id:z.string(),status:z.string()}),
     base(scope)+"/pilot/send",send("POST",{pilotId,payeeId,gross})),

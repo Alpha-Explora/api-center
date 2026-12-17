@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { formatDateTime } from "@/lib/format";
 import { availabilityMessage, describeDestination, formatCentavos, type FeatureAvailability } from "../../model/payouts";
 import { FeatureAccess } from "@/components/patterns/feature-access";
-import { usePayee } from "../../view-models/payouts";
+import { usePayee, usePayoutSettings } from "../../view-models/payouts";
 
 const EARNINGS: Array<[keyof import("../../model/payouts").PayeeDetail["earnings"], string]> = [
   ["awaitingPayment", "Awaiting payment"],
@@ -23,6 +23,7 @@ export function PayeeSheet({ payeeId, onOpenChange, walletOnboarding }: {
   walletOnboarding?: FeatureAvailability;
 }) {
   const payee = usePayee(payeeId);
+  const settings = usePayoutSettings();
   return (
     <Sheet open={payeeId !== null} onOpenChange={onOpenChange}>
       <SheetContent className="sm:max-w-md">
@@ -66,7 +67,7 @@ export function PayeeSheet({ payeeId, onOpenChange, walletOnboarding }: {
                   {describeDestination(payee.data.destination)}
                   {payee.data.destination ? <span className="block text-xs text-muted-foreground">{payee.data.destination.accountName}</span> : null}
                 </dd>
-                {payee.data.destinationHoldUntil && Date.parse(payee.data.destinationHoldUntil) > payee.dataUpdatedAt ? (
+                {!settings.data?.skipTestHold && payee.data.destinationHoldUntil && Date.parse(payee.data.destinationHoldUntil) > payee.dataUpdatedAt ? (
                   <>
                     <dt className="text-muted-foreground">On hold until</dt>
                     <dd title="Payouts wait 24 hours after the destination changes.">{formatDateTime(payee.data.destinationHoldUntil)}</dd>

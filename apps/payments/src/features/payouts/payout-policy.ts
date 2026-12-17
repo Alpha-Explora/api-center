@@ -9,6 +9,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export type WeeklySchedule = { weekday: 0 | 1 | 2 | 3 | 4 | 5 | 6; hour: number };
 
 export type PayoutPolicy = {
+  skipTestHold?: boolean;
+  testingMax?: number | null;
+  testingUntil?: string | null;
   settlementHoldDays: number;
   requirePayeeVerification: boolean;
   schedule: WeeklySchedule | null;
@@ -36,6 +39,9 @@ const centavos = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const bearer = z.enum(['platform', 'payee']);
 
 export const payoutPolicySchema: z.ZodType<PayoutPolicy> = z.object({
+  skipTestHold: z.boolean().optional(),
+  testingMax: z.number().int().min(10000).max(50000).nullable().optional(),
+  testingUntil: z.string().nullable().optional(),
   settlementHoldDays: z.number().int().min(0).max(30).default(DEFAULT_PAYOUT_POLICY.settlementHoldDays),
   requirePayeeVerification: z.boolean().default(DEFAULT_PAYOUT_POLICY.requirePayeeVerification),
   schedule: z.object({

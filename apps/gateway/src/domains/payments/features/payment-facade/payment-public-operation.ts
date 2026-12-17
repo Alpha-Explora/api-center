@@ -15,6 +15,7 @@ const accountNumber = z.string().regex(/^[0-9]{6,20}$/);
 const accountName = z.string().trim().min(1).max(200);
 const schemas = {
   quote:z.strictObject({amount:money,paymentMethod:z.enum(PAYMENT_METHODS).optional(),allocations}),
+  earningsWithdrawal:z.strictObject({payeeId:z.string().regex(/^pye_[a-zA-Z0-9]+$/),amount:z.number().int().min(10000).max(5000000),requestId:z.string().uuid()}),
   report:z.strictObject({month:z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/),paymentId:z.string().min(1).max(200).optional()}),
   checkout: z.object({ referenceId: reference, amount: money, successUrl: link, cancelUrl: link,
     paymentMethods: z.array(z.enum(PAYMENT_METHODS)).min(1).max(PAYMENT_METHODS.length).optional(),
@@ -66,6 +67,10 @@ type Operation = { method: string; pattern: RegExp; scope: string; target: (matc
 
 const operations: Operation[] = [
   { method:'POST',pattern:/^\/quote$/,scope:'payments:read',target:()=>'/payments/quote',resource:'quote',shape:'quote' },
+  { method:'GET',pattern:/^\/payee-withdrawals$/,scope:'payments:payouts:read',target:()=>'/payments/payee-withdrawals',resource:'report' },
+  { method:'POST',pattern:/^\/payee-withdrawals$/,scope:'payments:payouts:write',target:()=>'/payments/payee-withdrawals',resource:'report',shape:'earningsWithdrawal' },
+  { method:'GET',pattern:/^\/(earnings(?:\/(?:transactions|withdrawals))?|settlements)$/,scope:'payments:payouts:read',target:m=>'/payments/'+m[1],resource:'report' },
+  { method:'POST',pattern:/^\/earnings\/withdrawals$/,scope:'payments:payouts:write',target:()=>'/payments/earnings/withdrawals',resource:'report',shape:'earningsWithdrawal' },
   { method:'POST',pattern:/^\/finance\/report$/,scope:'payments:payouts:read',target:()=>'/payments/finance/report',resource:'report',shape:'report' },
   { method: 'GET', pattern: /^\/records$/, scope: 'payments:read', target: () => '/payments/records', resource: 'records' },
   { method: 'POST', pattern: /^\/checkouts$/, scope: 'payments:checkout:write', target: () => '/checkout/sessions', resource: 'checkout', shape: 'checkout' },

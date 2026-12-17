@@ -19,7 +19,7 @@ const scopeSchema = z.object({ organizationId: organizationIdSchema,
 const requestId = z.string().regex(/^frq_[a-z0-9]{24}$/);
 const createInput = z.strictObject({ feature: featureKeySchema, change: z.record(z.string(), z.unknown()), reason: featureReason });
 const decisionInput = z.discriminatedUnion("approve", [
-  z.strictObject({ approve: z.literal(true) }),
+  z.strictObject({ approve: z.literal(true), destinationVerified: z.literal(true).optional() }),
   z.strictObject({ approve: z.literal(false), note: featureReason }),
 ]);
 const pauseSchema = z.object({ data: z.array(z.object({ feature: z.string(), paused: z.boolean() })) });
@@ -67,7 +67,14 @@ export class FeatureRequestsController {
     if (input.feature === "payouts.sending" && scope.environmentKind === "live") {
       const pilot = parse(pilotInput,input.change,"pilot");
       const result = await this.payments.call(scope,"payments:payouts:read","GET","/admin/payments/pilot/"+pilot.payeeId);
-      input.change = parse(z.object({data:pilotApproval}), {data:{...pilot,...(result as {data:object}).data}}, "verified payee").data;
+      const { testingMax, verifiedBy, ...destination } = (result as { data: {
+        testingMax?: number | null; verifiedBy?: string; fingerprint: string; last4: string;
+      } }).data;
+      if (pilot.holdException && (!testingMax || pilot.gross > testingMax || !verifiedBy ||
+          verifiedBy.trim().toLowerCase() === actor.email.trim().toLowerCase())) {
+        throw new AppError("Check the testing window, amount and independent destination verification", 409, "TESTING_UNAVAILABLE");
+      }
+      input.change = parse(pilotApproval, { ...pilot, ...destination }, "verified payee");
     }
     return { success: true, data: await this.requests.create(scope, input, actor.email) };
   }
@@ -93,6 +100,9 @@ export class FeatureRequestsController {
     let change: Record<string, unknown> = {};
     try {
       if (decision.approve) {
+        if (request.feature === "payouts.sending" && request.change.holdException && !decision.destinationVerified) {
+          throw new AppError("Independently verify the destination before approving", 400, "VERIFICATION_REQUIRED");
+        }
         const scope = { organizationId: request.organizationId, projectId: request.projectId, environmentKind: request.environmentKind };
         change = request.feature === "payouts.sending"
           ? await this.appliers.approvePilot(scope,request.change,decider,request.requestedBy,id)

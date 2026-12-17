@@ -31,6 +31,13 @@ export function usePricePreview() {
   return useMutation({mutationFn:({amount,share}:{amount:number;share:number})=>payouts.quote(scope,amount,share)});
 }
 
+export function useEarningsWithdrawal() {
+  const scope = useScope();
+  const invalidate = useInvalidate();
+  return useMutation({mutationFn: (input:Parameters<typeof payouts.withdraw>[1])=>payouts.withdraw(scope,input),
+    onSettled:()=>void invalidate(), retry:false});
+}
+
 export function usePilotSend() {
   const scope = useScope();
   const invalidate = useInvalidate();

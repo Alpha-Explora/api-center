@@ -77,6 +77,8 @@ const AllocationHeldEventSchema = z.object({
 
 const payout = {
   payoutId: z.string().min(1),
+  beneficiaryKind:z.enum(['project','payee']).optional(),
+  withdrawalRequestId:z.string().uuid().optional(),
   payeeId: z.string().min(1),
   /** What the payee receives, in minor units. */
   net: z.number().int().positive(),

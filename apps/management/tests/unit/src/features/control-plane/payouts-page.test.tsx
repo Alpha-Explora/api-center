@@ -3,9 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api-center/client-core";
+import { PilotPanel } from "@/features/control-plane/views/payouts/pilot-panel";
 import { PayoutsPage } from "@/features/control-plane/views/payouts/payouts-page";
 
 const payouts = vi.hoisted(() => ({
+  finance: vi.fn(),
   overview: vi.fn(),
   linkedAccount: vi.fn(),
   updateLinkedAccount: vi.fn(),
@@ -91,6 +93,25 @@ describe("PayoutsPage", () => {
     expect(screen.getByText("₱1,000,000.00")).toBeTruthy();
   });
 
+  it("looks up a payee outside the first page and clears verification on change", async () => {
+    environment.kind="live";
+    payouts.payee.mockResolvedValue({id:"pye_external",legalName:"Verified recipient",status:"active",
+      verification:{verifiedAt:"2026-12-14T00:00:00Z"},destination:{type:"wallet",accountNumberLast4:"8765"}});
+    payouts.finance.mockResolvedValue({pilot:null});
+    const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+    render(<QueryClientProvider client={client}><TooltipProvider><PilotPanel payees={[]} operator={false}/></TooltipProvider></QueryClientProvider>);
+    const field=await screen.findByLabelText("Payee ID");
+    fireEvent.change(field,{target:{value:"pye_external"}});
+    fireEvent.click(screen.getByText("Verify payee"));
+    expect(await screen.findByText(/Verified · Verified recipient/)).toBeTruthy();
+    expect(payouts.payee).toHaveBeenCalledWith(expect.objectContaining({projectId:"prj_1",kind:"live"}),"pye_external");
+    fireEvent.change(field,{target:{value:"pye_missing"}});
+    expect(screen.queryByText(/Verified · Verified recipient/)).toBeNull();
+    payouts.payee.mockRejectedValue(new Error("Not found"));
+    fireEvent.click(screen.getByText("Verify payee"));
+    expect(await screen.findByText(/No active verified payee/)).toBeTruthy();
+  });
+
   it("explains live pilot approval", async () => {
     environment.kind = "live";
     payouts.overview.mockResolvedValue({ wallet: { configured: true, available: 1_250_000, lowFloatAlert: 100_000 }, counts: {}, needsReview: [],
@@ -164,12 +185,31 @@ describe("PayoutsPage", () => {
     expect(settingsButton.hasAttribute("disabled")).toBe(true);
   });
 
+  it("limits live testing to manual payouts and at most 500 pesos", async () => {
+    environment.kind = "live";
+    payouts.settings.mockResolvedValue({ ...policy, requirePayeeVerification: true });
+    payouts.saveSettings.mockImplementation(async (_scope, body) => body);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Payout settings/ }));
+    fireEvent.click(await screen.findByLabelText("Live testing mode"));
+    const limit = screen.getByLabelText("Maximum gross (₱)");
+    const save = screen.getByRole("button", { name: "Save settings" });
+    fireEvent.change(limit, { target: { value: "501" } });
+    fireEvent.click(save);
+    expect(await screen.findByText(/Choose a gross limit/)).toBeTruthy();
+    fireEvent.change(limit, { target: { value: "500" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(payouts.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ kind: "live" }),
+      expect.objectContaining({ testingMax: 50000, skipTestHold: false, schedule: null, requirePayeeVerification: true })));
+  });
+
   it("saves settings with amounts converted from pesos", async () => {
     payouts.saveSettings.mockImplementation(async (_scope, body) => body);
     renderPage();
     await screen.findByText("₱12,500.00");
     fireEvent.click(screen.getByRole("button", { name: /Payout settings/ }));
     const minimum = await screen.findByLabelText("Minimum (₱)");
+    fireEvent.click(screen.getByLabelText(/Skip the destination hold/));
     fireEvent.change(minimum, { target: { value: "200" } });
     fireEvent.change(screen.getByLabelText("Day"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Settlement hold (days)"), { target: { value: "10" } });
@@ -177,7 +217,7 @@ describe("PayoutsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(payouts.saveSettings).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       schedule: { weekday: 1, hour: 20 }, onDemand: { minimum: 20_000, dailyCap: 1_000_000 },
-      settlementHoldDays: 10, requirePayeeVerification: true })));
+      settlementHoldDays: 10, skipTestHold: true, testingMax: null, requirePayeeVerification: true })));
   });
 
   it("surfaces an API failure with its message", async () => {

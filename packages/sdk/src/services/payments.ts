@@ -305,7 +305,26 @@ class PricingClient extends PaymentsResource {
   }
   async getPolicy(options?:WriteOptions){return (await this.quote({amount:{amountMinor:10000,currency:'PHP'}},options)).policy;}
 }
+type EarningsSummary = { model:'legacy'|'marketplace'|'direct'|'split'; beneficiary:{payeeId:string;valid:boolean}|null; currency:'PHP'; marketplace:boolean; pending:string; earned:string; available:string; reserved:string; withdrawn:string; nextAvailability:string|null };
+type SettlementRecord = {model:string;platformFee:string;payeeTotal:string;projectCommission:string;refunded:string;disputed:string;reserved:string;paymentId:string;gross:string;earnings:string;status:'pending'|'review'|'settled';availableAt:string|null;settledAt:string|null;createdAt:string;processing:string|null};
+type WithdrawalRecord = {requestId:string;payeeId:string;allocationId:string;amount:string;status:string;payoutId:string|null;createdAt:string};
+type FinancePage<T> = {records:T[];nextCursor?:string};
 class FinanceClient extends PaymentsResource {
+  payeeWithdrawals(cursor?:string,options?:RequestOptions) {
+    return this.read<FinancePage<Omit<WithdrawalRecord,'allocationId'|'createdAt'> & {expiresAt:string}>>('/payee-withdrawals',options,{cursor});
+  }
+  requestPayeeWithdrawal(input:{requestId:string;payeeId:string;amount:number},options?:WriteOptions):Promise<{requestId:string}> {
+    return this.transport.request({path:'/api/v1/payments/payee-withdrawals',method:'POST',body:input,write:true,
+      idempotencyKey:options?.idempotencyKey ?? input.requestId,options});
+  }
+  getEarnings(options?:RequestOptions) {return this.read<EarningsSummary>('/earnings',options);}
+  listEarnings(cursor?:string,options?:RequestOptions) {return this.read<FinancePage<SettlementRecord>>('/earnings/transactions',options,{cursor});}
+  settlementStatus(cursor?:string,options?:RequestOptions) {return this.read<FinancePage<SettlementRecord>>('/settlements',options,{cursor});}
+  withdrawals(cursor?:string,options?:RequestOptions) {return this.read<FinancePage<WithdrawalRecord>>('/earnings/withdrawals',options,{cursor});}
+  requestWithdrawal(input:{requestId:string;payeeId:string;amount:number},options?:WriteOptions):Promise<{requestId:string;allocationId:string}> {
+    return this.transport.request({path:'/api/v1/payments/earnings/withdrawals',method:'POST',body:input,write:true,
+      idempotencyKey:options?.idempotencyKey ?? input.requestId,options});
+  }
   /** @sdk-operation getFinanceReport POST /api/v1/payments/finance/report */
   getStatement(month:string,paymentId?:string,options?:WriteOptions):Promise<FinanceReport>{
     return this.transport.request({path:'/api/v1/payments/finance/report',method:'POST',body:{month,paymentId},write:true,idempotencyKey:options?.idempotencyKey,options});

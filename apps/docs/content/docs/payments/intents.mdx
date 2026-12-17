@@ -23,6 +23,40 @@ Each result gives estimated processing fees, platform fees, payee amounts and pr
 
 For approved journal entries, use `POST /api/v1/payments/finance/report` with `payments:payouts:read`, an idempotency key and a Manila month such as `{"month":"2026-12"}`. An optional `paymentId` filters entries. The balance always reflects the current project position in the shared wallet. Values are signed centavo strings. Use `api.payments.finance.getStatement("2026-12")` in the SDK. A statement does not authorize a cash-out.
 
+## Marketplace commission and settlements
+
+Check `model` on the earnings summary before submitting allocations. The following models use the shared parent wallet.
+
+| Model | What to send | Project proceeds |
+| --- | --- | --- |
+| `direct` | Omit allocations | Sale less processing and APICenter fees |
+| `marketplace` with separate rates | Gross payee shares totaling the sale | Commission less project-borne fees |
+| `split` | One or more gross shares up to the sale total | Unallocated remainder less project-borne fees |
+| `legacy` or an earlier marketplace agreement | Keep the approved allocation convention | Check the quote before creating a payment |
+
+Earlier marketplace agreements can also report `marketplace`. Confirm the switch to gross shares with your operator. For a PHP 1,000 order under separate rates, a 6% project commission, PHP 25 payee-borne processing and a 1% project-borne APICenter fee leave PHP 915 for the payee and PHP 50 for the project. A payee override replaces both the percentage and the fixed commission for that share.
+
+For a marketplace agreement, the quote includes your commission in `projectNet`. The separate `platform` field is the APICenter charge. For example, a PHP 30 payment with PHP 0.75 processing and a 6% marketplace commission leaves PHP 27.45 for the shop and PHP 1.80 for the marketplace. Do not deduct the commission again.
+
+Use a server-side key with `payments:payouts:read`. All balances are strings in PHP centavos and apply to the current project and environment on the shared wallet.
+
+- `GET /api/v1/payments/earnings` returns pending, earned, reserved, withdrawn and available commission. Available is capped by settled funds after other commitments. Transfer fees, wallet liquidity, limits and holds still apply.
+- `GET /api/v1/payments/earnings/transactions` lists payments earning commission.
+- `GET /api/v1/payments/settlements` lists payments with pending, review or settled status. The optional provider availability date is an estimate. Only a posted settlement credits earnings.
+- `GET /api/v1/payments/earnings/withdrawals` lists reservations and their payout IDs. A released allocation awaits cash-out. Pooled means in progress. Paid means completed.
+
+Pass `nextCursor` as `cursor` to continue each list. For a live reservation, use `payments:payouts:write` and send `POST /api/v1/payments/earnings/withdrawals` with an `Idempotency-Key`, a request UUID, the independently approved project beneficiary’s verified payee ID and a gross amount between 10000 and 5000000 centavos.
+
+```json
+{"requestId":"fd669745-1185-43f6-b4de-87df8502c246","payeeId":"pye_example","amount":10000}
+```
+
+Reuse both identifiers on retries. This reserves funds for the payee. A project operator must request cash-out in the console and a separate platform operator must approve the exact destination and gross. No transfer is sent by the reservation endpoint.
+
+For merchant withdrawals, send the same body and headers to `POST /api/v1/payments/payee-withdrawals` with the merchant’s own verified payee ID. Authenticate the merchant on your server and resolve their payee ID from your records. A project key can act across payees. Request an exact sum of released, settled whole allocations after holds. Track the request with `GET /api/v1/payments/payee-withdrawals`. A request can expire before approval.
+
+In SDK 4.2.0 or later, use `api.payments.finance.requestPayeeWithdrawal` and `payeeWithdrawals` for merchants, or `requestWithdrawal` and `withdrawals` for project proceeds. Payout events can include `beneficiaryKind` and a project `withdrawalRequestId`. Match the payout ID against withdrawal history before marking a transfer complete.
+
 ## Open GCash or Maya directly
 
 - **Endpoint**: `POST /api/v1/payments/intents`
