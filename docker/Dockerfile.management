@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS builder
+FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS builder
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/ ./apps/
@@ -9,7 +9,7 @@ ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
 RUN MANAGEMENT_AUTH_MODE=google npm run build --workspace @apicenter/management \
     && npm prune --omit=dev --no-audit --no-fund
 
-FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runner
+FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS runner
 ENV NODE_ENV=production PORT=8080
 WORKDIR /app
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
